@@ -2017,7 +2017,7 @@ const replyToolStates = new Map([
 ]);
 const replyEvidenceStates = new Map([
   ["fresh", "记录有效"], ["stale", "已过期"], ["unverified", "未核验"],
-  ["missing", "暂无数据"], ["error", "读取失败"], ["demo", "演示数据"],
+  ["reviewed", "已核对"], ["missing", "暂无数据"], ["error", "读取失败"], ["demo", "演示数据"],
 ]);
 const replyEvidenceTimeFormat = new Intl.DateTimeFormat("zh-CN", {
   dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Shanghai",
@@ -2040,8 +2040,22 @@ function replyEvidenceTimestamp(value) {
   return Date.parse(value);
 }
 
+function reviewedReplyReference(evidence) {
+  const url = evidence?.url;
+  if (evidence?.kind !== "reference" || evidence.status !== "unverified" ||
+      evidence.updated_at !== null || evidence.expires_at !== null ||
+      !/^knowledge:hdu-[a-z0-9-]{1,80}$/.test(evidence.source_id)) return false;
+  const fromAttachment = /^\d{4}-\d{2}-\d{2} 核对的本地 (PDF 附件：[^\r\n]+\.pdf|DOCX 附件：[^\r\n]+\.docx)；原文分节：/.test(evidence.note);
+  if (url === null) return fromAttachment;
+  if (typeof url !== "string" || url.length > 1000 ||
+      !/^https:\/\/(tsg|nicin|xxgk|jwc|computer)\.hdu\.edu\.cn(?:\/[^\s\\?#@]*)?$/.test(url)) return false;
+  // The saved freshness flag is independent of the catalogue review.
+  return fromAttachment || /^\d{4}-\d{2}-\d{2} 核对的官方静态页面；原文分节：/.test(evidence.note);
+}
+
 function replyEvidenceStatus(evidence, updated, expires, now) {
   if (evidence.kind === "demo") return "demo";
+  if (reviewedReplyReference(evidence)) return "reviewed";
   if (evidence.status !== "fresh") return replyEvidenceStates.has(evidence.status) ? evidence.status : "unverified";
   if (!Number.isFinite(updated) || updated > now + 300000) return "unverified";
   if (evidence.expires_at != null && (!Number.isFinite(expires) || expires <= updated)) return "unverified";
@@ -2057,7 +2071,12 @@ function buildReplyTool(display) {
   const name = document.createElement("h3");
   name.textContent = verified ? display.label : "工具调用";
   const status = document.createElement("span");
-  status.textContent = replyToolStates.get(verified ? display.state : "unverified");
+  let displayState = verified ? display.state : "unverified";
+  if (displayState === "unverified" && verified && display.label === "官方参考资料" &&
+      Array.isArray(display.evidence) && display.evidence.length > 0 && display.evidence.every(reviewedReplyReference)) {
+    displayState = "success";
+  }
+  status.textContent = replyToolStates.get(displayState);
   heading.append(name, status);
   const summary = document.createElement("p");
   summary.textContent = verified ? display.summary : "服务未提供可核验的工具摘要。";

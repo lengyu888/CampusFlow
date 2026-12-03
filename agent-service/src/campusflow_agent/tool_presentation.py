@@ -642,8 +642,8 @@ def present_tool_trace(
 ) -> ToolDisplaySummary:
     display = _present_content(trace, pending_actions)
     if trace.tool_name == "search_campus_knowledge":
-        # Public corpus entries are checked against the shipped source, not arbitrary
-        # model/tool strings. Queries and raw result messages never enter the summary.
+        # Check results against the configured corpus before displaying citations.
+        # Queries and raw result messages never enter the summary.
         if trace.status == "error":
             return display
         try:
@@ -661,7 +661,7 @@ def present_tool_trace(
             return _unverified(display.label)
         return ToolDisplaySummary(
             label=display.label,
-            state="unverified" if result.hits else (
+            state="success" if result.hits else (
                 "unavailable" if result.status == "unsupported" else "empty"
             ),
             summary=(f"找到 {len(result.hits)} 条已核对的官方静态参考资料；不代表实时状态。"

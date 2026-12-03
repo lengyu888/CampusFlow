@@ -329,10 +329,11 @@ def build_tools(
 
     @tool
     def search_campus_knowledge(query: Annotated[str, Field(min_length=1, max_length=200)]) -> dict:
-        """检索当前账号校区已核对的公开官方参考资料。
+        """检索当前账号校区已核对的校方参考资料。
 
-        只作静态参考：命中时引用 [title·section] 及原文链接，保留 reviewed_at；
-        missing/unsupported 时明确缺少依据，不能猜测。不能据此回答实时座位、开放或个人数据。
+        只作静态参考：命中时引用 [title·section]，有原文链接时附链接，附件注明文件名与页码或章节。
+        涉及学期通知时按命中资料标注的学期、适用人群和时间回答。
+        missing/unsupported 时明确缺少依据。不能据此回答实时座位、开放或个人数据。
         """
         user = profile()
         return knowledge.search(

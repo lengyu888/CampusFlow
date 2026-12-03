@@ -55,7 +55,9 @@ export struct EvidencePanel {
               .width('100%').wordBreak(WordBreak.BREAK_WORD)
             Text(evidenceKindLabel(item.kind)).fontSize(this.palette.metaSize)
               .fontColor(this.palette.secondary).width('100%').wordBreak(WordBreak.BREAK_WORD)
-            Text(`记录于 ${evidenceTime(item.updated_at)}`).fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
+            if (evidenceStatus(item, this.now) !== 'reviewed') {
+              Text(`记录于 ${evidenceTime(item.updated_at)}`).fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
+            }
             if (item.expires_at !== null) {
               Text(`缓存期限 ${evidenceTime(item.expires_at)}`)
                 .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').wordBreak(WordBreak.BREAK_WORD)

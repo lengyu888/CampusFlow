@@ -11,7 +11,7 @@
 | 增量事件 | `GET /api/v1/agent-runs/{run_id}/events?after_seq=…`；按序号轮询，不伪造工具进度 |
 | 取消 | `POST /api/v1/agent-runs/{run_id}/cancel`；以服务端状态为准 |
 | 学习偏好 | `GET/PUT/DELETE /api/v1/learning-preferences`；写入带版本和 UUID，删除需确认 |
-| 校园参考资料 | `GET /api/v1/knowledge/search?q=…` / `GET /api/v1/knowledge/sources/{source_id}`；不调用模型 |
+| 校园参考资料 | `GET /api/v1/knowledge/catalog` 分类浏览，`GET /api/v1/knowledge/search?q=…` / `GET /api/v1/knowledge/sources/{source_id}` 查询资料与查看出处。目录和检索无需调用模型。见[资料维护说明](campus-guide-maintenance.md) |
 | 确认提案 | `POST /api/v1/actions/{proposal_id}/confirm`；确认前重查，返回事务回执 |
 
 同一运行重试保持 UUID 与完整请求体。若结果未知，先查回原记录，不能回退旧 chat 接口重发。新会话的模型 ID 来自目录；已移除模型的旧历史仍可查看。完整运行状态、预算与保留边界见 [第十三阶段](stage-13-agent-runtime.md)。

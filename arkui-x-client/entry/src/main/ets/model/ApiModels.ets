@@ -853,9 +853,19 @@ export interface LearningPreferenceSnapshot extends LearningPreferenceValues { r
 export interface LearningPreferenceWrite extends LearningPreferenceValues { base_revision: number; operation_id: string; }
 export interface LearningPreferenceDelete { base_revision: number; operation_id: string; }
 export interface KnowledgeHit {
-  source_id: string; title: string; section: string; url: string; excerpt: string; summary: string;
+  source_id: string; title: string; section: string; url: string | null; excerpt: string; summary: string;
+  document_name?: string | null;
   reviewed_at: string; school: string; campus: string;
 }
 export interface KnowledgeSearch {
   query: string; status: string; message: string; hits: KnowledgeHit[]; evidence: DataEvidence[];
+}
+export interface KnowledgeCatalogGroup {
+  category_id: string;
+  title: string;
+  sources: KnowledgeHit[];
+}
+export interface KnowledgeCatalog {
+  status: string;
+  groups: KnowledgeCatalogGroup[];
 }

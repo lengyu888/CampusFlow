@@ -198,7 +198,7 @@ export struct CampusPage {
         Column({ space: 10 }) {
           AppSectionHeader({ title: '资料与工具' })
           Column() {
-            AppActionRow({ icon: 'book', title: '校园指南', subtitle: '图书馆、校园网络等资料',
+            AppActionRow({ icon: 'book', title: '校园指南', subtitle: '浏览分类或按问题查询',
               detail: this.knowledgeExpanded ? '收起' : '展开', chevron: false,
               onAction: () => animateTo({ duration: AppTheme.motion(160), curve: Curve.EaseInOut }, () => {
                 this.knowledgeExpanded = !this.knowledgeExpanded;

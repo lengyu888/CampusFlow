@@ -1,5 +1,6 @@
 import { ToolDisplaySummary } from '../model/ApiModels';
 import { ThemePalette, themePalette } from '../theme/ThemePalette';
+import { replyToolState } from '../utils/EvidencePresentation';
 import { EvidencePanel } from './EvidencePanel';
 
 @Component
@@ -34,7 +35,8 @@ export struct ReplyToolDetails {
           Row({ space: 8 }) {
             Text(item.label).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
               .layoutWeight(1).wordBreak(WordBreak.BREAK_WORD)
-            Text(this.stateLabel(item.state)).fontSize(this.palette.metaSize).fontColor(this.stateColor(item.state))
+            Text(this.stateLabel(replyToolState(item))).fontSize(this.palette.metaSize)
+              .fontColor(this.stateColor(replyToolState(item)))
           }.width('100%')
           if (item.summary.length > 0) {
             Text(item.summary).fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')

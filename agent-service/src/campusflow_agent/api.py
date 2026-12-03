@@ -62,7 +62,12 @@ from .hduhelp_access import HDUHelpAccess
 from .hduhelp_presenter import build_hduhelp_presentation
 from .hduhelp_refresh import RefreshCoordinator
 from .key_vault import ApiKeyVault
-from .knowledge import KnowledgeHit, KnowledgeSearchResponse, KnowledgeService
+from .knowledge import (
+    KnowledgeCatalogResponse,
+    KnowledgeHit,
+    KnowledgeSearchResponse,
+    KnowledgeService,
+)
 from .learning_preferences import register_learning_preferences
 from .model_catalog import ModelCatalog
 from .replanning import ReplanError, ReplanningService
@@ -531,6 +536,10 @@ def create_app(
         user: CurrentUser, q: Annotated[str, Query(min_length=1, max_length=200)]
     ) -> KnowledgeSearchResponse:
         return knowledge_service.search(q, user.school, user.campus)
+
+    @app.get("/api/v1/knowledge/catalog", response_model=KnowledgeCatalogResponse)
+    async def knowledge_catalog(user: CurrentUser) -> KnowledgeCatalogResponse:
+        return knowledge_service.catalog(user.school, user.campus)
 
     @app.get("/api/v1/knowledge/sources/{source_id}", response_model=KnowledgeHit)
     async def knowledge_source(source_id: str, user: CurrentUser) -> KnowledgeHit:

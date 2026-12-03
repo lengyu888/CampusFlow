@@ -50,6 +50,31 @@ test('explicit error, missing and stale source states are not promoted by newer 
   assert.equal(evidence.evidenceTime(null), '未提供');
 });
 
+test('reviewed static sources and old catalogue replies do not look unverified or live', () => {
+  const citation = source({
+    source_id: 'knowledge:hdu-transfer-2026-autumn-admission',
+    label: '转专业预录取', kind: 'reference', status: 'unverified',
+    url: 'https://jwc.hdu.edu.cn/2026/1126/c13474a303259/page.htm',
+    updated_at: null, expires_at: null,
+    note: '2026-12-02 核对的官方静态页面；原文分节：预录取。',
+  });
+  const saved = { label: '官方参考资料', state: 'unverified', summary: '找到 1 条资料。', evidence: [citation] };
+  assert.equal(evidence.replyToolState(saved), 'success');
+  assert.equal(evidence.evidenceSummary(saved.evidence, now), '1 项来源 · 已核对');
+  assert.equal(evidence.evidenceSummary([{ ...citation, status: 'reviewed' }], now), '1 项来源 · 已核对');
+  assert.equal(evidence.hasFreshEvidence(saved.evidence, now), false);
+  assert.equal(citation.status, 'unverified', 'the saved trace is not rewritten');
+  for (const unverified of [
+    { ...citation, note: '来源尚未核验。' },
+    { ...citation, url: 'https://other.invalid/' },
+    { ...citation, expires_at: 'bad' },
+  ]) {
+    assert.equal(evidence.replyToolState({ ...saved, evidence: [unverified] }), 'unverified');
+    assert.match(evidence.evidenceSummary([unverified], now), /待核验/);
+  }
+  assert.equal(evidence.replyToolState({ ...saved, state: 'error' }), 'error');
+});
+
 test('only public HTTPS attribution without credentials, queries or fragments is copyable', () => {
   for (const url of [null, '', 'http://example.com', 'https://u:p@example.com', 'https://example.com/?token=secret',
     'https://example.com/#key', 'https://127.0.0.1/', 'https://192.168.1.2', 'https://localhost/',

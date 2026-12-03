@@ -29,6 +29,24 @@ function unknownEvidence(note: string = '服务未提供可核验的来源及时
     updated_at: null, expires_at: null, url: null, note: note };
 }
 
+function reviewedReference(item: DataEvidence, url: string | null): boolean {
+  if (item.kind !== 'reference' || item.updated_at !== null || item.expires_at !== null) {
+    return false;
+  }
+  const catalogSource = /^knowledge:hdu-[a-z0-9-]{1,80}$/.test(item.source_id);
+  const fromAttachment = (item.status === 'reviewed' || item.status === 'unverified') && catalogSource &&
+    typeof item.note === 'string' &&
+    /^\d{4}-\d{2}-\d{2} 核对的本地 (PDF 附件：[^\r\n]+\.pdf|DOCX 附件：[^\r\n]+\.docx)；原文分节：/.test(item.note);
+  if (url === null) { return item.url === null && fromAttachment; }
+  if (!/^https:\/\/(tsg|nicin|xxgk|jwc|computer)\.hdu\.edu\.cn(?:\/|$)/.test(url)) { return false; }
+  if (fromAttachment) { return true; }
+  if (item.status === 'reviewed') { return true; }
+  // Saved replies from older releases carry the verified catalogue attribution with the old status.
+  return item.status === 'unverified' && catalogSource &&
+    typeof item.note === 'string' &&
+    /^\d{4}-\d{2}-\d{2} 核对的官方静态页面；原文分节：/.test(item.note);
+}
+
 export function normalizeEvidence(items?: DataEvidence[]): DataEvidence[] {
   if (!Array.isArray(items) || items.length === 0) { return [unknownEvidence()]; }
   const result: DataEvidence[] = [];
@@ -37,14 +55,16 @@ export function normalizeEvidence(items?: DataEvidence[]): DataEvidence[] {
       item.source_id.length === 0 || item.source_id.length > 256 || typeof item.label !== 'string' ||
       item.label.trim().length === 0 || item.label.length > 200 ||
       !['user', 'remote', 'reference', 'demo'].includes(item.kind) ||
-      !['fresh', 'stale', 'unverified', 'missing', 'error'].includes(item.status)) {
+      !['fresh', 'stale', 'reviewed', 'unverified', 'missing', 'error'].includes(item.status)) {
       result.push(unknownEvidence('服务提供的来源格式无法核验。'));
       return;
     }
-    result.push({ source_id: item.source_id, label: item.label.trim(), kind: item.kind, status: item.status,
+    const url = publicSourceUrl(item.url);
+    const status = reviewedReference(item, url) ? 'reviewed' : item.status === 'reviewed' ? 'unverified' : item.status;
+    result.push({ source_id: item.source_id, label: item.label.trim(), kind: item.kind, status: status,
       updated_at: Number.isFinite(evidenceTimestamp(item.updated_at)) ? item.updated_at : null,
       expires_at: Number.isFinite(evidenceTimestamp(item.expires_at)) ? item.expires_at : null,
-      url: publicSourceUrl(item.url), note: typeof item.note === 'string' && item.note.length <= 4000 ? item.note : '来源说明缺失或无法展示。' });
+      url: url, note: typeof item.note === 'string' && item.note.length <= 4000 ? item.note : '来源说明缺失或无法展示。' });
     // A malformed expiry must not silently become a source with no expiry policy.
     if (item.expires_at !== null && !Number.isFinite(evidenceTimestamp(item.expires_at))) {
       result[result.length - 1].status = 'unverified';
@@ -73,6 +93,7 @@ export function copyHistoryMessage(message: HistoryMessage): HistoryMessage {
 
 export function evidenceStatus(item: DataEvidence, now: number = Date.now()): string {
   if (item.kind === 'demo') { return 'demo'; }
+  if (item.status === 'reviewed' && reviewedReference(item, publicSourceUrl(item.url))) { return 'reviewed'; }
   if (['missing', 'error', 'unverified', 'stale'].includes(item.status)) { return item.status; }
   const updated = evidenceTimestamp(item.updated_at);
   const expires = evidenceTimestamp(item.expires_at);
@@ -84,6 +105,7 @@ export function evidenceStatus(item: DataEvidence, now: number = Date.now()): st
 
 export function evidenceStatusLabel(status: string): string {
   if (status === 'fresh') { return '记录有效'; }
+  if (status === 'reviewed') { return '已核对'; }
   if (status === 'stale') { return '已过期'; }
   if (status === 'missing') { return '尚无数据'; }
   if (status === 'error') { return '获取失败'; }
@@ -102,9 +124,18 @@ export function evidenceSummary(items?: DataEvidence[], now: number = Date.now()
   if (!Array.isArray(items) || items.length === 0) { return '来源未提供 · 待核验'; }
   const sources = normalizeEvidence(items);
   const statuses = sources.map((item: DataEvidence) => evidenceStatus(item, now));
-  const priority = ['demo', 'error', 'missing', 'stale', 'unverified', 'fresh'];
+  const priority = ['demo', 'error', 'missing', 'stale', 'unverified', 'reviewed', 'fresh'];
   const status = priority.find((item: string) => statuses.includes(item)) ?? 'unverified';
   return `${sources.length} 项来源 · ${evidenceStatusLabel(status)}`;
+}
+
+export function replyToolState(item: ToolDisplaySummary): string {
+  const sources = item.evidence;
+  if (item.state === 'unverified' && item.label === '官方参考资料' && Array.isArray(sources) && sources.length > 0 &&
+    normalizeEvidence(sources).every((source: DataEvidence) => source.status === 'reviewed')) {
+    return 'success';
+  }
+  return item.state;
 }
 
 export function evidenceTime(value: string | null): string {

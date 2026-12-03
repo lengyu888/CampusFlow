@@ -2,6 +2,8 @@
 
 import json
 import socket
+from copy import deepcopy
+from importlib.resources import files
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -9,12 +11,14 @@ from offline_network import deny_network
 from pydantic import ValidationError
 
 from campusflow_agent.accounts import AccountStore
+from campusflow_agent.config import Settings
 from campusflow_agent.knowledge import (
     CAMPUS,
     SCHOOL,
     KnowledgeHit,
     KnowledgeSearchResponse,
     KnowledgeService,
+    _Corpus,
 )
 from campusflow_agent.schemas import ToolTrace
 from campusflow_agent.skills import SkillStore
@@ -24,7 +28,10 @@ from campusflow_agent.tools import CURRENT_USER_ID, build_tools
 
 
 @pytest.fixture(autouse=True)
-def no_network():
+def no_network(monkeypatch):
+    monkeypatch.setattr("campusflow_agent.knowledge.get_settings", Settings)
+    monkeypatch.setenv("KNOWLEDGE_LOCAL_CATALOG", "")
+
     def denied(*args, **kwargs):
         pytest.fail("knowledge retrieval must not open network connections")
 
@@ -52,6 +59,7 @@ def service():
         ("我现在在校外怎么访问图书馆", "hdu-library-remote"),
         ("  ＣＡＲＳＩ 怎么用  ", "hdu-library-remote"),
         ("数字校园是做什么的", "hdu-digital-campus"),
+        ("校园网络资源使用说明", "hdu-digital-campus"),
         ("校园网络为什么要统一身份认证", "hdu-digital-campus"),
         ("如何申请信息公开", "hdu-information-disclosure"),
         ("杭电文库可以接收论文吗", "hdu-library-collection"),
@@ -84,6 +92,8 @@ def test_natural_queries_return_reviewed_source(service, query, source_id):
         "CARSI 密码是什么",
         "数字校园账号激活",
         "空闲座位",
+        "查询我的成绩",
+        "查我的转专业综合考核成绩和排序",
         "我的校园卡余额",
         "考试安排",
         "明天的天气",
@@ -107,6 +117,123 @@ def test_scope_aliases_and_unsupported_campus(service):
     assert service.source("../../private", SCHOOL, CAMPUS) is None
 
 
+def test_maintained_catalog_accepts_growth_and_checks_identifiers():
+    raw = json.loads(files("campusflow_agent").joinpath("knowledge_sources.json").read_bytes())
+    group = raw["groups"][0]
+    for index in range(3):
+        source = deepcopy(group["sources"][0])
+        source["hit"]["source_id"] = f"hdu-extra-{index}"
+        group["sources"].append(source)
+    catalog = _Corpus.model_validate(raw)
+    assert sum(len(group.sources) for group in catalog.groups) == 7
+    assert _Corpus.model_validate({"groups": []}).groups == []
+
+    duplicate_group = {"groups": [*raw["groups"], deepcopy(group)]}
+    with pytest.raises(ValidationError, match="duplicate category ID"):
+        _Corpus.model_validate(duplicate_group)
+    group["sources"].append(deepcopy(group["sources"][0]))
+    with pytest.raises(ValidationError, match="duplicate source ID"):
+        _Corpus.model_validate(raw)
+
+
+def test_local_catalog_extends_search_and_tool_sources(tmp_path, monkeypatch):
+    admission = {
+        "source_id": "hdu-test-admission",
+        "title": "转专业预录取参考",
+        "section": "录取排序",
+        "url": "https://jwc.hdu.edu.cn/reference/page.htm",
+        "excerpt": "按原始成绩计算",
+        "summary": "按综合考核成绩排序。",
+        "reviewed_at": "2026-12-02",
+        "school": SCHOOL,
+        "campus": CAMPUS,
+    }
+    supplement = {
+        "groups": [{
+            "category_id": "academic-test",
+            "title": "测试教务",
+            "sources": [{"hit": admission, "match_groups": [["转专业", "排序"]]}],
+        }],
+    }
+    local = tmp_path / "local.json"
+    local.write_text(json.dumps(supplement), encoding="utf-8")
+    monkeypatch.setenv("KNOWLEDGE_LOCAL_CATALOG", str(local))
+
+    service = KnowledgeService()
+    assert service.catalog(SCHOOL, CAMPUS).groups[-1].category_id == "academic-test"
+    assert service.search("CARSI", SCHOOL, CAMPUS).status == "found"
+    result = service.search("转专业成绩怎么排序", SCHOOL, CAMPUS)
+    assert result.status == "found" and result.hits[0].model_dump(exclude_none=True) == admission
+    assert display(result.model_dump()).evidence[0].url == admission["url"]
+    assert service.search("查我的转专业考核成绩和排序", SCHOOL, CAMPUS).status == "missing"
+    assert service.source(admission["source_id"], SCHOOL, "绍兴") is None
+
+
+def test_attached_curriculum_keeps_local_citation_and_cohort_scope(tmp_path, monkeypatch):
+    hit = {
+        "source_id": "hdu-test-curriculum",
+        "title": "24级软工教学计划",
+        "section": "PDF 第29页 · 教学进程表",
+        "url": None,
+        "document_name": "2024级培养方案.pdf",
+        "excerpt": "编译原理是专业选修课。",
+        "summary": "2024级软件工程编译原理为专业选修，3学分。",
+        "reviewed_at": "2026-12-03",
+        "school": SCHOOL,
+        "campus": CAMPUS,
+    }
+    local = tmp_path / "curriculum.json"
+    local.write_text(json.dumps({"groups": [{
+        "category_id": "curriculum-test",
+        "title": "本科培养方案",
+        "sources": [{"hit": hit, "cohort": 2024, "match_groups": [["软工", "编译原理"]]}],
+    }]}), encoding="utf-8")
+    monkeypatch.setenv("KNOWLEDGE_LOCAL_CATALOG", str(local))
+
+    service = KnowledgeService()
+    result = service.search("24级软工编译原理", SCHOOL, CAMPUS)
+    assert result.status == "found" and result.hits[0].document_name == hit["document_name"]
+    assert display(result.model_dump()).state == "success"
+    assert result.evidence[0].url is None and "PDF 第29页" in result.evidence[0].note
+    assert service.search("2025级软工编译原理", SCHOOL, CAMPUS).status == "missing"
+    with pytest.raises(ValidationError, match="reviewed attachment"):
+        KnowledgeHit.model_validate({**hit, "document_name": None})
+    with pytest.raises(ValidationError):
+        KnowledgeHit.model_validate({**hit, "document_name": "../unreviewed.pdf"})
+
+
+def test_reviewed_word_draft_requires_version_and_grades_remain_private(tmp_path, monkeypatch):
+    draft = {
+        "source_id": "hdu-test-assessment-draft",
+        "title": "计算机学院综测征求意见稿",
+        "section": "2026 年 11 月征求意见稿 · 第四章",
+        "url": None,
+        "document_name": "综测征求意见稿.docx",
+        "excerpt": "各单项满分均为100分",
+        "summary": "草案拟定大一智育成绩权重为 70%。",
+        "reviewed_at": "2026-12-03",
+        "school": SCHOOL,
+        "campus": CAMPUS,
+    }
+    local = tmp_path / "draft.json"
+    local.write_text(json.dumps({"groups": [{
+        "category_id": "draft-test",
+        "title": "计算机学院综测 · 征求意见稿",
+        "sources": [{"hit": draft, "match_groups": [["综测", "征求意见稿", "权重"]]}],
+    }]}), encoding="utf-8")
+    monkeypatch.setenv("KNOWLEDGE_LOCAL_CATALOG", str(local))
+
+    service = KnowledgeService()
+    result = service.search("计算机学院综测征求意见稿智育成绩权重", SCHOOL, CAMPUS)
+    assert result.hits[0].document_name == draft["document_name"]
+    evidence = display(result.model_dump()).evidence[0]
+    assert evidence.url is None and "本地 DOCX 附件：综测征求意见稿.docx" in evidence.note
+    assert draft["section"] in evidence.note
+    assert service.search("计算机学院综测智育成绩权重", SCHOOL, CAMPUS).status == "missing"
+    private_grade = service.search("计算机学院综测征求意见稿查我的成绩权重", SCHOOL, CAMPUS)
+    assert private_grade.status == "missing"
+
+
 def test_query_bounds_and_max_three_deterministic_hits(service):
     with pytest.raises(ValueError):
         service.search("字" * 201, SCHOOL, CAMPUS)
@@ -127,6 +254,8 @@ def test_shipped_excerpt_and_model_validation(service):
         {"url": "https://evil.invalid/x"},
         {"url": "https://tsg.hdu.edu.cn/x?token=secret"},
         {"url": "https://tsg.hdu.edu.cn/x#unread-section"},
+        {"url": "https://tsg.hdu.edu.cn/x?"},
+        {"url": "https://tsg.hdu.edu.cn:0/x"},
         {"url": "javascript:alert(1)"},
         {"school": "其他大学"},
         {"reviewed_at": "2026-02-30"},
@@ -159,7 +288,9 @@ def test_presenter_only_exposes_canonical_public_sources(service):
     raw = service.search("CARSI PRIVATE_QUERY", SCHOOL, CAMPUS).model_dump(mode="json")
     raw["message"] = "PRIVATE_MESSAGE"
     result = display(raw)
-    assert result.state == "unverified" and "1 条" in result.summary
+    assert result.state == "success" and "1 条" in result.summary
+    assert result.evidence[0].status == "unverified"
+    assert "核对的官方静态页面" in result.evidence[0].note
     assert result.evidence[0].url == raw["hits"][0]["url"]
     assert "PRIVATE" not in result.model_dump_json()
     assert display(raw, "error").state == "error"
@@ -249,7 +380,9 @@ def test_tool_uses_saved_account_scope_and_skill_allowlist(tmp_path):
 
 async def test_real_asgi_auth_scope_sources_and_bounds(client):
     path = "/api/v1/knowledge/search"
+    catalog_path = "/api/v1/knowledge/catalog"
     assert (await client.get(path, params={"q": "CARSI"})).status_code == 401
+    assert (await client.get(catalog_path)).status_code == 401
     assert (await client.get("/api/v1/knowledge/sources/hdu-library-remote")).status_code == 401
     registration = await client.post(
         "/api/v1/auth/register",
@@ -275,6 +408,7 @@ async def test_real_asgi_auth_scope_sources_and_bounds(client):
     )
     assert not accounts.get_user(user_id).api_key_configured
     assert (await client.get(path, params={"q": "CARSI"})).json()["status"] == "unsupported"
+    assert (await client.get(catalog_path)).json() == {"status": "unsupported", "groups": []}
     assert (
         await client.put(
             "/api/v1/me/settings",
@@ -292,6 +426,17 @@ async def test_real_asgi_auth_scope_sources_and_bounds(client):
     assert result.json() == expected
     detail = await client.get("/api/v1/knowledge/sources/hdu-library-remote")
     assert detail.status_code == 200 and detail.json() == expected["hits"][0]
+    catalog = await client.get(catalog_path)
+    assert catalog.status_code == 200
+    groups = catalog.json()["groups"]
+    assert catalog.json()["status"] == "available"
+    assert [group["title"] for group in groups] == ["图书馆", "校园网络", "信息公开"]
+    assert [source["source_id"] for group in groups for source in group["sources"]] == [
+        "hdu-library-remote", "hdu-library-collection", "hdu-digital-campus",
+        "hdu-information-disclosure",
+    ]
+    assert groups[0]["sources"][0] == detail.json()
+    assert "match_groups" not in catalog.text
     async with AsyncClient(
         transport=ASGITransport(app=client._transport.app),
         base_url="http://test",
@@ -328,4 +473,6 @@ async def test_real_asgi_auth_scope_sources_and_bounds(client):
     # The caller cannot override the saved campus with a query parameter.
     scoped = await client.get(path, params={"q": "CARSI", "school": SCHOOL, "campus": CAMPUS})
     assert scoped.json()["status"] == "unsupported"
+    scoped_catalog = await client.get(catalog_path, params={"school": SCHOOL, "campus": CAMPUS})
+    assert scoped_catalog.json() == {"status": "unsupported", "groups": []}
     assert (await client.get("/api/v1/knowledge/sources/hdu-library-remote")).status_code == 404

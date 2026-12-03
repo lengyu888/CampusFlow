@@ -117,6 +117,37 @@ test('reply details distinguish expired, demonstration and malformed source evid
   assert.match(details[2], /未核验/);
 });
 
+test('history keeps a reviewed static label for legacy catalogue results only', async t => {
+  const citation = {
+    source_id: 'knowledge:hdu-transfer-2026-autumn-admission', label: '转专业预录取',
+    kind: 'reference', status: 'unverified', updated_at: null, expires_at: null,
+    url: 'https://jwc.hdu.edu.cn/2026/1126/c13474a303259/page.htm',
+    note: '2026-12-02 核对的官方静态页面；原文分节：预录取。',
+  };
+  const display = { label: '官方参考资料', state: 'unverified', summary: '找到 1 条参考资料。' };
+  const {dom, window, document} = setup([[
+    {role: 'assistant', content: '已核对。', tools: [
+      {...display, evidence: [citation]},
+      {...display, evidence: [{...citation, url: 'https://other.invalid/'}]},
+      {...display, state: 'success', evidence: [citation]},
+      {...display, state: 'success', evidence: [{...citation, url: null,
+        note: '2026-12-03 核对的本地 PDF 附件：培养方案.pdf；原文分节：PDF 第 29 页。'}]},
+      {...display, state: 'success', evidence: [{...citation, url: null,
+        note: '2026-12-03 核对的本地 DOCX 附件：综测征求意见稿.docx；原文分节：征求意见稿 · 第四章。'}]},
+    ]},
+  ]]);
+  t.after(() => dom.window.close());
+  await window.openSession('saved');
+  document.querySelector('.reply-details-button').click();
+  const tools = [...document.querySelectorAll('dialog .reply-tool-list > li')];
+  assert.match(tools[0].querySelector('.reply-tool-heading').textContent, /已完成/);
+  assert.match(tools[0].querySelector('.reply-tool-sources').textContent, /已核对/);
+  assert.match(tools[1].querySelector('.reply-tool-sources').textContent, /未核验/);
+  assert.match(tools[2].querySelector('.reply-tool-sources').textContent, /已核对/);
+  assert.match(tools[3].querySelector('.reply-tool-sources').textContent, /已核对.*培养方案\.pdf.*第 29 页/);
+  assert.match(tools[4].querySelector('.reply-tool-sources').textContent, /已核对.*综测征求意见稿\.docx.*第四章/);
+});
+
 test('a response from the previous session cannot attach tool details to the new conversation', async t => {
   let resolve;
   const response = new Promise(done => { resolve = done; });

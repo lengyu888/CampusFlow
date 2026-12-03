@@ -60,7 +60,8 @@ import {
   TimetableSaveReceipt,
   UserContextResponse,
   UserProfile,
-  WeatherForecast, ModelCatalog, LearningPreferenceSnapshot, LearningPreferenceWrite, LearningPreferenceDelete, KnowledgeSearch, KnowledgeHit
+  WeatherForecast, ModelCatalog, LearningPreferenceSnapshot, LearningPreferenceWrite, LearningPreferenceDelete, KnowledgeSearch,
+  KnowledgeHit, KnowledgeCatalog
 } from '../model/ApiModels';
 import { CampusFlowRequestError, localRequestFailure, requestFailure } from '../utils/AgentFeedback';
 
@@ -153,6 +154,9 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
   }
   async searchKnowledge(query: string): Promise<KnowledgeSearch> {
     return this.request(`/api/v1/knowledge/search?q=${encodeURIComponent(query)}`, http.RequestMethod.GET);
+  }
+  async knowledgeCatalog(): Promise<KnowledgeCatalog> {
+    return this.request('/api/v1/knowledge/catalog', http.RequestMethod.GET);
   }
   async knowledgeSource(id: string): Promise<KnowledgeHit> {
     return this.request(`/api/v1/knowledge/sources/${encodeURIComponent(id)}`, http.RequestMethod.GET);
