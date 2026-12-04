@@ -236,6 +236,8 @@ test('compact conflict summary uses the same controller and preserves query-only
   let opened = 0; f.page.onOpenDetails = () => opened++;
   f.page.aboutToAppear(); await tick();
   const controller = f.page.replanner();
+  assert.equal(f.page.compactNeedsDetail(), true);
+  assert.equal(f.page.compactWarning(), true);
   assert.match(f.page.summaryTitle(), /1 项任务/);
   f.page.openDetails(); assert.equal(opened, 1);
   f.page.compact = false;
@@ -244,6 +246,7 @@ test('compact conflict summary uses the same controller and preserves query-only
   const before = f.calls.length;
   f.page.compact = true;
   assert.equal(f.page.replanner(), controller);
+  assert.equal(f.page.compactNeedsDetail(), true);
   assert.match(f.page.summaryTitle(), /核对结果/);
   assert.match(f.page.summaryDetail(), /勿重复提交/);
   f.page.openDetails(); f.page.compact = false;
@@ -252,6 +255,38 @@ test('compact conflict summary uses the same controller and preserves query-only
   assert.equal(f.calls.length, before, 'folding cannot revive a second POST');
   f.page.active = false; f.page.activityChanged(); f.page.openDetails();
   assert.equal(opened, 2, 'hidden summary cannot navigate');
+});
+
+test('compact conflict status releases space only after a complete clean scan', async () => {
+  const clean = { ...report(0), accepted_course_overlaps: [], course_overlap_reviews: [] };
+  const first = deferred();
+  let read = () => first.promise;
+  const f = panelFixture({ report: () => read() });
+  f.page.aboutToAppear();
+  assert.equal(f.page.state.phase, 'loading');
+  assert.equal(f.page.compactNeedsDetail(), true);
+  assert.equal(f.page.compactWarning(), false);
+  first.resolve(clean);
+  await tick();
+  assert.equal(f.page.compactNeedsDetail(), false);
+
+  read = async () => ({ ...clean, unchecked: report().unchecked });
+  await f.page.replanner().refresh();
+  assert.equal(f.page.compactNeedsDetail(), true);
+  assert.equal(f.page.compactWarning(), true);
+  assert.match(f.page.summaryTitle(), /1 项待办需要核对时段/);
+
+  read = async () => ({ ...clean, accepted_course_overlaps: report().conflicts });
+  await f.page.replanner().refresh();
+  assert.equal(f.page.compactNeedsDetail(), true);
+  assert.equal(f.page.compactWarning(), false);
+  assert.match(f.page.summaryTitle(), /1 项已确认课内安排/);
+
+  read = async () => { throw new Error('timeout'); };
+  await f.page.replanner().refresh();
+  assert.equal(f.page.compactNeedsDetail(), true);
+  assert.equal(f.page.compactWarning(), true);
+  assert.match(f.page.summaryDetail(), /检查网络/);
 });
 
 test('another unresolved planning write prevents replan preview/confirmation while result reads remain available', async () => {
@@ -282,6 +317,7 @@ test('panel separates accepted and changed course overlaps, reaches all rows and
 test('legacy no-conflict report is visibly incomplete rather than all course arrangements verified',async()=>{
   const value=report(0);const f=panelFixture({report:async()=>value});f.page.aboutToAppear();await tick();
   assert.match(f.page.summaryTitle(),/普通/);assert.match(f.page.summaryDetail(),/未提供课内确认分类/);
+  assert.equal(f.page.compactNeedsDetail(),true);
   value.accepted_course_overlaps=[];value.course_overlap_reviews=[];await f.page.replanner().refresh();
   assert.match(f.page.summaryTitle(),/未发现待处理/);assert.doesNotMatch(f.page.summaryDetail(),/未提供/);
 });

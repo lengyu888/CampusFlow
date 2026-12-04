@@ -210,6 +210,35 @@ test('discard refuses an unresolved submission and a newer draft revision', asyn
   assert.equal(clean.drafts.store.read(clean.drafts.lease, { kind: 'new-task', ownerId: 'main' }).payload.title, '更新版');
 });
 
+test('the recovered draft is discarded only after confirming the displayed revision', async () => {
+  const stored = await fixture();
+  stored.page.title = '仅用于确认弹窗';
+  stored.page.stageTaskDraft();
+  await stored.drafts.store.flush(stored.drafts.lease);
+  const { page } = await fixture({ driver: stored.drafts.driver });
+  const shown = page.recoveredDraft;
+  let dialog;
+  let discards = 0;
+  page.getUIContext = () => ({ showAlertDialog: value => { dialog = value; } });
+  page.discardTaskDraft = async () => { discards++; };
+
+  page.confirmDiscardTaskDraft();
+  assert.equal(dialog.primaryButton.value, '保留草稿');
+  assert.equal(dialog.secondaryButton.value, '确认丢弃');
+  dialog.primaryButton.action();
+  assert.equal(discards, 0);
+  assert.equal(page.recoveredDraft, shown);
+
+  page.confirmDiscardTaskDraft();
+  page.recoveredDraft = { ...shown, localRevision: shown.localRevision + 1 };
+  dialog.secondaryButton.action();
+  assert.equal(discards, 0, 'a dialog must not discard a different draft');
+
+  page.confirmDiscardTaskDraft();
+  dialog.secondaryButton.action();
+  assert.equal(discards, 1);
+});
+
 test('read-back failure or wrong proposal ID leaves the saved pointer blocked, never interprets 404 as failure to apply', async () => {
   let original;
   const first = await fixture({ preview: a => { original = clone(a); return a; }, confirm: () => { throw Error('offline'); } });

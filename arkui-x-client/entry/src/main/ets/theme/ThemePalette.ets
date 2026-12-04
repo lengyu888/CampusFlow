@@ -11,6 +11,7 @@ export interface ThemePalette {
   terracotta: string; success: string; successSoft: string; warning: string; warningSoft: string;
   danger: string; dangerSoft: string; dangerOutline: string; warningOutline: string;
   focus: string; pressed: string; pressedSoft: string; disabledContent: string; disabledSurface: string;
+  rootWash: string; rootPrimary: string; courseInk: string; courseSoft: string; spotlightStart: string; spotlightEnd: string;
   bg: string; field: string; muted: string; quiet: string; blue: string; actionBlue: string;
   blueSoft: string; green: string; greenSoft: string; orange: string; orangeSoft: string;
   red: string; redSoft: string; separator: string;
@@ -40,6 +41,9 @@ export function themePalette(id: string): ThemePalette {
     pressedSoft: blue ? '#D4E7FF' : AppTheme.pressedSoft,
     disabledContent: blue ? '#74747E' : AppTheme.disabledContent,
     disabledSurface: blue ? '#E5E5EA' : AppTheme.disabledSurface,
+    rootWash: blue ? '#DFEAFC' : '#E4ECDD', rootPrimary: blue ? '#0867CB' : AppTheme.accent,
+    courseInk: blue ? '#4C47AD' : '#8A4B32', courseSoft: blue ? '#ECE9FA' : '#F2E7DF',
+    spotlightStart: blue ? '#4238A4' : '#84432C', spotlightEnd: blue ? '#5B51C4' : '#A16046',
     bg: blue ? '#F2F2F7' : AppTheme.bg, field: blue ? '#F2F2F7' : AppTheme.field,
     muted: blue ? '#63636E' : AppTheme.muted, quiet: blue ? '#565865' : AppTheme.quiet,
     blue: blue ? '#007AFF' : AppTheme.blue, actionBlue: blue ? '#007AFF' : AppTheme.actionBlue,

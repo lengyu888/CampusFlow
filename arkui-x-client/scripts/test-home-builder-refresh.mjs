@@ -12,9 +12,11 @@ const compiledPath = process.env.CAMPUSFLOW_COMPILED_HOME_PAGE;
 const compiledOptions = { skip: compiledPath ? false : 'requires a freshly compiled Hvigor HomePage.ts artifact' };
 
 function method(source, name) {
-  const start = source.indexOf(`    private ${name}(`), end = source.indexOf('\n    private ', start + 1);
-  assert.ok(start >= 0 && end > start, `actual compiled ${name} is required`);
-  return source.slice(start, end);
+  const start = source.indexOf(`    private ${name}(`);
+  const closingLine = '\n    }';
+  const closing = source.indexOf(closingLine, start);
+  assert.ok(start >= 0 && closing > start, `actual compiled ${name} is required`);
+  return source.slice(start, closing + closingLine.length);
 }
 
 function probe(builder, group = '') {
@@ -28,7 +30,9 @@ function probe(builder, group = '') {
   }; } });
   const names = ['Column', 'Row', 'Text', 'If', 'Button', 'ForEach', 'Divider'];
   const deps = { ...Object.fromEntries(names.map(name => [name, widget(name)])),
-    HorizontalAlign: { Start: '' }, VerticalAlign: { Top: '' }, FontWeight: { Medium: '', Bold: '' },
+    HorizontalAlign: { Start: '' }, VerticalAlign: { Top: '' }, TextAlign: { Start: '' },
+    TextOverflow: { Ellipsis: '' },
+    FontWeight: { Medium: '', Bold: '' },
     WordBreak: { BREAK_WORD: '' }, ButtonType: { Normal: '' }, Color: { Transparent: '' },
     AppIcon: class {}, ViewPU: { create() {} }, labelNext: agenda.labelNext };
   const Page = new Function(...Object.keys(deps), stripTypeScriptTypes(`class NativeProbe { ${method(source, builder)} }`) + '\nreturn NativeProbe;')(...Object.values(deps));
@@ -45,6 +49,9 @@ function probe(builder, group = '') {
   });
   Object.assign(page, { palette: {}, nowMs: Date.parse('2030-10-19T19:30:00+08:00'), dataRevision: 1,
     tasks: [task()], courses: [course()], clicked: [],
+    progress: '—',
+    todayTaskProgress() { return this.progress; },
+    onOpenPlan(view) { this.clicked.push(view); },
     agenda() { return agenda.buildDailyAgenda(this.courses, this.tasks, this.nowMs); },
     groups() { return partitionToday(this.agenda().rows, this.nowMs); },
     nextAction(row) { this.clicked.push(row.id); },
@@ -57,7 +64,7 @@ function probe(builder, group = '') {
   });
   return { page,
     mount() {
-      const calls = source.split(/\r?\n/).filter(line => line.includes(`this.${builder}.bind(this)(`) && (!group || line.includes(`this.groups().${group}`)));
+      const calls = source.split(/\r?\n/).filter(line => line.includes(`this.${builder}.bind(this)(`) && (!group || line.includes(group)));
       assert.equal(calls.length, 1, 'mount through the actual compiled call site');
       new Function(stripTypeScriptTypes(calls[0])).call(page);
     },
@@ -97,6 +104,14 @@ test('actual native next card removes its last item and action when no pending i
   p.page.tasks = [task({ status: 'completed' })]; p.refresh();
   assert.equal(p.page.agenda().next, null); assert.deepEqual(p.text(), []);
   p.click(); assert.deepEqual(p.page.clicked, []);
+});
+
+test('actual native metric updates after the overview arrives and opens the Today filter', compiledOptions, () => {
+  const p = probe('Metric', '今日待办'); p.mount();
+  assert.ok(p.text().includes('—'));
+  p.page.progress = '1/2'; p.refresh();
+  assert.ok(p.text().includes('1/2')); assert.ok(!p.text().includes('—'));
+  p.click(); assert.deepEqual(p.page.clicked, ['today-tasks']);
 });
 
 // Only replays the genuine compiler callbacks and their branch lifetime. This is

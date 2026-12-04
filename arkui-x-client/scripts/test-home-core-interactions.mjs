@@ -78,6 +78,25 @@ test('timetable and planning settle independently with explicit source state in 
   assert.equal(page.loading, false); assert.equal(page.errorText, '');
 });
 
+test('today overview counts only this day and distinguishes unread numbers from zero', async () => {
+  const entries = [
+    task({ status: 'completed' }),
+    task({ task_id: 'all-day', start_at: '2026-10-19', end_at: null, source: 'manual' }),
+    task({ task_id: 'later', start_at: '2026-10-20T10:00:00+08:00', end_at: '2026-10-20T11:00:00+08:00' }),
+    task({ task_id: 'overnight', start_at: '2026-10-18T23:00:00+08:00', end_at: '2026-10-19T01:00:00+08:00' }),
+    task({ task_id: 'unplanned', start_at: null, end_at: null }),
+  ];
+  const { page } = setup({
+    timetable: async () => snapshot([course(), { ...course(), date: '2026-10-20' }]),
+    planning: async () => ({ ...overview(entries), overdue_tasks: 2 }),
+  });
+  assert.deepEqual([page.todayCourseCount(), page.todayTaskProgress(), page.overdueCount()], ['—', '—', '—']);
+  await page.loadToday();
+  assert.deepEqual([page.todayCourseCount(), page.todayTaskProgress(), page.overdueCount()], ['1', '1/2', '2']);
+  page.taskPhase = 'stale';
+  assert.deepEqual([page.todayCourseCount(), page.todayTaskProgress(), page.overdueCount()], ['1', '—', '—']);
+});
+
 test('hiding during either read prevents late data replacement and stops the clock', async () => {
   const courses = deferred(); const planning = deferred();
   const { page, calls, clock } = setup({ timetable: () => courses.promise, planning: () => planning.promise });
@@ -198,7 +217,7 @@ test('a destroyed Home cannot clear the account-level status lock or emit anothe
 test('date, greeting and agenda share the Shanghai clock including local midnight rollover', () => {
   const { page, clock } = setup();
   page.nowMs = Date.parse('2026-10-18T16:05:00Z');
-  assert.equal(page.dateLabel(), '10月19日，周一'); assert.equal(page.greeting(), '上午好，同学');
+  assert.equal(page.dateLabel(), '10月19日，周一'); assert.equal(page.greeting(), '你好，同学');
   assert.equal(page.agenda().today, '2026-10-19');
   page.nowMs = Date.parse('2026-10-19T11:05:00Z'); assert.equal(page.greeting(), '晚上好，同学');
   page.nowMs = Date.parse('2026-10-19T15:59:59Z'); clock.now = Date.parse('2026-10-19T16:00:00Z');

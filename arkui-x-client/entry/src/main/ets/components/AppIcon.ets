@@ -48,6 +48,43 @@ export struct AppIcon {
         this.line([[3, 10], [12, 3], [21, 10]]);
         this.line([[5, 9], [5, 21], [10, 21], [10, 15], [14, 15], [14, 21], [19, 21], [19, 9]]);
         break;
+      case 'sun':
+        this.context.moveTo(17, 12);
+        this.context.arc(12, 12, 5, 0, Math.PI * 2);
+        this.line([[12, 2], [12, 4]]); this.line([[12, 20], [12, 22]]);
+        this.line([[2, 12], [4, 12]]); this.line([[20, 12], [22, 12]]);
+        this.line([[5, 5], [6.5, 6.5]]); this.line([[17.5, 17.5], [19, 19]]);
+        this.line([[5, 19], [6.5, 17.5]]); this.line([[17.5, 6.5], [19, 5]]);
+        break;
+      case 'cloud':
+        this.context.moveTo(6, 18);
+        this.context.quadraticCurveTo(2, 18, 2, 14);
+        this.context.quadraticCurveTo(2, 10, 6.5, 10);
+        this.context.quadraticCurveTo(7, 5, 12, 5);
+        this.context.quadraticCurveTo(17, 5, 18, 11);
+        this.context.quadraticCurveTo(22, 11, 22, 15);
+        this.context.quadraticCurveTo(22, 18, 18, 18);
+        this.context.lineTo(6, 18);
+        break;
+      case 'tasks':
+        this.line([[3, 6], [5, 8], [8, 4]]); this.line([[12, 6], [21, 6]]);
+        this.line([[4, 13], [7, 13]]); this.line([[12, 13], [21, 13]]);
+        this.line([[4, 20], [7, 20]]); this.line([[12, 20], [21, 20]]);
+        break;
+      case 'clock':
+        this.context.moveTo(21, 12);
+        this.context.arc(12, 12, 9, 0, Math.PI * 2);
+        this.line([[12, 6], [12, 12], [16, 14]]);
+        break;
+      case 'sparkles':
+        this.line([[10, 5], [12, 11], [18, 13], [12, 15], [10, 21], [8, 15], [2, 13], [8, 11], [10, 5]]);
+        this.line([[19, 2], [19, 8]]); this.line([[16, 5], [22, 5]]);
+        break;
+      case 'campus':
+        this.line([[3, 8], [12, 3], [21, 8], [3, 8]]);
+        this.line([[5, 11], [5, 18]]); this.line([[12, 11], [12, 18]]); this.line([[19, 11], [19, 18]]);
+        this.line([[3, 21], [21, 21]]);
+        break;
       case 'calendar':
         this.roundedBox(3, 5, 18, 16);
         this.line([[3, 10], [21, 10]]);

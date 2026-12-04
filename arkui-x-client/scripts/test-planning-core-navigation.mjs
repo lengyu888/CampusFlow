@@ -154,6 +154,31 @@ test('explicit agenda navigation selects Shanghai today while ordinary tab activ
   assert.equal(page.draftTaskDate, '2026-11-12'); assert.equal(page.title, '草稿');
 });
 
+test('Today shortcuts show timed and all-day tasks or only overdue pending tasks', () => {
+  const { page } = fixture();
+  page.overview.tasks = [
+    task('past', { start_at: '2026-10-19T17:00:00+08:00', end_at: '2026-10-19T18:00:00+08:00' }),
+    task('past-completed', { start_at: '2026-10-19T15:00:00+08:00', end_at: '2026-10-19T16:00:00+08:00', status: 'completed' }),
+    task('today'), task('today-completed', { status: 'completed' }),
+    task('all-day', { source: 'manual', start_at: '2026-10-20T23:59:00+08:00', end_at: null }),
+    task('undated', { start_at: null, end_at: null })
+  ];
+  page.selectedDate = '2026-10-21'; page.taskFilter = 'completed'; page.queryText = '旧查询';
+  page.title = '保留的待办草稿';
+  page.requestedView = 'today-tasks'; page.viewRevision = 1; page.viewRequested();
+  assert.equal(page.currentView, 'tasks');
+  assert.equal(page.querySummary(), '今天');
+  assert.deepEqual(page.filteredTasks().map(item => item.task_id).sort(), ['all-day', 'today', 'today-completed']);
+  page.requestedView = 'overdue-tasks'; page.viewRevision++; page.viewRequested();
+  assert.equal(page.querySummary(), '已逾期');
+  assert.deepEqual(page.filteredTasks().map(item => item.task_id), ['past']);
+  page.requestedView = 'tasks'; page.viewRevision++; page.viewRequested();
+  assert.equal(page.taskFilter, 'overdue');
+  assert.equal(page.title, '保留的待办草稿');
+  page.clearQuery();
+  assert.equal(page.filteredTasks().length, 6);
+});
+
 test('timeline merges courses and offset-aware tasks, keeps overnight entries, and separates all-day/undated', () => {
   const { page } = fixture(); page.selectedDate = '2026-10-20';
   page.timetable = [{ date: '2026-10-20', title: '课程', start_time: '08:00', end_time: '09:00', location: '教室', teacher: '老师' }];

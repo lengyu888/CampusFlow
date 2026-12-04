@@ -111,11 +111,14 @@ export struct PlanningConflictsPanel {
     if (this.needsResultCheck()) { return '有一笔改期需要核对结果'; }
     if (this.state.phase === 'previewing') { return '正在生成改期预览'; }
     if (this.state.phase === 'review') { return '改期预览待你确认'; }
-    if (this.state.report === null) { return this.busy() ? '正在核对课表与任务' : '课表与任务冲突核对'; }
+    if (this.state.phase === 'applied') { return '已完成改期'; }
+    if (this.state.report === null) { return this.busy() ? '正在核对课表与任务' : '课表与任务待核对'; }
     const count = this.state.report.conflicts.length;
     const reviews = this.state.report.course_overlap_reviews?.length ?? 0;
     if (reviews > 0) { return `${reviews} 项课内安排需要重新核对${count > 0 ? ` · 另有 ${count} 项冲突` : ''}`; }
     if (count > 0) { return `${count} 项任务与课程冲突`; }
+    const unchecked = this.state.report.unchecked.length;
+    if (unchecked > 0) { return `${unchecked} 项待办需要核对时段`; }
     const accepted = this.state.report.accepted_course_overlaps?.length ?? 0;
     if (accepted > 0) { return `${accepted} 项已确认课内安排`; }
     return hasCourseClassification(this.state.report) ? '本次未发现待处理的课程重叠' : '暂未发现普通课程冲突';
@@ -124,6 +127,7 @@ export struct PlanningConflictsPanel {
   private summaryDetail(): string {
     if (this.needsResultCheck()) { return '打开详情查询结果，请勿重复提交。'; }
     if (this.state.phase === 'review') { return '查看旧/新时间与未能安排的任务，再确认。'; }
+    if (this.state.phase === 'applied') { return this.state.notice; }
     if (this.state.message.length > 0) { return this.state.message; }
     if (this.state.report !== null && !hasCourseClassification(this.state.report)) {
       return '此服务未提供课内确认分类，请升级后再核对；不代表所有重叠已处理。';
@@ -140,10 +144,15 @@ export struct PlanningConflictsPanel {
 
   private compactNeedsDetail(): boolean {
     const report = this.state.report;
-    return report === null || this.state.message.length > 0 || this.busy() ||
-      this.needsResultCheck() || this.state.phase === 'review' ||
-      !hasCourseClassification(report) || report.unchecked.length > 0 ||
-      this.overlapCount('conflicts') + this.overlapCount('reviews') > 0;
+    return this.state.phase !== 'idle' || this.state.message.length > 0 || this.state.preview !== null ||
+      report === null || !hasCourseClassification(report) || this.detailCount() > 0;
+  }
+
+  private compactWarning(): boolean {
+    const report = this.state.report;
+    return this.needsResultCheck() || this.state.message.length > 0 ||
+      this.overlapCount('conflicts') + this.overlapCount('reviews') > 0 ||
+      (report !== null && (!hasCourseClassification(report) || report.unchecked.length > 0));
   }
 
   private busyText(): string {
@@ -427,25 +436,22 @@ export struct PlanningConflictsPanel {
 
   build() {
     if (this.compact) {
-      Button({ type: ButtonType.Normal }) {
-        Column({ space: 6 }) {
+      if (this.compactNeedsDetail()) {
+        Button({ type: ButtonType.Normal }) {
           Row({ space: 8 }) {
-            Text(this.compactNeedsDetail() ? this.summaryTitle() : '无待处理的课程重叠')
-              .fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium)
-              .fontColor(this.needsResultCheck() || this.overlapCount('conflicts') + this.overlapCount('reviews') > 0 ? this.palette.warning : this.palette.secondary)
+            AppIcon({ name: this.compactWarning() ? 'warning' : 'calendar', iconSize: 17,
+              color: this.compactWarning() ? this.palette.warning : this.palette.accent })
+            Text(this.summaryTitle()).fontSize(this.palette.metaSize).fontWeight(FontWeight.Medium)
+              .fontColor(this.compactWarning() ? this.palette.warning : this.palette.ink)
               .layoutWeight(1).textAlign(TextAlign.Start).wordBreak(WordBreak.BREAK_WORD)
             AppIcon({ name: 'chevron', iconSize: 14, color: this.palette.secondary })
           }.width('100%')
-          if (this.compactNeedsDetail()) {
-            Text(this.summaryDetail()).fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
-              .width('100%').textAlign(TextAlign.Start).wordBreak(WordBreak.BREAK_WORD)
-          }
-        }.width('100%').alignItems(HorizontalAlign.Start)
-      }.width('100%').constraintSize({ minHeight: 44 }).padding({ left: 12, right: 12, top: 10, bottom: 10 })
-        .backgroundColor(this.compactNeedsDetail() ? this.palette.surface : Color.Transparent)
-        .borderRadius(this.palette.controlRadius).enabled(this.active)
-        .accessibilityText(`${this.summaryTitle()}，${this.summaryDetail()}`)
-        .onClick(() => this.openDetails())
+        }.width('100%').constraintSize({ minHeight: 44 }).padding({ left: 12, right: 12, top: 6, bottom: 6 })
+          .backgroundColor(this.compactWarning() ? this.palette.warningSoft : this.palette.surface)
+          .borderRadius(this.palette.controlRadius).enabled(this.active)
+          .accessibilityText(`${this.summaryTitle()}，${this.summaryDetail()}`)
+          .onClick(() => this.openDetails())
+      }
     } else {
       Scroll() {
         this.FullContent()

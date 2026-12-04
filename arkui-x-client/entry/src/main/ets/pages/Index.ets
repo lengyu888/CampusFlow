@@ -893,8 +893,9 @@ struct Index {
         refreshKey: this.homeRefresh, active: this.activeTab === 0 && !this.quickCaptureOpen && !this.focusPageOpen && !this.reviewPageOpen && !this.taskStatusOpen && this.voiceForeground,
         onOpenCapture: (intent: TaskCaptureIntent) => this.openCapture(intent),
         onOpenCourseRoute: (intent: CourseRouteIntent) => this.openCourseRoute(intent),
-        onOpenAgent: () => this.applyNavigation(selectRoot(this.navigation, 1, true)),
+        onOpenAgent: () => this.openAgentWithPrompt('请结合我今天的课表和未完成待办，帮我安排今天的学习，先给我可核对的计划提案。'),
         onOpenPlan: (view) => this.openPlanList(view),
+        onOpenTimetable: () => this.selectTab(9),
         onOpenTaskDetails: (id) => this.openPlanDetails(id, ''),
         onOpenPlanDetails: (id) => this.openPlanDetails('', id),
         onPlanningChanged: () => this.timetableChanged(),
@@ -931,7 +932,7 @@ struct Index {
       CampusPage({ user: this.user, baseUrl: this.serviceBaseUrl(), token: this.token, active: this.activeTab === 8 && this.voiceForeground,
         onOpenTimetable: () => this.selectTab(9), onOpenRoute: () => this.selectTab(6),
         onOpenServices: () => this.selectTab(7), onOpenSkills: () => this.selectTab(3),
-        onOpenProfile: () => this.selectTab(4), onOpenAgent: (prompt) => this.openAgentWithPrompt(prompt) })
+        onOpenProfile: () => this.openCampusConnection(), onOpenAgent: (prompt) => this.openAgentWithPrompt(prompt) })
         .visibility(this.activeTab === 8 ? Visibility.Visible : Visibility.Hidden)
       Column() {
         this.SecondaryHeader('能力管理')
@@ -1033,16 +1034,14 @@ struct Index {
   @Builder
   private navItem(tab: number, icon: string, label: string) {
     Button({ type: ButtonType.Normal }) {
-      Column({ space: 3 }) {
-        Row() {
-          AppIcon({ name: icon, iconSize: 22,
-            color: this.selectedTab() === tab ? this.palette.accent : this.palette.secondary })
-        }.width(48).height(26).justifyContent(FlexAlign.Center)
-        Text(label).fontSize(12).fontWeight(this.selectedTab() === tab ? FontWeight.Medium : FontWeight.Regular)
+      Column({ space: 2 }) {
+        AppIcon({ name: icon, iconSize: 22,
+          color: this.selectedTab() === tab ? this.palette.accent : this.palette.ink })
+        Text(label).fontSize(12).fontWeight(this.selectedTab() === tab ? FontWeight.Bold : FontWeight.Regular)
           .fontColor(this.selectedTab() === tab ? this.palette.accent : this.palette.secondary)
-      }.constraintSize({ minHeight: 48 }).justifyContent(FlexAlign.Center)
-    }.layoutWeight(1).constraintSize({ minHeight: 52 }).padding({ top: 4, bottom: 0 })
-      .backgroundColor(Color.Transparent).borderRadius(this.palette.controlRadius)
+      }.width('100%').constraintSize({ minHeight: 46 }).justifyContent(FlexAlign.Center)
+    }.layoutWeight(1).constraintSize({ minHeight: 48 }).padding(3)
+      .backgroundColor(this.selectedTab() === tab ? this.palette.accentSoft : Color.Transparent).borderRadius(23)
       .accessibilityText(`${label}${this.selectedTab() === tab ? '，已选中' : ''}`)
       .onClick(() => this.selectTab(tab))
   }
@@ -1122,14 +1121,15 @@ struct Index {
             .backgroundColor(this.palette.surface).borderRadius(0).onClick(() => this.openTaskStatus())
         }
         if (!this.focusPageOpen && !this.reviewPageOpen && !this.taskStatusOpen && !this.quickCaptureOpen && isRootRoute(this.activeTab) && !(this.activeTab === 2 && this.planInnerActive)) {
-          Row({ space: 4 }) {
-            this.navItem(0, 'home', '今日')
-            this.navItem(1, 'assistant', '助手')
-            this.navItem(2, 'calendar', '计划')
-            this.navItem(8, 'classroom', '校园')
-          }.width('100%').constraintSize({ minHeight: 58 })
-            .padding({ left: 10, right: 10, bottom: 0 }).backgroundColor(this.palette.surface)
-            .border({ width: { top: 0.5 }, color: this.palette.line })
+          Column() {
+            Row({ space: 4 }) {
+              this.navItem(0, 'sun', '今日')
+              this.navItem(1, 'sparkles', '助手')
+              this.navItem(2, 'calendar', '计划')
+              this.navItem(8, 'campus', '校园')
+            }.width('100%').padding(4).backgroundColor(this.palette.surface).borderRadius(27)
+              .border({ width: 1, color: this.palette.line })
+          }.width('100%').padding({ left: 12, right: 12, top: 5, bottom: 6 })
         }
       }.width('100%').height('100%').backgroundColor(this.palette.bg)
     }

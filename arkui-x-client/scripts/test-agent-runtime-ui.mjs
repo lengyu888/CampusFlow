@@ -29,6 +29,16 @@ const proposal = id => ({ proposal_id: id, action: 'create', kind: 'task', title
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
 const settle = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
+test('a question example fills the composer without sending or replacing a draft', async () => {
+  const { page, calls } = await harness();
+  page.choosePrompt('请查校园资料');
+  assert.equal(page.prompt, '请查校园资料');
+  page.choosePrompt('请帮我安排复习');
+  assert.equal(page.prompt, '请查校园资料');
+  assert.deepEqual(page.promptSuggestions, ['请帮我安排复习']);
+  assert.deepEqual(calls, []);
+});
+
 test('running refresh phase is visible while terminal statuses retain their meaning', async () => {
   const { page } = await harness();
   const labels = { refreshing: '正在更新校园资料', reading: '正在读取资料', planning: '正在分析', proposal: '正在生成提案' };

@@ -139,6 +139,30 @@ test('weather card queries actual Shanghai date, expires while open, and cleans 
   f.page.aboutToDisappear(); assert.equal(f.timers.size, 0);
 });
 
+test('campus weather summary distinguishes loading, missing, stale and available forecasts', async () => {
+  const pending = deferred();
+  const f = campusSetup(() => pending.promise);
+  assert.equal(f.page.weatherSummary(), '尚未读取');
+  f.page.aboutToAppear();
+  assert.equal(f.page.weatherSummary(), '正在读取预报…');
+  pending.resolve(forecast()); await flush();
+  assert.equal(f.page.weatherSummary(), '多云 · 17–24 °C');
+  f.advance(600000);
+  assert.equal(f.page.weatherSummary(), '上次预报 · 待更新');
+  f.page.aboutToDisappear();
+
+  const missing = campusSetup(async () => forecast({ available: false, condition: null,
+    temperature_min_c: null, temperature_max_c: null, precipitation_probability: null }));
+  await missing.page.loadWeather();
+  assert.equal(missing.page.weatherSummary(), '暂无预报');
+
+  const failed = campusSetup(() => Promise.reject(new Error('fixture failure')));
+  await failed.page.loadWeather();
+  assert.equal(failed.page.weatherSummary(), '预报读取失败');
+  failed.page.forecast = forecast();
+  assert.equal(failed.page.weatherSummary(), '上次预报 · 待更新');
+});
+
 test('latest weather request wins and hidden, changed-account, changed-campus or changed-server responses cannot appear', async () => {
   const old = deferred(); let count = 0; const f = campusSetup(() => ++count === 1 ? old.promise : Promise.resolve(forecast({ condition: '新预报' })));
   const first = f.page.loadWeather(); await f.page.loadWeather(); old.resolve(forecast({ condition: '旧预报' })); await first;

@@ -9,6 +9,7 @@ import { InfoDisclosure } from '../components/InfoDisclosure';
 import { AppActionRow } from '../components/AppActionRow';
 import { AppTheme } from '../theme/AppTheme';
 import { ThemePalette, themePalette } from '../theme/ThemePalette';
+import { MobileRootLayout } from '../theme/MobileRootLayout';
 import { ReplyToolDetails } from '../components/ReplyToolDetails';
 import { copyHistoryMessage } from '../utils/EvidencePresentation';
 import { validModelCatalog, modelUnavailableReason, modelLabel } from '../utils/ModelCatalog';
@@ -2281,22 +2282,46 @@ export struct AgentPage {
   }
 
   @Builder
-  private suggestion(title: string, detail: string, icon: string, prompt: string) {
+  private suggestion(title: string, icon: string, prompt: string) {
     Button({ type: ButtonType.Normal }) {
-      Row({ space: 12 }) {
-        AppIcon({ name: icon, iconSize: 20, color: this.palette.accent })
-        Column({ space: 3 }) {
-          Text(title).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
-            .width('100%').textAlign(TextAlign.Start).wordBreak(WordBreak.BREAK_WORD)
-          Text(detail).fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
-            .width('100%').textAlign(TextAlign.Start).wordBreak(WordBreak.BREAK_WORD)
-        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        AppIcon({ name: 'chevron', iconSize: 16, color: this.palette.quiet })
+      Row({ space: 10 }) {
+        AppIcon({ name: icon, iconSize: 19, color: this.palette.secondary })
+        Text(title).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
+          .layoutWeight(1).textAlign(TextAlign.Start).wordBreak(WordBreak.BREAK_WORD)
+        AppIcon({ name: 'plus', iconSize: 16, color: this.palette.accent })
       }.width('100%')
-    }.width('100%').padding({ left: 16, right: 12, top: 14, bottom: 14 }).constraintSize({ minHeight: 68 })
+    }.width('100%').padding({ left: 14, right: 14, top: 8, bottom: 8 })
+      .constraintSize({ minHeight: MobileRootLayout.controlHeight })
       .backgroundColor(Color.Transparent).borderRadius(0)
-      .accessibilityText(`${title}，${detail}，填入输入框`)
+      .accessibilityText(`${title}，填入输入框`)
       .onClick(() => this.choosePrompt(prompt))
+  }
+
+  @Builder
+  private ConversationStart() {
+    Column({ space: 10 }) {
+      Text('试试这些问题').fontSize(20).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
+        .width('100%').wordBreak(WordBreak.BREAK_WORD)
+      Column() {
+        this.suggestion('安排一次复习', 'calendar',
+          '根据我今天的课程和待办，找一段合适的空闲时间安排复习，先生成待确认的提案。')
+        Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 43 })
+        this.suggestion('制定一周复习计划', 'skills',
+          '结合我的近期课程，帮我制定一周复习计划，分解为里程碑和待办，先生成提案。')
+        Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 43 })
+        this.suggestion('查校园资料', 'book',
+          '请查校园资料库，告诉我在校外怎样访问图书馆的数据库，并附上资料出处。')
+        Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 43 })
+        this.suggestion('看看我的校园安排', 'classroom',
+          '查看我已同步的校园信息，结合最近的课表，提醒我接下来需要关注的事项。')
+      }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius).clip(true)
+        .border({ width: 0.5, color: this.palette.line })
+      if (!this.optionsExpanded) {
+        Button('助手使用指南', { type: ButtonType.Normal }).constraintSize({ minHeight: 44 })
+          .fontSize(this.palette.metaSize).fontColor(this.palette.accent).backgroundColor(Color.Transparent)
+          .onClick(() => { if (this.voiceActive) { this.onOpenGuide(); } })
+      }
+    }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
   @Builder
@@ -2411,7 +2436,9 @@ export struct AgentPage {
             actionEnabled: !this.loading && !this.sessionLoading, onAction: () => this.refreshSessionContext() })
         }
         AppActionRow({ title: '账号与模型设置', icon: 'person', divider: true, onAction: () => this.onOpenProfile() })
-        AppActionRow({ title: '校园导航', icon: 'route', onAction: () => this.onOpenRoute() })
+        AppActionRow({ title: '校园导航', icon: 'route', divider: true, onAction: () => this.onOpenRoute() })
+        AppActionRow({ title: '助手使用指南', icon: 'info',
+          onAction: () => { if (this.voiceActive) { this.onOpenGuide(); } } })
       }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.controlRadius).clip(true)
     }.width('100%').padding(this.palette.cardInset).backgroundColor(this.palette.surface)
       .borderRadius(this.palette.cardRadius).border({ width: 0.5, color: this.palette.line }).alignItems(HorizontalAlign.Start)
@@ -2760,30 +2787,37 @@ export struct AgentPage {
 
   build() {
     Column() {
-      Row({ space: 4 }) {
-        Column({ space: 2 }) {
+      Row() {
+        Column({ space: 4 }) {
           Text(this.hasConversation() ? conversationTitle(this.sessionTitle) : '助手')
-            .fontSize(20).fontWeight(FontWeight.Bold).fontColor(this.palette.ink).width('100%')
+            .fontSize(!this.hasConversation() && this.availableHeight >= 500 ? MobileRootLayout.titleSize : 20)
+            .fontWeight(FontWeight.Bold).fontColor(this.palette.ink).width('100%')
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
           Text(this.selectedModelLabel()).fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         Button({ type: ButtonType.Normal }) {
-          AppIcon({ name: 'plus', iconSize: 23, color: this.palette.accent })
-        }.width(44).height(44).backgroundColor(Color.Transparent).borderRadius(22)
+          AppIcon({ name: 'plus', iconSize: 21, color: this.palette.quiet })
+        }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight).borderRadius(22)
+          .backgroundColor(Color.Transparent)
           .accessibilityText('新建对话').enabled(!this.sessionLoading)
           .onClick(() => this.requestConversation())
         Button({ type: ButtonType.Normal }) {
-          AppIcon({ name: 'history', iconSize: 21, color: this.palette.accent })
-        }.width(44).height(44).backgroundColor(Color.Transparent)
-          .borderRadius(22).accessibilityText('历史会话').onClick(() => this.onOpenHistory())
+          AppIcon({ name: 'history', iconSize: 20, color: this.palette.quiet })
+        }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight)
+          .backgroundColor(Color.Transparent).borderRadius(22)
+          .accessibilityText('历史会话').onClick(() => this.onOpenHistory())
         Button({ type: ButtonType.Normal }) {
-          AppIcon({ name: this.optionsExpanded ? 'collapse' : 'more', iconSize: 23, color: this.palette.accent })
-        }.width(44).height(44).backgroundColor(Color.Transparent).borderRadius(22)
-          .accessibilityText(this.optionsExpanded ? '收起模型与快捷入口' : '展开模型与快捷入口')
+          AppIcon({ name: this.optionsExpanded ? 'collapse' : 'more', iconSize: 21,
+            color: this.optionsExpanded ? this.palette.accent : this.palette.quiet })
+        }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight).borderRadius(22)
+          .backgroundColor(this.optionsExpanded ? this.palette.accentSoft : Color.Transparent)
+          .accessibilityText(this.optionsExpanded ? '收起助手设置' : '助手设置与工具')
           .onClick(() => this.toggleOptions())
-      }.width('100%').height(64).padding({ left: this.palette.pageInset, right: 8, top: 4, bottom: 4 })
-        .backgroundColor(this.palette.surface).border({ width: { bottom: 0.5 }, color: this.palette.line })
+      }.width('100%').padding({
+        left: this.palette.pageInset, right: this.palette.pageInset,
+        top: !this.hasConversation() && this.availableHeight >= 500 ? MobileRootLayout.topInset : 6, bottom: 8
+      }).border({ width: { bottom: this.hasConversation() ? 0.5 : 0 }, color: this.palette.line })
 
       if (this.attentionActions().length > 0) {
         Button({ type: ButtonType.Normal }) {
@@ -2814,22 +2848,7 @@ export struct AgentPage {
           this.DraftRecovery()
           if (this.runRecordsExpanded) { this.RunRecords() }
           if (!this.hasConversation()) {
-            Column({ space: 8 }) {
-              Text('今天想安排什么？').fontSize(26).fontWeight(FontWeight.Bold)
-                .fontColor(this.palette.ink).width('100%')
-            }.width('100%').alignItems(HorizontalAlign.Start).padding({ top: 16, bottom: 4 })
-            Column() {
-              this.suggestion('安排一次复习', '结合课程，先生成待确认方案', 'calendar',
-                '根据我今天的课程和待办，找一段合适的空闲时间安排复习，先生成待确认的提案。')
-              Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 48 })
-              this.suggestion('制定一周复习计划', '分解目标，循序渐进', 'book',
-                '结合我的近期课程，帮我制定一周复习计划，分解为里程碑和待办，先生成提案。')
-              Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 48 })
-              this.suggestion('看看我的校园安排', '查询已同步的个人校园信息', 'classroom',
-                '查看我已同步的校园信息，结合最近的课表，提醒我接下来需要关注的事项。')
-            }.width('100%').backgroundColor(this.palette.field).borderRadius(this.palette.cardRadius).clip(true)
-            AppActionRow({ title: '助手使用指南', subtitle: '先核对方案，确认后才加入计划', icon: 'info',
-              onAction: () => { if (this.voiceActive) { this.onOpenGuide(); } } })
+            this.ConversationStart()
           }
           ForEach(this.visibleMessages(), (message: ConversationEntry) => {
             Column({ space: 16 }) {
@@ -2866,7 +2885,9 @@ export struct AgentPage {
           if (this.speechPending()) {
             Text(this.voiceState.message).fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
           }
-        }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: 16, bottom: 24 })
+        }.width('100%').padding({
+          left: this.palette.pageInset, right: this.palette.pageInset, top: MobileRootLayout.sectionGap, bottom: 24
+        })
           .onAreaChange((_oldArea: Area, newArea: Area) => this.chatContentChanged(Number(newArea.height)))
       }.layoutWeight(1).width('100%').clip(true).scrollBar(BarState.Off).align(Alignment.TopStart)
         .onAreaChange((_oldArea: Area, newArea: Area) => this.chatViewportChanged(Number(newArea.height)))
@@ -2924,36 +2945,56 @@ export struct AgentPage {
             .onClick(() => this.startVoice())
         }
         Row({ space: 2 }) {
-          TextArea({ text: this.prompt, placeholder: '描述你的目标或安排…' })
+          TextArea({ text: this.prompt, placeholder: '输入问题或想做的事…' })
             .layoutWeight(1).fontSize(this.palette.bodySize)
-            .height(this.composerExpanded ? 120 : 44).lineHeight('24fp')
-            .maxLines(this.composerExpanded ? 4 : 1)
-            .accessibilityText('输入目标或安排').enabled(!this.sessionLoading)
+            .constraintSize({
+              minHeight: this.composerExpanded ? 92 : 48,
+              maxHeight: this.composerExpanded ? (this.availableHeight < 500 ? 112 : 152) : 76
+            })
+            .maxLines(this.composerExpanded ? Number.POSITIVE_INFINITY : 1)
+            .accessibilityText('输入问题或想做的事').enabled(!this.sessionLoading)
             .fontColor(this.palette.ink).placeholderColor(this.palette.muted)
-            .backgroundColor(Color.Transparent).borderRadius(20)
-            .padding({ left: 12, right: 4, top: this.composerExpanded ? 12 : 10, bottom: this.composerExpanded ? 12 : 10 })
+            .backgroundColor(Color.Transparent)
+            .padding({ left: 12, right: 4, top: 10, bottom: 10 })
             .onChange((value) => this.changePrompt(value))
-          if (this.composerExpanded || this.prompt.length > 0) {
+          Flex({
+            direction: this.composerExpanded ? FlexDirection.Column : FlexDirection.Row,
+            justifyContent: FlexAlign.End,
+            alignItems: ItemAlign.End
+          }) {
+            if (this.composerExpanded || this.prompt.length > 0) {
+              Button({ type: ButtonType.Normal }) {
+                AppIcon({ name: this.composerExpanded ? 'collapse' : 'expand', iconSize: 19, color: this.palette.quiet })
+              }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight)
+                .backgroundColor(Color.Transparent).borderRadius(22)
+                .accessibilityText(this.composerExpanded ? '收起多行编辑，保留全部输入' : '展开多行编辑')
+                .onClick(() => this.composerExpanded = !this.composerExpanded)
+            }
             Button({ type: ButtonType.Normal }) {
-              AppIcon({ name: this.composerExpanded ? 'collapse' : 'expand', iconSize: 19, color: this.palette.quiet })
-            }.width(44).height(44).backgroundColor(Color.Transparent).borderRadius(22)
-              .accessibilityText(this.composerExpanded ? '收起多行编辑，保留全部输入' : '展开多行编辑')
-              .onClick(() => this.composerExpanded = !this.composerExpanded)
-          }
-          Button({ type: ButtonType.Normal }) {
-            AppIcon({ name: 'send', iconSize: 21,
-              color: this.inputLength(this.prompt) > 0 && this.inputLength(this.prompt) <= 8000 ? this.palette.onAccent : this.palette.muted })
-          }.width(44).height(44).accessibilityText('发送')
-            .backgroundColor(this.inputLength(this.prompt) > 0 && this.inputLength(this.prompt) <= 8000 ? this.palette.accent : this.palette.field)
-            .borderRadius(22)
-            .enabled(!this.sessionLoading && !this.switchConfirmOpen && this.adjustingProposalId.length === 0 && !this.draftBlocksSend() && !this.selectedModelBlocked() && !this.capturePending() && !this.loading && !this.deletionBusy && this.decisionId.length === 0 && this.inputLength(this.prompt) > 0 && this.inputLength(this.prompt) <= 8000).onClick(() => this.send())
+              AppIcon({ name: 'send', iconSize: 21,
+                color: this.inputLength(this.prompt) > 0 && this.inputLength(this.prompt) <= 8000 ? this.palette.onAccent : this.palette.muted })
+            }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight).accessibilityText('发送')
+              .backgroundColor(this.inputLength(this.prompt) > 0 && this.inputLength(this.prompt) <= 8000 ?
+                this.palette.rootPrimary : this.palette.canvas)
+              .borderRadius(22)
+              .enabled(!this.sessionLoading && !this.switchConfirmOpen && this.adjustingProposalId.length === 0 && !this.draftBlocksSend() && !this.selectedModelBlocked() && !this.capturePending() && !this.loading && !this.deletionBusy && this.decisionId.length === 0 && this.inputLength(this.prompt) > 0 && this.inputLength(this.prompt) <= 8000).onClick(() => this.send())
+          }.width(this.composerExpanded || this.prompt.length === 0 ?
+            MobileRootLayout.controlHeight : 2 * MobileRootLayout.controlHeight)
+            .height(this.composerExpanded ? 2 * MobileRootLayout.controlHeight : MobileRootLayout.controlHeight)
         }.layoutWeight(1).padding(4).alignItems(VerticalAlign.Bottom)
-          .backgroundColor(this.palette.field).borderRadius(26).border({ width: 0.5, color: this.palette.line })
-      }.width('100%').padding({ left: 16, right: 16, top: 8, bottom: 8 }).alignItems(VerticalAlign.Bottom)
+          .backgroundColor(this.palette.field).borderRadius(MobileRootLayout.surfaceRadius)
+          .border({ width: 0.5, color: this.palette.outline })
+      }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: 8, bottom: 8 })
+        .alignItems(VerticalAlign.Bottom)
         .backgroundColor(this.palette.surface)
         .border({ width: { top: 0.5 }, color: this.palette.line })
     }.width('100%').height('100%').alignItems(HorizontalAlign.Start)
-      .justifyContent(FlexAlign.Start).backgroundColor(this.palette.surface)
+      .justifyContent(FlexAlign.Start)
+      .linearGradient({ direction: GradientDirection.Bottom, colors: [
+        [this.hasConversation() ? this.palette.surface : this.palette.rootWash, 0],
+        [this.hasConversation() ? this.palette.surface : this.palette.canvas, MobileRootLayout.washEnd],
+        [this.hasConversation() ? this.palette.surface : this.palette.canvas, 1]
+      ] })
       .bindSheet($$this.detailSheetOpen, this.DetailSheet(), {
         height: '78%', preferType: SheetType.BOTTOM, showClose: false,
         backgroundColor: this.palette.canvas,

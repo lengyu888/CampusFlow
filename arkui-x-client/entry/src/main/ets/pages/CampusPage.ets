@@ -3,10 +3,10 @@ import { AppIcon } from '../components/AppIcon';
 import { AppActionRow } from '../components/AppActionRow';
 import { AppSectionHeader } from '../components/AppSectionHeader';
 import { AppTheme } from '../theme/AppTheme';
+import { MobileRootLayout } from '../theme/MobileRootLayout';
 import { ThemePalette, themePalette } from '../theme/ThemePalette';
 import { EvidencePanel } from '../components/EvidencePanel';
 import { CampusKnowledgePanel } from '../components/CampusKnowledgePanel';
-import { FeedbackPanel } from '../components/FeedbackPanel';
 import { InfoDisclosure } from '../components/InfoDisclosure';
 import { CampusFlowApi } from '../services/CampusFlowApi';
 import { shanghaiDate } from '../utils/DailyAgenda';
@@ -96,7 +96,7 @@ export struct CampusPage {
       this.now = Date.now();
     } catch {
       if (this.currentWeather(revision, token, baseUrl, campus)) {
-        this.weatherError = '本次天气查询未完成，不能把之前记录当作刚刚更新的预报。请检查连接后重试。';
+        this.weatherError = '本次天气查询未完成，请检查连接后重试。';
       }
     } finally {
       if (this.currentWeather(revision, token, baseUrl, campus)) { this.weatherLoading = false; }
@@ -108,117 +108,136 @@ export struct CampusPage {
       this.forecast.date === shanghaiDate(this.now) && weatherUsable(this.forecast, this.now);
   }
 
-  private weatherNumbers(): string {
-    if (this.forecast === null) { return ''; }
-    const low = this.forecast.temperature_min_c;
-    const high = this.forecast.temperature_max_c;
-    const rain = this.forecast.precipitation_probability;
-    return `${low === null ? '—' : low}–${high === null ? '—' : high} °C · 降水概率 ${rain === null ? '未知' : `${rain}%`}`;
+  private weatherSummary(): string {
+    if (this.weatherLoading) { return '正在读取预报…'; }
+    const forecast = this.forecast;
+    if (forecast === null) { return this.weatherError.length > 0 ? '预报读取失败' : '尚未读取'; }
+    if (!forecast.available) { return this.weatherError.length > 0 ? '预报读取失败' : '暂无预报'; }
+    if (!this.currentForecast()) { return '上次预报 · 待更新'; }
+    return `${forecast.condition} · ${forecast.temperature_min_c}–${forecast.temperature_max_c} °C`;
+  }
+
+  private campusLabel(): string {
+    const school = (this.user.school ?? '').trim();
+    const campus = (this.user.campus ?? '').trim();
+    return school.length > 0 && campus.length > 0 ? `${school} · ${campus}` : school || campus || '尚未设置学校和校区';
   }
 
   @Builder
-  private WeatherCard() {
-    Column({ space: 8 }) {
-      Row({ space: 12 }) {
-        Text('今日天气').fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium)
-          .fontColor(this.palette.ink).layoutWeight(1)
-        Button('刷新').constraintSize({ minHeight: 44, minWidth: 44 }).fontSize(this.palette.metaSize)
-          .padding({ left: 8, right: 0 }).fontColor(this.palette.accent)
-          .backgroundColor(Color.Transparent).enabled(!this.weatherLoading)
-          .onClick(() => this.loadWeather())
-      }.width('100%')
-      if (this.weatherLoading) {
-        Text('正在读取今日预报…').fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
-      } else if (this.weatherError.length > 0) {
-        Text(this.weatherError).fontSize(this.palette.metaSize).fontColor(this.palette.warning).width('100%').wordBreak(WordBreak.BREAK_WORD)
+  private WeatherRow() {
+    Column() {
+      AppActionRow({ icon: this.currentForecast() && this.forecast?.condition === '晴' ? 'sun' : 'cloud',
+        title: '今日天气', subtitle: this.weatherSummary(), iconTint: this.palette.quiet,
+        detail: this.weatherExpanded ? '收起' : '详情', chevron: false,
+        onAction: () => animateTo({ duration: AppTheme.motion(160), curve: Curve.EaseInOut }, () => {
+          this.weatherExpanded = !this.weatherExpanded;
+        }) })
+      if (this.weatherExpanded) {
+        Column({ space: 6 }) {
+          if (this.weatherError.length > 0) {
+            Text(this.weatherError).fontSize(this.palette.metaSize).fontColor(this.palette.warning)
+              .width('100%').wordBreak(WordBreak.BREAK_WORD)
+          }
+          if (!this.weatherLoading && this.forecast !== null) {
+            Text(`${this.forecast.location_label} · ${this.forecast.date}`)
+              .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').wordBreak(WordBreak.BREAK_WORD)
+            if (this.forecast.available) {
+              if (!this.currentForecast()) {
+                Text(`上次预报 · ${this.forecast.condition} · ${this.forecast.temperature_min_c}–${this.forecast.temperature_max_c} °C`)
+                  .fontSize(this.palette.metaSize).fontColor(this.palette.warning).width('100%').wordBreak(WordBreak.BREAK_WORD)
+              }
+              Text(`降水概率 ${this.forecast.precipitation_probability}%`)
+                .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').wordBreak(WordBreak.BREAK_WORD)
+            }
+            if (this.forecast.evidence.length > 0) {
+              EvidencePanel({ evidence: this.forecast.evidence, active: this.active, initiallyExpanded: true })
+            } else {
+              Text('暂未提供预报来源').fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
+            }
+          }
+          Button('刷新预报').constraintSize({ minHeight: MobileRootLayout.controlHeight }).fontSize(this.palette.metaSize)
+            .fontColor(this.palette.rootPrimary).padding({ left: 12, right: 12 })
+            .backgroundColor(this.palette.accentSoft).borderRadius(this.palette.controlRadius).enabled(!this.weatherLoading)
+            .onClick(() => this.loadWeather())
+        }.width('100%').alignItems(HorizontalAlign.Start)
+          .padding({ left: 16, right: 16, bottom: 12 })
       }
-      if (!this.weatherLoading && this.forecast !== null) {
-        if (this.forecast.condition !== null) {
-          Text(`${this.currentForecast() ? '' : '非当前有效预报 · '}${this.forecast.condition}`)
-            .fontSize(24).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).width('100%')
-            .wordBreak(WordBreak.BREAK_WORD)
-          Text(this.weatherNumbers()).fontSize(this.palette.bodySize).fontColor(this.palette.quiet).width('100%')
-            .wordBreak(WordBreak.BREAK_WORD)
-        } else {
-          Text('暂无可用预报')
-            .fontSize(this.palette.bodySize).fontColor(this.palette.quiet).width('100%').wordBreak(WordBreak.BREAK_WORD)
-        }
-        Text(`${this.forecast.location_label} · ${this.forecast.date}`).fontSize(this.palette.metaSize)
-          .fontColor(this.palette.quiet).width('100%').wordBreak(WordBreak.BREAK_WORD)
+    }.width('100%').alignItems(HorizontalAlign.Start)
+  }
+
+  @Builder
+  private CampusHeader() {
+    Row({ space: 12 }) {
+      Column({ space: 4 }) {
+        Text('校园').fontSize(MobileRootLayout.titleSize).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
+        Text(this.campusLabel()).fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
+          .width('100%').wordBreak(WordBreak.BREAK_WORD)
+      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      Button('数据与连接').fontSize(this.palette.metaSize).fontWeight(FontWeight.Medium)
+        .fontColor(this.palette.rootPrimary).backgroundColor(this.palette.surface)
+        .constraintSize({ minHeight: MobileRootLayout.controlHeight }).padding({ left: 12, right: 12, top: 6, bottom: 6 })
+        .onClick(() => this.onOpenProfile())
+    }.width('100%')
+  }
+
+  @Builder
+  private NavigationCard() {
+    Button({ type: ButtonType.Normal }) {
+      Row({ space: 14 }) {
         Row() {
-          Button(this.weatherExpanded ? '收起来源' : '预报来源').constraintSize({ minHeight: 44 }).fontSize(this.palette.metaSize)
-            .padding({ left: 8, right: 0 }).fontColor(this.palette.accent).backgroundColor(Color.Transparent)
-            .onClick(() => animateTo({ duration: AppTheme.motion(160) }, () => this.weatherExpanded = !this.weatherExpanded))
-        }.width('100%')
-        if (this.weatherExpanded) {
-          Text('城市预报，无需设备位置。').fontSize(this.palette.bodySize).fontColor(this.palette.secondary).width('100%')
-          EvidencePanel({ evidence: this.forecast.evidence, active: this.active, initiallyExpanded: true })
-        }
-      }
-    }.width('100%').alignItems(HorizontalAlign.Start).padding(this.palette.cardInset)
-      .backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
-  }
-
-  @Builder
-  private Entry(icon: string, title: string, description: string, action: () => void) {
-    AppActionRow({ icon: icon, title: title, subtitle: description, onAction: action })
-  }
-
-  @Builder
-  private EntryDivider() {
-    Row() { Divider().color(this.palette.line).strokeWidth(0.5) }.width('100%').padding({ left: 60, right: 0 })
+          AppIcon({ name: 'route', iconSize: 25, color: this.palette.rootPrimary })
+        }.width(46).height(46).justifyContent(FlexAlign.Center)
+          .backgroundColor(this.palette.surface).borderRadius(14)
+        Column({ space: 4 }) {
+          Text('校园导航').fontSize(21).fontWeight(FontWeight.Bold).fontColor(this.palette.onAccent)
+            .width('100%').textAlign(TextAlign.Start)
+          Text('查找地点与步行路线').fontSize(this.palette.metaSize).fontColor(this.palette.onAccent)
+            .width('100%').textAlign(TextAlign.Start).wordBreak(WordBreak.BREAK_WORD)
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        AppIcon({ name: 'chevron', iconSize: 15, color: this.palette.onAccent })
+      }.width('100%')
+    }.width('100%').constraintSize({ minHeight: 88 }).padding(this.palette.cardInset)
+      .backgroundColor(this.palette.rootPrimary).borderRadius(MobileRootLayout.surfaceRadius)
+      .accessibilityText('校园导航，查找地点与步行路线').onClick(() => this.onOpenRoute())
   }
 
   build() {
     Scroll(this.scroller) {
-      Column({ space: this.palette.sectionGap }) {
-        Row({ space: 12 }) {
-          Column({ space: 6 }) {
-            Text('校园').fontSize(this.palette.pageTitle).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
-            Text(`${this.user.school ?? '尚未配置学校'} · ${this.user.campus ?? '尚未配置校区'}`)
-              .fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
-              .wordBreak(WordBreak.BREAK_WORD)
-          }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-          Button({ type: ButtonType.Circle }) {
-            Text(this.user.display_name.slice(0, 1)).fontSize(this.palette.sectionTitle).fontColor(this.palette.accent)
-          }.width(44).height(44).backgroundColor(this.palette.accentSoft)
-            .accessibilityText('打开个人设置').onClick(() => this.onOpenProfile())
-        }.width('100%')
-        Column({ space: 10 }) {
-          AppSectionHeader({ title: '常用服务' })
+      Column({ space: MobileRootLayout.sectionGap }) {
+        this.CampusHeader()
+        this.NavigationCard()
+        Column({ space: 6 }) {
+          AppSectionHeader({ title: '服务与资料' })
           Column() {
-            this.Entry('calendar', '我的课表', '', () => this.onOpenTimetable())
-            this.EntryDivider()
-            this.Entry('route', '校园导航', '', () => this.onOpenRoute())
-            this.EntryDivider()
-            this.Entry('classroom', '校园实时服务', '教室、电费、图书馆与校园卡', () => this.onOpenServices())
-          }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
-            .clip(true)
-        }.width('100%').alignItems(HorizontalAlign.Start)
-        Column({ space: 10 }) {
-          AppSectionHeader({ title: '资料与工具' })
-          Column() {
-            AppActionRow({ icon: 'book', title: '校园指南', subtitle: '浏览分类或按问题查询',
+            AppActionRow({ icon: 'classroom', iconBackground: this.palette.accentSoft,
+              title: '校园实时服务', subtitle: '空闲教室、电费、图书馆与校园卡',
+              divider: true, onAction: () => this.onOpenServices() })
+            AppActionRow({ icon: 'book', iconBackground: this.palette.courseSoft, iconTint: this.palette.courseInk,
+              title: '校园指南', subtitle: '浏览与查询校方资料',
               detail: this.knowledgeExpanded ? '收起' : '展开', chevron: false,
               onAction: () => animateTo({ duration: AppTheme.motion(160), curve: Curve.EaseInOut }, () => {
                 this.knowledgeExpanded = !this.knowledgeExpanded;
               }) })
             CampusKnowledgePanel({ baseUrl: this.baseUrl, token: this.token, campusScope: this.campusIdentity(), active: this.active && this.knowledgeExpanded })
               .visibility(this.knowledgeExpanded ? Visibility.Visible : Visibility.None)
-            this.EntryDivider()
-            this.Entry('skills', '能力管理', '', () => this.onOpenSkills())
-            this.EntryDivider()
-            this.Entry('person', '数据与连接', '账号、课表与模型设置', () => this.onOpenProfile())
-            this.EntryDivider()
-            this.Entry('assistant', '问问助手', '',
-              () => this.onOpenAgent('根据我的课表，帮我看看今天需要注意的校园安排。请说明信息来源。'))
-          }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
+          }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
             .clip(true)
         }.width('100%').alignItems(HorizontalAlign.Start)
-        this.WeatherCard()
-        InfoDisclosure({ title: '校园数据说明', message: '校园信息来自已连接的数据源。助手给出的时间安排须经预览确认。' })
+        Column({ space: 6 }) {
+          AppSectionHeader({ title: '其他工具' })
+          Column() {
+            AppActionRow({ icon: 'calendar', title: '我的课表', divider: true, onAction: () => this.onOpenTimetable() })
+            AppActionRow({ icon: 'assistant', title: '问问助手', divider: true,
+              onAction: () => this.onOpenAgent('根据我的课表，帮我看看今天需要注意的校园安排。请说明信息来源。') })
+            AppActionRow({ icon: 'skills', title: '能力管理', divider: true, onAction: () => this.onOpenSkills() })
+            this.WeatherRow()
+          }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius).clip(true)
+        }.width('100%').alignItems(HorizontalAlign.Start)
+        InfoDisclosure({ title: '校园数据说明', message: '实时服务使用已连接的校园数据。校园指南提供校方参考资料，每条资料可查看出处。' })
       }.width('100%').alignItems(HorizontalAlign.Start)
-        .padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: 20, bottom: 32 })
-    }.width('100%').height('100%').backgroundColor(this.palette.canvas).scrollBar(BarState.Off).align(Alignment.TopStart)
+        .padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: MobileRootLayout.topInset, bottom: 24 })
+    }.width('100%').height('100%').linearGradient({ direction: GradientDirection.Bottom,
+      colors: [[this.palette.rootWash, 0], [this.palette.canvas, MobileRootLayout.washEnd], [this.palette.canvas, 1]] })
+      .scrollBar(BarState.Off).align(Alignment.TopStart)
   }
 }
