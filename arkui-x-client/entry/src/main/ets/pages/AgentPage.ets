@@ -22,7 +22,7 @@ import { PlatformVoiceDriver } from '../services/PlatformVoiceDriver';
 import { VoiceInteraction, VoiceState, VoiceCapabilities } from '../utils/VoiceInteraction';
 import { AgentRunController, AgentRunState } from '../utils/AgentRun';
 import { validActionPreview, validReliableAction, canConfirmAction, decisionDisposition, sameActionCandidate, validatedActionReceipt, sameActionReceipt, receiptTaskId, receiptPlanId } from '../utils/ActionReliability';
-import { SessionContext, CoursePermissionChoice, CourseAcknowledgement, CourseReview, DataEvidence } from '../model/ApiModels';
+import { SessionContext, CoursePermissionChoice, CourseAcknowledgement, CourseReview, DataEvidence, SessionTitleChange } from '../model/ApiModels';
 import { conversationTitle, proposalOverview, proposalSources, validSessionContext, samePermissionReplacement } from '../utils/ConversationPresentation';
 import { AgentProposalSummary } from '../components/AgentProposalSummary';
 import { CourseReviewPanel } from '../components/CourseReviewPanel';
@@ -78,6 +78,7 @@ export struct AgentPage {
   @Prop deletedSessionId: string = '';
   @Prop deletionBusy: boolean = false;
   @Prop @Watch('sessionDeleted') deletionRevision: number = 0;
+  @Prop @Watch('sessionRenamed') renamedSession: SessionTitleChange | null = null;
   @Prop initialPrompt: string = '';
   @Prop @Watch('initialPromptChanged') promptRevision: number = 0;
   @Prop @Watch('voiceActivityChanged') voiceActive: boolean = false;
@@ -94,6 +95,7 @@ export struct AgentPage {
   onChatBusyChange: (busy: boolean) => void = () => {};
   @State private prompt: string = '';
   @State private sessionTitle: string = '';
+  private sessionTitleRevision: number = 0;
   @State private sessionNotice: string = '';
   @State private sessionLoading: boolean = false;
   @State private switchTarget: string = '';
@@ -347,18 +349,28 @@ export struct AgentPage {
   private async refreshSessionContext(): Promise<void> {
     const id = this.sessionId; const revision = this.conversationRevision; const account = this.userId;
     const readRevision = ++this.contextReadRevision;
+    const titleRevision = this.sessionTitleRevision;
     if (account.length === 0) { return; }
     try {
       const context = await new CampusFlowApi(this.baseUrl, this.token).sessionContext(id);
       if (!this.pageActive || readRevision !== this.contextReadRevision || revision !== this.conversationRevision || account !== this.userId || id !== this.sessionId) { return; }
       if (!validSessionContext(context, account, id)) { throw localRequestFailure('INVALID_RESPONSE'); }
       this.applyContextMessages(context);
-      this.contextRevision = context.context_revision; this.sessionMode = 'continue'; this.sessionTitle = context.summary.title;
+      this.contextRevision = context.context_revision; this.sessionMode = 'continue';
+      if (titleRevision === this.sessionTitleRevision) { this.sessionTitle = context.summary.title; }
       this.sessionNotice = '';
     } catch (error) {
       if (this.pageActive && readRevision === this.contextReadRevision && revision === this.conversationRevision) {
         this.contextRevision = ''; this.sessionNotice = `会话上下文尚未核对，请刷新后继续发送。${this.safeFailure(error).message}`;
       }
+    }
+  }
+
+  private sessionRenamed(): void {
+    const change = this.renamedSession;
+    if (change !== null && change.sessionId === this.sessionId) {
+      this.sessionTitleRevision++;
+      this.sessionTitle = change.title;
     }
   }
 
@@ -709,12 +721,14 @@ export struct AgentPage {
       // The service commits the complete turn with the succeeded run. Always replace
       // from that authoritative history; recovery must never append a duplicate pair.
       const summary: SessionSummary = {
-        session_id: run.session_id, title: Array.from(history[0].content).slice(0, 80).join(''),
+        session_id: run.session_id,
+        title: run.session_id === this.sessionId && this.sessionTitle.length > 0 ?
+          this.sessionTitle : Array.from(history[0].content).slice(0, 80).join(''),
         model_name: run.model, last_message: Array.from(history[history.length - 1].content).slice(0, 200).join(''),
         message_count: history.length, created_at: history[0].created_at, updated_at: history[history.length - 1].created_at
       };
       const messages = history.map(copyHistoryMessage);
-      const saved = await localHistory.save(this.historyScope, summary, messages);
+      const saved = await localHistory.save(this.historyScope, summary, messages, true);
       if (!this.canSaveRunHistory(run.session_id, revision, historyRevision)) { return; }
       if (run.session_id === this.sessionId) { this.savedMessages = messages; }
       this.cacheNotice = saved ? '对话已保存到本机，可在历史会话离线回看。' : '此会话未保存到本机，请联网回看历史。';
@@ -1194,7 +1208,7 @@ export struct AgentPage {
     if (this.loading !== busy) { this.loading = busy; this.onChatBusyChange(busy); }
     const run = state.snapshot;
     if (run !== null) {
-      if (run.session_id === this.sessionId && (this.sessionTitle.length === 0 || this.sessionTitle === '新对话')) {
+      if (run.session_id === this.sessionId && this.sessionTitle.length === 0) {
         this.sessionTitle = run.message;
       }
       this.upsertRunMessage(run.run_id, 'user', run.message);

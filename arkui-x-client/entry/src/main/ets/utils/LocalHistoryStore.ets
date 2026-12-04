@@ -254,7 +254,7 @@ export class LocalHistoryStore {
       (this.removedIds.includes(sessionId) || this.document.tombstones.includes(sessionId));
   }
 
-  save(scope: string, summary: SessionSummary, messages: HistoryMessage[]): Promise<boolean> {
+  save(scope: string, summary: SessionSummary, messages: HistoryMessage[], preserveTitle: boolean = false): Promise<boolean> {
     const revision = this.revision;
     // Copy and validate before queueing: caller mutations must not enter the snapshot.
     const session = cleanSession(summary, messages);
@@ -272,6 +272,9 @@ export class LocalHistoryStore {
       if (previous !== undefined && previous.messages.length > session.messages.length &&
         Date.parse(previous.summary.updated_at) >= Date.parse(session.summary.updated_at)) {
         return false;
+      }
+      if (preserveTitle && previous !== undefined) {
+        session.summary.title = previous.summary.title;
       }
       const next = emptyDocument(scope, this.document.displayName);
       next.tombstones = this.document.tombstones.slice();
@@ -310,6 +313,35 @@ export class LocalHistoryStore {
       }
       // Keep the serialized state accurate for the next queued operation, even if
       // a clear/activation has already hidden this scope from every reader.
+      this.document = next;
+      return revision === this.revision;
+    });
+  }
+
+  renameSession(scope: string, sessionId: string, title: string): Promise<boolean> {
+    const revision = this.revision;
+    if (scope.length === 0 || scope !== this.info().scope || this.isRemoved(scope, sessionId)) {
+      return Promise.resolve(false);
+    }
+    return this.enqueue(async () => {
+      if (revision !== this.revision || scope !== this.info().scope || this.isRemoved(scope, sessionId)) {
+        return false;
+      }
+      const item = this.document.sessions.find((session: LocalSession) => session.summary.session_id === sessionId);
+      if (item === undefined || item.summary.title === title) { return true; }
+      const summary = cleanSummary(item.summary);
+      if (summary === undefined) { return false; }
+      summary.title = title;
+      const next = emptyDocument(scope, this.document.displayName);
+      next.tombstones = this.document.tombstones.slice();
+      next.sessions = this.document.sessions.map((session: LocalSession) =>
+        session.summary.session_id === sessionId ? { summary, messages: session.messages } : session);
+      if (!withinBudget(next)) { return false; }
+      try {
+        await this.driver.write(JSON.stringify(next));
+      } catch {
+        return false;
+      }
       this.document = next;
       return revision === this.revision;
     });

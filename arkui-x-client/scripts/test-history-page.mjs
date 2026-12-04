@@ -84,6 +84,7 @@ function harness({ handlers = {}, cached = [], removed = [], local = {} } = {}) 
     }
     sessions(...args) { return this.invoke('sessions', args); }
     history(...args) { return this.invoke('history', args); }
+    renameSession(...args) { return this.invoke('renameSession', args); }
     deleteSession(...args) { return this.invoke('deleteSession', args); }
   }
   const store = {
@@ -100,6 +101,13 @@ function harness({ handlers = {}, cached = [], removed = [], local = {} } = {}) 
       if (local.save) return local.save(currentScope, summary, history);
       if (currentScope !== scope) return false;
       entries.set(summary.session_id, { summary: structuredClone(summary), history: structuredClone(history) });
+      return true;
+    },
+    async renameSession(currentScope, id, title) {
+      localCalls.push({ method: 'renameSession', args: [currentScope, id, title] });
+      if (local.renameSession) return local.renameSession(currentScope, id, title);
+      const entry = currentScope === scope ? entries.get(id) : undefined;
+      if (entry) entry.summary.title = title;
       return true;
     },
     async removeSession(currentScope, id, deletedRemotely = true) {
@@ -119,6 +127,121 @@ function harness({ handlers = {}, cached = [], removed = [], local = {} } = {}) 
   page.getUIContext = () => ({ animateTo: (_options, callback) => callback() });
   return { page, apiCalls, localCalls, creations, deleted, entries, scope };
 }
+
+test('rename validates blank and Unicode length, and cancellation or offline viewing makes no API request', async () => {
+  const summary = session('editable');
+  const h = harness();
+  h.page.sessions = [summary];
+  h.page.startRename(summary);
+  h.page.renameTitle = '   ';
+  await h.page.saveRename();
+  assert.match(h.page.renameError, /请输入/);
+  h.page.renameTitle = '😀'.repeat(81);
+  await h.page.saveRename();
+  assert.match(h.page.renameError, /最多 80/);
+  h.page.cancelRename();
+  assert.equal(h.page.renameId, '');
+  assert.equal(h.page.renameTitle, '');
+  h.page.offlineOnly = true;
+  h.page.startRename(summary);
+  assert.equal(h.page.renameId, '');
+  assert.deepEqual(h.apiCalls, []);
+});
+
+test('rename cannot start or save while a deletion is pending or in flight', async () => {
+  const summary = session('editable');
+  for (const state of [
+    { pendingDeleteId: 'editable' },
+    { deleting: true },
+    { remoteDeleteBusy: true }
+  ]) {
+    const h = harness();
+    h.page.sessions = [summary];
+    Object.assign(h.page, state);
+    h.page.startRename(summary);
+    assert.equal(h.page.renameId, '');
+
+    // Also reject a save from an editor that was open before deletion became busy.
+    h.page.renameId = summary.session_id;
+    h.page.renameTitle = '待保存标题';
+    await h.page.saveRename();
+    assert.deepEqual(h.apiCalls, []);
+    assert.deepEqual(h.localCalls, []);
+    assert.equal(h.page.renameTitle, '待保存标题');
+  }
+});
+
+test('rename keeps failed input, suppresses duplicate saves and publishes the saved title to the list, cache and Index', async () => {
+  let summary = session('editable');
+  const history = messages();
+  history[1].tools = [{ label: '天气', state: 'success', summary: '晴' }];
+  const remote = deferred();
+  let attempts = 0;
+  const h = harness({ cached: [{ summary, history }], handlers: {
+    sessions: async () => [summary],
+    renameSession: async (_id, title) => {
+      if (++attempts === 1) throw Error('offline');
+      await remote.promise;
+      summary = { ...summary, title };
+      return summary;
+    }
+  } });
+  const Index = createIndex({}, historyScope, class {}, { setOrCreate: () => {} });
+  const index = new Index();
+  index.authRevision = 7;
+  index.token = h.page.token;
+  h.page.accountRevision = index.authRevision;
+  h.page.onSessionRenamed = (id, title, revision) => index.sessionRenamed(id, title, revision);
+  h.page.onRenameBusyChange = (busy, revision) => index.renameBusyChanged(busy, revision);
+  await h.page.reload();
+  h.page.startRename(summary);
+  const title = '😀'.repeat(80);
+  h.page.renameTitle = `  ${title}  `;
+  await h.page.saveRename();
+  assert.equal(h.page.renameTitle, `  ${title}  `);
+  assert.match(h.page.renameError, /已保留/);
+  const saving = h.page.saveRename();
+  await h.page.saveRename();
+  h.page.cancelRename();
+  assert.equal(index.historyRenameBusy, true);
+  assert.equal(h.page.savingRename, true);
+  assert.equal(h.page.renameId, summary.session_id);
+  assert.equal(attempts, 2);
+  remote.resolve();
+  await saving;
+  assert.deepEqual(h.apiCalls.filter(({ method }) => method === 'renameSession').map(({ args }) => args),
+    [[summary.session_id, title], [summary.session_id, title]]);
+  assert.deepEqual(index.renamedSession, { sessionId: summary.session_id, title });
+  assert.equal(index.historyRenameBusy, false);
+  assert.deepEqual(h.page.sessions, [summary]);
+  assert.equal(h.page.renameId, '');
+  assert.deepEqual(h.entries.get(summary.session_id), { summary, history });
+  h.page.aboutToDisappear();
+  h.page.aboutToAppear();
+  await settle();
+  assert.equal(h.page.sessions[0].title, title, 'reopened history uses the persisted server title');
+});
+
+test('a late rename response after account replacement cannot alter the new account', async () => {
+  const summary = session('old');
+  const remote = deferred();
+  const h = harness({ handlers: { renameSession: () => remote.promise } });
+  const notifications = [];
+  h.page.onSessionRenamed = (...args) => notifications.push(args);
+  h.page.sessions = [summary];
+  h.page.accountRevision = 1;
+  h.page.startRename(summary);
+  h.page.renameTitle = '旧身份的修改';
+  const saving = h.page.saveRename();
+  h.page.accountRevision++;
+  h.page.historyScope = 'other-account';
+  h.page.sessions = [session('new')];
+  remote.resolve({ ...summary, title: '旧身份的修改' });
+  await saving;
+  assert.deepEqual(h.page.sessions, [session('new')]);
+  assert.deepEqual(notifications, []);
+  assert.deepEqual(h.localCalls, []);
+});
 
 test('history detail selects tools by the specific reply, including offline history', async () => {
   const summary = session('cached');

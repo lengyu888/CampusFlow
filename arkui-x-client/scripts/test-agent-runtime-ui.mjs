@@ -99,15 +99,15 @@ test('recent runs replace model options at the top and closing the list never su
 test('recovered runs name their own untitled conversation without renaming another conversation', async () => {
   const { page } = await harness();
   const request = { run_id: oldId, session_id: page.sessionId, message: '结合课程安排一周复习', model: 'deepseek-v4-pro' };
-  page.sessionTitle = '新对话';
+  page.sessionTitle = '';
   page.runChanged({ ...page.runState, runId: oldId, snapshot: runSnapshot(request, null, { status: 'running' }) });
   assert.equal(page.sessionTitle, request.message);
-  page.sessionTitle = '本人设置的标题';
-  page.runChanged({ ...page.runState, snapshot: runSnapshot({ ...request, message: '其他问题' }, null, { status: 'running' }) });
-  assert.equal(page.sessionTitle, '本人设置的标题');
   page.sessionTitle = '新对话';
+  page.runChanged({ ...page.runState, snapshot: runSnapshot({ ...request, message: '其他问题' }, null, { status: 'running' }) });
+  assert.equal(page.sessionTitle, '新对话', 'a saved title can equal the default display label');
+  page.sessionTitle = '';
   page.runChanged({ ...page.runState, snapshot: runSnapshot({ ...request, session_id: 'different-conversation' }, null, { status: 'running' }) });
-  assert.equal(page.sessionTitle, '新对话');
+  assert.equal(page.sessionTitle, '');
 });
 
 test('an incomplete run keeps the actual tool outcomes and failure identity without claiming success or replaying', async () => {

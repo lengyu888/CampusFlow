@@ -95,6 +95,25 @@ test('a cold restart restores complete text snapshots and defensive copies only'
   assert.equal(restarted.messages(scopeB, item.summary.session_id), undefined);
 });
 
+test('a renamed cache title survives generated run summaries, a cold restart and preserves tool records', async () => {
+  const { store, driver } = await setup();
+  const item = conversation();
+  item.messages[1].tools = [{ label: '课表', state: 'success', summary: '两节课' }];
+  await save(store, item);
+  const rename = store.renameSession(scopeA, item.summary.session_id, '新对话');
+  const generatedSave = store.save(scopeA, { ...item.summary, title: '照首问自动生成' }, item.messages, true);
+  assert.equal(await rename, true);
+  assert.equal(await generatedSave, true);
+  const restarted = new LocalHistoryStore(driver);
+  await restarted.initialize();
+  assert.deepEqual(restarted.list(scopeA), [{ ...item.summary, title: '新对话' }]);
+  assert.deepEqual(restarted.messages(scopeA, item.summary.session_id), item.messages);
+  await restarted.removeSession(scopeA, item.summary.session_id);
+  assert.equal(await restarted.renameSession(scopeA, item.summary.session_id, '不能恢复已删记录'), false);
+  assert.equal(await restarted.renameSession(scopeB, item.summary.session_id, '不能跨账号'), false);
+  assert.deepEqual(restarted.list(scopeA), []);
+});
+
 test('same-account activation preserves history; switching accounts removes it durably', async () => {
   const { store, driver } = await setup();
   await save(store, conversation());

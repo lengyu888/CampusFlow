@@ -135,6 +135,25 @@ test('two refreshes cannot roll the context revision backward',async()=>{
  const old=h.page.refreshSessionContext();await h.page.refreshSessionContext();first.resolve(context('session-a','c'.repeat(64)));await old;
  assert.equal(h.page.contextRevision,'d'.repeat(64));
 });
+test('a completed rename updates the retained chat without replacing its draft or losing newer context messages', async () => {
+  const response = deferred();
+  const h = await fixture({ sessionContext: () => response.promise });
+  h.page.enterConversation('session-a', context('session-a'));
+  h.page.changePrompt('还没发送的草稿');
+  const refreshing = h.page.refreshSessionContext();
+  h.page.renamedSession = { sessionId: 'session-b', title: '另一个会话' };
+  h.page.sessionRenamed();
+  assert.equal(h.page.sessionTitle, '主题-session-a');
+  h.page.renamedSession = { sessionId: 'session-a', title: '自己设置的名称' };
+  h.page.sessionRenamed();
+  const newerContext = context('session-a', 'd'.repeat(64), [{ role: 'assistant', content: '同步来的回复', created_at: now }]);
+  response.resolve(newerContext);
+  await refreshing;
+  assert.equal(h.page.sessionTitle, '自己设置的名称');
+  assert.equal(h.page.prompt, '还没发送的草稿');
+  assert.equal(h.page.contextRevision, newerContext.context_revision);
+  assert.equal(h.page.messages.at(-1).content, '同步来的回复');
+});
 test('continue send persists exact mode/revision; success obtains the next authoritative revision',async()=>{
  let request;const next=context('session-a','e'.repeat(64));const h=await fixture({startAgentRun:async value=>{request=value;return runSnapshot(value,{message:'完成',pending_actions:[]})},
  sessionContext:async()=>next,history:async()=>next.messages});h.page.enterConversation('session-a',context('session-a','d'.repeat(64)));h.page.changePrompt('下一轮');await h.page.send();await tick();

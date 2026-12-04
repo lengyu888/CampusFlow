@@ -22,12 +22,15 @@ export struct HistoryPage {
   @Prop offlineOnly: boolean = false;
   @Prop chatBusy: boolean = false;
   @Prop remoteDeleteBusy: boolean = false;
+  @Prop remoteRenameBusy: boolean = false;
   @Prop accountRevision: number = 0;
   onBack: () => void = () => {};
   onContinueSession: (sessionId: string) => void = () => {};
   @State private verifiedRemoteSessionId: string = '';
   onSessionDeleted: (sessionId: string, revision: number) => void = () => {};
+  onSessionRenamed: (sessionId: string, title: string, revision: number) => void = () => {};
   onDeleteBusyChange: (busy: boolean, revision: number) => void = () => {};
+  onRenameBusyChange: (busy: boolean, revision: number) => void = () => {};
   @State private sessions: SessionSummary[] = [];
   @State private selected: SessionSummary | null = null;
   @State private messages: HistoryMessage[] = [];
@@ -38,6 +41,10 @@ export struct HistoryPage {
   @State private pendingDeleteId: string = '';
   @State private sourceText: string = '';
   @State private deleting: boolean = false;
+  @State private renameId: string = '';
+  @State private renameTitle: string = '';
+  @State private renameError: string = '';
+  @State private savingRename: boolean = false;
   private requestRevision: number = 0;
   private pageActive: boolean = true;
   private listSourceText: string = '';
@@ -62,7 +69,7 @@ export struct HistoryPage {
   }
 
   private async reload(): Promise<void> {
-    if (!this.pageActive || this.deleting || this.remoteDeleteBusy) { return; }
+    if (!this.pageActive || this.deleting || this.remoteDeleteBusy || this.renameId.length > 0) { return; }
     this.closeDetails();
     this.lastAttempt = null; this.verifiedRemoteSessionId = '';
     const revision = ++this.requestRevision;
@@ -94,7 +101,7 @@ export struct HistoryPage {
   }
 
   private async openSession(session: SessionSummary): Promise<void> {
-    if (!this.pageActive || this.deleting) { return; }
+    if (!this.pageActive || this.deleting || this.renameId.length > 0) { return; }
     this.closeDetails();
     this.lastAttempt = session; this.verifiedRemoteSessionId = '';
     const revision = ++this.requestRevision;
@@ -148,7 +155,7 @@ export struct HistoryPage {
   }
 
   private async deleteSession(session: SessionSummary): Promise<void> {
-    if (this.deleting || this.chatBusy || this.remoteDeleteBusy) { return; }
+    if (this.deleting || this.chatBusy || this.remoteDeleteBusy || this.remoteRenameBusy || this.renameId.length > 0) { return; }
     this.closeDetails();
     const revision = ++this.requestRevision;
     const scope = this.historyScope;
@@ -212,7 +219,8 @@ export struct HistoryPage {
   }
 
   private goBack(): void {
-    if (this.deleting) { return; }
+    if (this.deleting || this.savingRename) { return; }
+    if (this.renameId.length > 0) { this.cancelRename(); return; }
     this.closeDetails();
     this.requestRevision++;
     this.loading = false;
@@ -231,14 +239,14 @@ export struct HistoryPage {
   }
 
   private requestDelete(sessionId: string): void {
-    if (this.deleting || this.chatBusy || this.remoteDeleteBusy) { return; }
+    if (this.deleting || this.chatBusy || this.remoteDeleteBusy || this.remoteRenameBusy || this.renameId.length > 0) { return; }
     this.getUIContext().animateTo({ duration: AppTheme.motion(180), curve: Curve.EaseOut }, () => {
       this.pendingDeleteId = sessionId;
     });
   }
 
   private async retryRead(): Promise<void> {
-    if (!this.pageActive || this.loading || this.deleting || this.remoteDeleteBusy) { return; }
+    if (!this.pageActive || this.loading || this.deleting || this.remoteDeleteBusy || this.renameId.length > 0) { return; }
     if (this.lastAttempt !== null) { await this.openSession(this.lastAttempt); }
     else { await this.reload(); }
   }
@@ -265,11 +273,86 @@ export struct HistoryPage {
     this.detailMessageIndex = -1;
   }
 
+  private canRename(): boolean {
+    return this.pageActive && !this.offlineOnly && this.token.length > 0 &&
+      !this.loading && !this.chatBusy && !this.deleting && !this.remoteDeleteBusy && !this.remoteRenameBusy &&
+      this.pendingDeleteId.length === 0 && !this.savingRename;
+  }
+
+  private startRename(session: SessionSummary): void {
+    if (!this.canRename() || this.renameId.length > 0) { return; }
+    this.renameId = session.session_id;
+    this.renameTitle = session.title;
+    this.renameError = '';
+  }
+
+  private cancelRename(): void {
+    if (this.savingRename) { return; }
+    this.renameId = '';
+    this.renameTitle = '';
+    this.renameError = '';
+  }
+
+  private async saveRename(): Promise<void> {
+    if (!this.canRename() || this.renameId.length === 0) { return; }
+    const session = this.sessions.find((item: SessionSummary) => item.session_id === this.renameId);
+    if (session === undefined) { return; }
+    const title = this.renameTitle.trim();
+    if (title.length === 0 || Array.from(title).length > 80) {
+      this.renameError = title.length === 0 ? '请输入会话名称。' : '会话名称最多 80 个字符。';
+      return;
+    }
+    if (session.title === title) { this.cancelRename(); return; }
+
+    const revision = ++this.requestRevision;
+    const accountRevision = this.accountRevision;
+    const scope = this.historyScope;
+    const baseUrl = this.baseUrl;
+    const token = this.token;
+    const storageEpoch = localHistory.epoch();
+    this.savingRename = true;
+    this.onRenameBusyChange(true, accountRevision);
+    this.renameError = '';
+    try {
+      const saved = await new CampusFlowApi(baseUrl, token).renameSession(session.session_id, title);
+      if (accountRevision !== this.accountRevision || scope !== this.historyScope ||
+        baseUrl !== this.baseUrl || token !== this.token) { return; }
+      if (!saved || saved.session_id !== session.session_id ||
+        typeof saved.title !== 'string' || saved.title.trim().length === 0) {
+        if (this.current(revision)) { this.renameError = '未能核对改名结果，输入已保留。'; }
+        return;
+      }
+      // Server-confirmed titles still reach the retained assistant if History was closed.
+      this.onSessionRenamed(saved.session_id, saved.title, accountRevision);
+      let cacheUpdated = true;
+      if (storageEpoch === localHistory.epoch() && scope.length > 0) {
+        try { cacheUpdated = await localHistory.renameSession(scope, saved.session_id, saved.title); }
+        catch { cacheUpdated = false; }
+      }
+      if (!this.current(revision) || accountRevision !== this.accountRevision ||
+        scope !== this.historyScope || baseUrl !== this.baseUrl || token !== this.token) { return; }
+      this.sessions = this.sessions.map((item: SessionSummary) => item.session_id === saved.session_id ? saved : item);
+      if (this.selected?.session_id === saved.session_id) { this.selected = saved; }
+      this.renameId = '';
+      this.renameTitle = '';
+      if (!cacheUpdated) { this.errorText = '服务端已保存新名称。本机副本暂未更新，联网打开该会话可重新同步。'; }
+    } catch (error) {
+      if (this.current(revision) && accountRevision === this.accountRevision &&
+        scope === this.historyScope && baseUrl === this.baseUrl && token === this.token) {
+        this.renameError = error instanceof CampusFlowRequestError && error.statusCode === 404 ?
+          '会话已不存在。可取消后刷新列表。' : '未能保存名称，输入已保留，请重试。';
+      }
+    } finally {
+      this.savingRename = false;
+      this.onRenameBusyChange(false, accountRevision);
+    }
+  }
+
   build() {
     Column() {
       AppPageHeader({ title: this.selected === null ? '历史会话' : '会话详情',
         backLabel: this.selected === null ? (this.offlineOnly ? '返回登录' : '返回助手') : '返回历史会话',
-        actionLabel: '刷新', busy: this.loading || this.deleting,
+        actionLabel: this.renameId.length > 0 ? '' : '刷新', busy: this.loading || this.deleting || this.savingRename,
         onBack: () => this.goBack(), onAction: () => { if (this.selected === null) { this.reload(); } else { this.retryRead(); } } })
 
       if (this.errorText.length > 0) {
@@ -334,11 +417,21 @@ export struct HistoryPage {
                       .fontSize(this.palette.metaSize).fontColor(this.palette.muted).layoutWeight(1)
                     Text(session.model_name === 'deepseek-flash' ? 'Flash' : session.model_name === 'deepseek-v4-pro' ? 'V4 Pro' : session.model_name)
                       .fontSize(this.palette.metaSize).fontColor(this.palette.muted)
+                    if (!this.offlineOnly) {
+                      Button('改名').constraintSize({ minHeight: 48 }).fontSize(this.palette.metaSize)
+                        .padding({ left: 8, right: 8 }).fontColor(this.palette.accent).backgroundColor(Color.Transparent)
+                        .accessibilityText(`为会话「${session.title}」改名`)
+                        .enabled(this.renameId.length === 0 && this.canRename())
+                        .onClick(() => this.startRename(session))
+                    }
                     Button(this.offlineOnly ? '移除本机副本' : '删除').constraintSize({ minHeight: 48 }).fontSize(this.palette.metaSize).fontColor(this.palette.danger)
                       .padding({ left: 6, right: 6 }).backgroundColor(Color.Transparent).borderRadius(15)
-                      .enabled(!this.chatBusy && !this.deleting && !this.remoteDeleteBusy)
+                      .enabled(!this.chatBusy && !this.deleting && !this.remoteDeleteBusy && !this.remoteRenameBusy && this.renameId.length === 0)
                       .onClick(() => this.requestDelete(session.session_id))
                   }.width('100%')
+                  if (this.renameId === session.session_id) {
+                    this.RenameEditor()
+                  }
                   if (this.pendingDeleteId === session.session_id) {
                     Column({ space: 10 }) {
                       Text(this.offlineOnly ? '仅移除此设备上的副本，服务端记录不受影响。' : '删除服务端会话及本机副本？此操作无法恢复。').fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
@@ -359,7 +452,7 @@ export struct HistoryPage {
                   }
                 }.width('100%').padding({ left: 16, right: 12 })
                   .backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
-              }, (session: SessionSummary) => session.session_id)
+              }, (session: SessionSummary) => JSON.stringify([session.session_id, session.title]))
             }.width('100%')
           }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: 8, bottom: 24 })
             .onAreaChange(() => this.restoreListPosition())
@@ -420,6 +513,31 @@ export struct HistoryPage {
         height: '78%', preferType: SheetType.BOTTOM, showClose: false, backgroundColor: this.palette.canvas,
         onDisappear: () => { if (!this.detailSheetOpen) { this.closeDetails(); } }
       })
+  }
+
+  @Builder
+  private RenameEditor() {
+    Column({ space: 10 }) {
+      TextInput({ text: this.renameTitle, placeholder: '会话名称' })
+        .width('100%').constraintSize({ minHeight: 48 }).accessibilityText('会话名称')
+        .fontSize(this.palette.bodySize).fontColor(this.palette.ink)
+        .backgroundColor(this.palette.surface).borderRadius(12).enabled(!this.savingRename)
+        .onChange((title: string) => { this.renameTitle = title; this.renameError = ''; })
+        .onSubmit(() => this.saveRename())
+      if (this.renameError.length > 0) {
+        Text(this.renameError).width('100%').fontSize(this.palette.metaSize)
+          .fontColor(this.palette.danger).wordBreak(WordBreak.BREAK_WORD)
+      }
+      Row({ space: 10 }) {
+        Button('取消改名').layoutWeight(1).constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
+          .backgroundColor(this.palette.surface).fontColor(this.palette.secondary).borderRadius(13)
+          .enabled(!this.savingRename).onClick(() => this.cancelRename())
+        Button(this.savingRename ? '保存中…' : '保存名称').layoutWeight(1).constraintSize({ minHeight: 48 })
+          .fontSize(this.palette.bodySize).backgroundColor(this.palette.rootPrimary)
+          .fontColor(this.palette.onAccent).borderRadius(13).enabled(this.canRename())
+          .onClick(() => this.saveRename())
+      }.width('100%')
+    }.width('100%').padding(12).margin({ bottom: 12 }).backgroundColor(this.palette.field).borderRadius(15)
   }
 
   @Builder

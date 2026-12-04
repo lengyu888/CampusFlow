@@ -378,6 +378,11 @@ export interface HistoryMessage {
   tools?: ToolDisplaySummary[] | null;
 }
 
+export interface SessionTitleChange {
+  sessionId: string;
+  title: string;
+}
+
 export interface SessionSummary {
   session_id: string;
   title: string;

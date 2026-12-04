@@ -2,7 +2,7 @@ import { TaskCaptureIntent } from '../utils/TaskCaptureTypes';
 import { CourseRouteIntent } from '../utils/CourseRouteIntent';
 import { KeyboardAvoidMode } from '@ohos.arkui.UIContext';
 import common from '@ohos.app.ability.common';
-import { AuthResponse, UserProfile, PlanningTask, TaskStatusOperation, CourseAcknowledgement } from '../model/ApiModels';
+import { AuthResponse, UserProfile, PlanningTask, TaskStatusOperation, CourseAcknowledgement, SessionTitleChange } from '../model/ApiModels';
 import { CampusFlowApi } from '../services/CampusFlowApi';
 import { localSession } from '../services/LocalSession';
 import { normalizeServiceBaseUrl, SessionStorageError, SessionSourceChangedError } from '../utils/SessionPersistence';
@@ -112,6 +112,8 @@ struct Index {
   @State private courseRouteIntents: RootCourseIntent[] = [];
   private courseRouteRevision: number = 0;
   @State private requestedSessionId: string = '';
+  @State private renamedSession: SessionTitleChange | null = null;
+  @State private historyRenameBusy: boolean = false;
   @State private sessionResumeRevision: number = 0;
   @State private agentPrompt: string = '';
   @State private promptRevision: number = 0;
@@ -554,6 +556,7 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.activeTab === 5 && this.historyRenameBusy) { return true; }
     if (this.taskStatusOpen) { this.closeTaskStatus(); return true; }
     if (this.reviewPageOpen) { this.reviewBackRevision++; return true; }
     if (this.focusPageOpen) { this.closeFocus(); return true; }
@@ -739,6 +742,8 @@ struct Index {
 
   private resetNavigation(): void {
     this.requestedSessionId = ''; this.sessionResumeRevision++;
+    this.renamedSession = null;
+    this.historyRenameBusy = false;
     this.quickCaptureOpen = false; this.captureIntent = null; this.courseRouteIntents = [];
     this.navigation = createNavigation();
     this.activeTab = 0;
@@ -879,6 +884,18 @@ struct Index {
     }
   }
 
+  private sessionRenamed(id: string, title: string, revision: number): void {
+    if (revision === this.authRevision && this.token.length > 0) {
+      this.renamedSession = { sessionId: id, title };
+    }
+  }
+
+  private renameBusyChanged(busy: boolean, revision: number): void {
+    if (revision === this.authRevision && this.token.length > 0) {
+      this.historyRenameBusy = busy;
+    }
+  }
+
   private deletionBusyChanged(busy: boolean, revision: number): void {
     if (revision === this.authRevision && this.token.length > 0) {
       this.historyDeleteBusy = busy;
@@ -906,6 +923,7 @@ struct Index {
         requestedSessionId: this.requestedSessionId, resumeRevision: this.sessionResumeRevision, draftLease: this.draftLease, initialPrompt: this.agentPrompt,
         voiceActive: this.activeTab === 1 && !this.focusPageOpen && !this.reviewPageOpen && !this.taskStatusOpen && this.voiceForeground,
         historyScope: this.cacheScope, deletedSessionId: this.deletedSessionId,
+        renamedSession: this.renamedSession,
         deletionRevision: this.deletionRevision,
         deletionBusy: this.historyDeleteBusy,
         onChatBusyChange: (busy) => this.agentChatBusy = busy,
@@ -967,10 +985,13 @@ struct Index {
         HistoryPage({ baseUrl: this.serviceBaseUrl(), token: this.token, historyScope: this.cacheScope,
           chatBusy: this.agentChatBusy,
           remoteDeleteBusy: this.historyDeleteBusy,
+          remoteRenameBusy: this.historyRenameBusy,
           accountRevision: this.authRevision,
           onContinueSession: (id: string) => this.continueAgentSession(id),
           onSessionDeleted: (id, revision) => this.sessionDeleted(id, revision),
+          onSessionRenamed: (id, title, revision) => this.sessionRenamed(id, title, revision),
           onDeleteBusyChange: (busy, revision) => this.deletionBusyChanged(busy, revision),
+          onRenameBusyChange: (busy, revision) => this.renameBusyChanged(busy, revision),
           onBack: () => this.goBack() })
       }
       RoutePage({ baseUrl: this.serviceBaseUrl(), token: this.token,

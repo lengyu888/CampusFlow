@@ -26,7 +26,8 @@ function historyFixture(failure) {
   const Page = new Function('CampusFlowApi', 'localHistory', 'CampusFlowRequestError',
     stripTypeScriptTypes(`class HistoryHarness {${historyMethod}}`) + '\nreturn HistoryHarness;')(Api, localHistory, CampusFlowRequestError);
   const page = new Page();
-  Object.assign(page, { deleting: false, chatBusy: false, remoteDeleteBusy: false, requestRevision: 0,
+  Object.assign(page, { deleting: false, chatBusy: false, remoteDeleteBusy: false,
+    remoteRenameBusy: false, renameId: '', requestRevision: 0,
     historyScope: 'owner', accountRevision: 2, offlineOnly: false, baseUrl: 'https://example.test', token: 'synthetic',
     sessions: [session], selected: session, messages: ['saved'], pendingDeleteId: session.session_id,
     closeDetails: () => {},
@@ -52,6 +53,20 @@ for (const [name, failure] of [
   assert.equal(f.calls.some(x => ['remove', 'deleted'].includes(x[0])), false);
   assert.deepEqual(f.page.sessions, [f.session]); assert.deepEqual(f.page.messages, ['saved']);
   assert.equal(f.page.deleting, false); assert.match(f.page.errorText, /删除未完成/);
+});
+
+for (const [phase, state] of [
+  ['title editing', { renameId: 'owned-session' }],
+  ['rename save', { remoteRenameBusy: true }]
+]) test(`history delete is blocked during ${phase}`, async () => {
+  const f = historyFixture();
+  Object.assign(f.page, state);
+  await f.page.deleteSession(f.session);
+  assert.deepEqual(f.calls, []);
+  assert.deepEqual(f.page.sessions, [f.session]);
+  assert.equal(f.page.selected, f.session);
+  assert.deepEqual(f.page.messages, ['saved']);
+  assert.equal(f.page.requestRevision, 0);
 });
 
 function switchFixture(failure, { draft = false, run = false } = {}) {
