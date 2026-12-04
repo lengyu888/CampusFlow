@@ -2,8 +2,12 @@ import { AppIcon } from './AppIcon';
 import { WeatherForecast } from '../model/ApiModels';
 import { CampusFlowApi } from '../services/CampusFlowApi';
 import { ThemePalette, themePalette } from '../theme/ThemePalette';
+import { CampusFlowRequestError } from '../utils/AgentFeedback';
 import { shanghaiDate } from '../utils/DailyAgenda';
 import { validWeather, weatherUsable } from '../utils/EvidencePresentation';
+
+const INITIAL_RETRY_MS = 60_000;
+const MAX_RETRY_MS = 300_000;
 
 @Component
 export struct TodayWeatherBadge {
@@ -17,6 +21,9 @@ export struct TodayWeatherBadge {
   private mounted: boolean = false;
   private generation: number = 0;
   private requestedDate: string = '';
+  private loading: boolean = false;
+  private retryAtMs: number = 0;
+  private retryDelayMs: number = INITIAL_RETRY_MS;
 
   aboutToAppear(): void {
     this.mounted = true;
@@ -28,34 +35,68 @@ export struct TodayWeatherBadge {
     this.reset();
   }
 
-  private reset(): void {
+  private invalidateRequest(): void {
     this.generation++;
     this.requestedDate = '';
+    this.loading = false;
+    this.retryAtMs = 0;
+    this.retryDelayMs = INITIAL_RETRY_MS;
+  }
+
+  private reset(): void {
+    this.invalidateRequest();
     this.forecast = null;
     this.refresh();
   }
 
   private activityChanged(): void {
-    if (!this.active) { this.generation++; this.requestedDate = ''; return; }
+    if (!this.active) { this.invalidateRequest(); return; }
     this.refresh();
   }
 
   private refresh(): void {
     if (!this.mounted || !this.active || this.token.length === 0 || this.nowMs <= 0) { return; }
     const date = shanghaiDate(this.nowMs);
-    if (this.requestedDate === date || this.hasCurrentForecast()) { return; }
-    this.requestedDate = date;
-    this.fetch(date, ++this.generation);
+    if (this.requestedDate !== date) {
+      this.invalidateRequest();
+      this.requestedDate = date;
+    }
+    if (this.loading || this.nowMs < this.retryAtMs || this.hasCurrentForecast()) { return; }
+    this.loading = true;
+    this.fetch(date, this.generation);
+  }
+
+  private scheduleRetry(): void {
+    this.retryAtMs = this.nowMs + this.retryDelayMs;
+    this.retryDelayMs = Math.min(MAX_RETRY_MS, this.retryDelayMs * 2);
   }
 
   private async fetch(date: string, generation: number): Promise<void> {
     try {
       const result = await new CampusFlowApi(this.baseUrl, this.token).weather(date);
-      if (this.mounted && this.active && generation === this.generation && validWeather(result, date)) {
+      if (generation !== this.generation) { return; }
+      if (validWeather(result, date)) {
         this.forecast = result;
+        if (this.hasCurrentForecast()) {
+          this.retryAtMs = 0;
+          this.retryDelayMs = INITIAL_RETRY_MS;
+          return;
+        }
+        if (!result.available && result.evidence.some(item => item?.status === 'missing')) {
+          this.retryAtMs = Number.POSITIVE_INFINITY;
+          return;
+        }
       }
-    } catch {
-      // Weather is optional on Today. The campus page owns the full forecast and retry.
+      this.scheduleRetry();
+    } catch (error) {
+      if (generation !== this.generation) { return; }
+      if (error instanceof CampusFlowRequestError && (error.statusCode === 401 || error.statusCode === 403)) {
+        this.retryAtMs = Number.POSITIVE_INFINITY;
+      } else {
+        this.scheduleRetry();
+      }
+    } finally {
+      if (generation === this.generation) { this.loading = false; }
     }
   }
 

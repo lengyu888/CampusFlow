@@ -116,6 +116,107 @@ function nativeMethods(path, name, marker) {
   return noImports(read(path).split(marker)[0]).replace(/^@Component\r?\n/gm, '')
     .replace(/@(State|Prop)\s+|@Watch\('[^']+'\)\s*/g, '').replace(`export struct ${name}`, `class ${name}`) + '\n}';
 }
+
+const badgeCode = nativeMethods('components/TodayWeatherBadge.ets', 'TodayWeatherBadge', '\n  build()');
+function badgeSetup(readForecast) {
+  const calls = [];
+  class Api {
+    weather(date) {
+      calls.push(date);
+      return readForecast(date, calls.length);
+    }
+  }
+  const Badge = new Function('CampusFlowApi', 'CampusFlowRequestError', 'shanghaiDate', 'validWeather', 'weatherUsable',
+    stripTypeScriptTypes(badgeCode) + '\nreturn TodayWeatherBadge;')(Api, feedback.CampusFlowRequestError,
+    ms => new Date(ms + 28800000).toISOString().slice(0, 10), evidence.validWeather, evidence.weatherUsable);
+  const badge = new Badge();
+  Object.assign(badge, { baseUrl: 'https://fixture.invalid', token: 'fixture-only', active: true, nowMs: now });
+  return { badge, calls, async advance(ms) { badge.nowMs += ms; badge.refresh(); await flush(); } };
+}
+
+test('Today recovers on the same date after timeout, offline failure or an unavailable upstream response', async () => {
+  for (const readFailure of [
+    async () => { throw feedback.localRequestFailure('NETWORK_ERROR'); },
+    async () => forecast({ available: false, evidence: [source({ status: 'error' })] }),
+    async () => forecast({ available: false, evidence: [source({ status: 'stale' })] }),
+  ]) {
+    const f = badgeSetup(async (_date, attempt) => attempt === 1 ? readFailure() : forecast());
+    f.badge.aboutToAppear(); await flush();
+    assert.equal(f.badge.hasCurrentForecast(), false);
+    await f.advance(30000);
+    assert.equal(f.calls.length, 1, 'a timer tick may not turn a failure into immediate repeated requests');
+    await f.advance(30000);
+    assert.equal(f.calls.length, 2, 'a failed request cannot suppress the rest of the Shanghai date');
+    assert.equal(f.badge.hasCurrentForecast(), true);
+  }
+});
+
+test('Today backs off repeated transient failures and keeps recoverable reads bounded', async () => {
+  const f = badgeSetup(async () => { throw feedback.localRequestFailure('NETWORK_ERROR'); });
+  f.badge.aboutToAppear(); await flush();
+  for (const [attempt, delay] of [60000, 120000, 240000, 300000, 300000].entries()) {
+    await f.advance(delay - 1); assert.equal(f.calls.length, attempt + 1);
+    await f.advance(1); assert.equal(f.calls.length, attempt + 2);
+  }
+});
+
+test('Today requests a new forecast at expiry and hides old temperatures until it arrives', async () => {
+  const pending = deferred();
+  const f = badgeSetup(async (_date, attempt) => attempt === 1 ? forecast() : pending.promise);
+  f.badge.aboutToAppear(); await flush();
+  await f.advance(599999);
+  assert.equal(f.calls.length, 1); assert.equal(f.badge.hasCurrentForecast(), true);
+  await f.advance(1);
+  assert.equal(f.badge.hasCurrentForecast(), false);
+  assert.equal(f.calls.length, 2, 'freshness expiry must trigger revalidation while Today is open');
+  await f.advance(30000);
+  assert.equal(f.calls.length, 2, 'an in-flight request is not duplicated by the clock');
+  pending.resolve(forecast({ evidence: [source({ updated_at: '2026-10-18T03:10:00Z', expires_at: '2026-10-18T03:25:00Z' })] }));
+  await flush();
+  assert.equal(f.badge.hasCurrentForecast(), true);
+});
+
+test('Today separates permanent authorization and missing-location failures from foreground or account recovery', async () => {
+  for (const readFailure of [
+    async () => { throw new feedback.CampusFlowRequestError(401, 'UNAUTHORIZED', 'fixture only'); },
+    async () => forecast({ available: false, evidence: [source({ status: 'missing' })] }),
+  ]) {
+    const f = badgeSetup(async (_date, attempt) => attempt === 1 ? readFailure() : forecast());
+    f.badge.aboutToAppear(); await flush();
+    await f.advance(300000);
+    assert.equal(f.calls.length, 1);
+    f.badge.active = false; f.badge.activityChanged();
+    await f.advance(30000); assert.equal(f.calls.length, 1);
+    f.badge.active = true; f.badge.activityChanged(); await flush();
+    assert.equal(f.calls.length, 2); assert.equal(f.badge.hasCurrentForecast(), true);
+  }
+});
+
+test('Today ignores late results for a previous Shanghai date, account or hidden view', async () => {
+  for (const change of [
+    f => f.advance(13 * 3600000),
+    async f => { f.badge.accountScope = 'another'; f.badge.reset(); },
+    async f => { f.badge.active = false; f.badge.activityChanged(); },
+  ]) {
+    const previous = deferred();
+    const f = badgeSetup((date, attempt) => attempt === 1 ? previous.promise : Promise.resolve(forecast({
+      date, condition: '新预报', evidence: [source({ updated_at: new Date(f.badge.nowMs).toISOString(),
+        expires_at: new Date(f.badge.nowMs + 600000).toISOString() })],
+    })));
+    f.badge.aboutToAppear();
+    await change(f); await flush();
+    previous.resolve(forecast({ condition: '已失效的请求' })); await flush();
+    if (f.badge.active) {
+      assert.equal(f.calls.length, 2);
+      assert.equal(f.badge.forecast.condition, '新预报');
+      assert.equal(f.badge.hasCurrentForecast(), true);
+    } else {
+      assert.equal(f.calls.length, 1);
+      assert.equal(f.badge.forecast, null);
+    }
+  }
+});
+
 const campusCode = nativeMethods('pages/CampusPage.ets', 'CampusPage', '\n  @Builder');
 function campusSetup(hook = async () => forecast()) {
   const calls = [], timers = new Map(); let clock = now, nextTimer = 1;
