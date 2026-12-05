@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="CampusFlow 大学规划与执行 Agent" />
     <title>行简 · CampusFlow</title>
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%232c6a4d'/%3E%3Cg fill='%23fff'%3E%3Crect x='8' y='7' width='4.2' height='18' rx='2.1'/%3E%3Crect x='13.9' y='7' width='4.2' height='11.8' rx='2.1'/%3E%3Crect x='19.8' y='13.2' width='4.2' height='11.8' rx='2.1'/%3E%3C/g%3E%3C/svg%3E" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230f766e'/%3E%3Cg fill='%23fff'%3E%3Crect x='8' y='7' width='4.2' height='18' rx='2.1'/%3E%3Crect x='13.9' y='7' width='4.2' height='11.8' rx='2.1'/%3E%3Crect x='19.8' y='13.2' width='4.2' height='11.8' rx='2.1'/%3E%3C/g%3E%3C/svg%3E" />
     <script src="/static/theme.js?v=2"></script>
     <link rel="stylesheet" href="/static/styles.css" />
     <link rel="stylesheet" href="/static/native.css?v=6" />
     <link rel="stylesheet" href="/static/redesign.css?v=5" />
     <link rel="stylesheet" href="/static/markdown.css?v=1" />
-    <link rel="stylesheet" href="/static/themes.css?v=3" />
+    <link rel="stylesheet" href="/static/themes.css?v=4" />
     <link rel="stylesheet" href="/static/interface.css?v=3" />
     <link rel="stylesheet" href="/static/polish.css?v=3" />
     <link rel="stylesheet" href="/static/desktop.css?v=5" />
@@ -19,6 +19,7 @@
     <link rel="stylesheet" href="/static/desktop-campus.css?v=3" />
     <link rel="stylesheet" href="/static/desktop-timetable.css?v=1" />
     <link rel="stylesheet" href="/static/desktop-voice.css?v=1" />
+    <link rel="stylesheet" href="/static/refined.css?v=2" />
   </head>
   <body>
     <div class="grain" aria-hidden="true"></div>
@@ -34,8 +35,8 @@
           <div class="gate-sheet"><b>一</b><b>二</b><b>三</b><b>四</b><b>五</b><i data-hue="2"></i><i data-hue="1"></i><i data-hue="3"></i><i data-hue="5"></i><i data-hue="2"></i><i data-hue="4"></i><i data-hue="6"></i><i data-hue="1"></i><i data-hue="3"></i><i data-hue="5"></i><i data-hue="6"></i><i data-hue="4"></i></div>
         </div>
         <div class="gate-copy">
-          <h1>课表、任务<br />和校园日常</h1>
-          <p>看今天的安排，也可以请助手帮你规划。</p>
+          <h1>课表、计划<br />和校园日常</h1>
+          <p>一功能一页面，专注今天的安排与清晰执行。</p>
         </div>
       </div>
 
@@ -51,8 +52,8 @@
             <label>邮箱<input name="email" type="email" autocomplete="email" required placeholder="student@example.com" /></label>
             <label>密码<input name="password" type="password" autocomplete="current-password" minlength="8" required placeholder="至少 8 位" /></label>
             <label class="windows-only windows-remember"><input id="windowsRemember" type="checkbox" /> 在这台电脑上保持登录</label>
-            <button class="primary-action" type="submit"><span class="action-label">登录</span><i>↗</i></button>
-              <button id="windowsOfflineEntry" class="line-button windows-only" type="button" hidden>查看本机历史</button>
+            <button class="primary-action" type="submit"><span class="action-label">登录</span></button>
+            <button id="windowsOfflineEntry" class="line-button windows-only" type="button" hidden>查看本机历史</button>
           </form>
 
           <form class="auth-form" id="registerForm" hidden>
@@ -60,8 +61,8 @@
             <label>邮箱<input name="email" type="email" autocomplete="email" required placeholder="student@example.com" /></label>
             <label>密码<input name="password" type="password" autocomplete="new-password" minlength="8" required placeholder="至少 8 位" /></label>
             <label>DeepSeek API Key（可选）<input name="api_key" type="password" autocomplete="off" placeholder="可稍后在我的页面配置" /></label>
-            <p class="form-note">可稍后配置。密钥加密保存。</p>
-            <button class="primary-action" type="submit"><span class="action-label">创建账户</span><i>↗</i></button>
+            <p class="form-note">可稍后配置，密钥由后端加密保存。</p>
+            <button class="primary-action" type="submit"><span class="action-label">创建账户</span></button>
           </form>
         </div>
       </div>
@@ -95,7 +96,6 @@
               <label>校区<input id="campusInput" value="下沙校区" maxlength="100" /></label>
               <label class="wide">当前学期<input id="semesterInput" value="2026-2027 第一学期" maxlength="80" /></label>
             </div>
-
           </div>
 
           <div class="setup-step" data-setup-step="2" hidden>
@@ -105,10 +105,14 @@
               <div class="wf-controls"><label>课程名称<input class="wf-input" name="title" maxlength="100" required /></label><label>日期<input class="wf-input" name="date" type="date" required /></label><label>开始<input class="wf-input" name="start_time" type="time" required /></label><label>结束<input class="wf-input" name="end_time" type="time" required /></label><label>地点<input class="wf-input" name="location" maxlength="120" /></label></div>
               <div><button class="wf-button" type="submit">加入课表草稿</button></div>
             </form>
+            <div class="setup-quick-bar">
+              <button class="line-button" id="addManualCourseButton" type="button">＋ 手动添加课程</button>
+              <button class="line-button" id="fillSampleTimetableButton" type="button">填入示例课表</button>
+            </div>
             <form class="setup-subscription-card" id="setupSubscriptionForm">
-              <div><b>订阅课表</b><small>订阅链接加密保存。</small></div>
+              <div><b>订阅课表</b><small>支持 HDUHelp iCalendar 订阅链接，加密保存。</small></div>
               <label>订阅链接<input id="setupSubscriptionUrl" type="password" autocomplete="off" placeholder="https://neo.hduhelp.com/…?token=…" required /></label>
-              <button class="primary-action" id="setupSubscriptionButton" type="submit"><span class="action-label">读取订阅</span><i>↗</i></button>
+              <button class="primary-action" id="setupSubscriptionButton" type="submit"><span class="action-label">读取订阅</span></button>
               <p id="setupSubscriptionStatus">尚未连接</p>
             </form>
             <div class="import-divider"><span>或者使用图片识别</span></div>
@@ -120,17 +124,21 @@
               <div class="image-preview" id="timetablePreview"><span>课表预览</span></div>
             </div>
             <button class="analyze-button" id="parseTimetableButton" type="button" disabled><span>识别课表</span></button>
-            <div class="parse-status" id="timetableStatus">等待上传</div>
+            <div class="parse-status" id="timetableStatus">等待上传或手动添加</div>
             <div class="data-review" id="timetableReview" hidden>
-              <div class="review-heading"><div><h3 id="timetableSummary">0 门课程</h3></div><small>请核对并修正识别结果。</small></div>
+              <div class="review-heading"><div><h3 id="timetableSummary">0 门课程</h3></div><small>可直接修改或删减课程。</small></div>
               <div class="timetable-table" id="timetableTable"></div>
             </div>
           </div>
 
           <div class="setup-step" data-setup-step="3" hidden>
-            <h2>识别校园地图</h2>
-            <p class="step-lead">上传平面图，提取校园地点。</p>
+            <h2>校园地点</h2>
+            <p class="step-lead">可一键加载内置校区地点，或上传平面图识别。</p>
             <div class="wf-card windows-only"><button class="wf-button" id="windowsOfficialCampus" type="button">使用内置校园资料</button><label>或手动填写一个校园地点<input class="wf-input" id="windowsManualPlace" maxlength="100" placeholder="例如图书馆" /></label></div>
+            <div class="setup-quick-bar">
+              <button class="line-button" id="loadBuiltinCampusButton" type="button">载入内置校区地点包</button>
+              <button class="line-button" id="addManualPlaceButton" type="button">＋ 添加基础地点</button>
+            </div>
             <div class="upload-grid">
               <label class="drop-zone" for="mapFile">
                 <input id="mapFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" />
@@ -139,7 +147,7 @@
               <div class="image-preview map-preview" id="mapPreview"><span>地图预览</span></div>
             </div>
             <button class="analyze-button" id="parseMapButton" type="button" disabled><span>识别地图</span></button>
-            <div class="parse-status" id="mapStatus">等待上传</div>
+            <div class="parse-status" id="mapStatus">等待加载或上传</div>
             <div class="data-review" id="mapReview" hidden>
               <div class="review-heading"><div><h3 id="campusMapName">尚未识别</h3></div><small id="placeCount">0 个地点</small></div>
               <div class="place-cloud" id="placeCloud"></div>
@@ -148,7 +156,7 @@
 
           <footer class="setup-actions">
             <button class="ghost-action" id="setupBackButton" type="button" disabled>← 上一步</button>
-            <button class="primary-action" id="setupNextButton" type="button"><span class="action-label">继续：导入课表</span><i>↗</i></button>
+            <button class="primary-action" id="setupNextButton" type="button"><span class="action-label">继续：导入课表</span></button>
           </footer>
         </section>
       </main>
@@ -159,158 +167,405 @@
         <a class="brand" href="/" aria-label="CampusFlow 首页"><span class="brand-mark">CF</span><span><strong>行简</strong><small>CampusFlow</small></span></a>
         <button class="desktop-command-trigger windows-only" id="desktopCommandTrigger" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K"><span>查找功能</span><kbd aria-hidden="true">Ctrl K</kbd></button>
         <nav class="app-nav" aria-label="主导航">
-        <button class="active" type="button" data-app-tab="today"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17M8 14.5h3.5"/></svg></i><span>今日</span></button>
-        <button type="button" data-app-tab="agent"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M20 11.8a8 8 0 0 1-11.7 7.1L4 20l1.1-4.2A8 8 0 1 1 20 11.8Z"/><path d="M12 8.3l.95 2.55 2.55.95-2.55.95L12 15.3l-.95-2.55-2.55-.95 2.55-.95z"/></svg></i><span>助手</span></button>
-        <button type="button" data-app-tab="plans"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 6.5 5.5 8 8 5.5M4 12.5 5.5 14 8 11.5M4 18.5 5.5 20 8 17.5M11.5 7H20M11.5 13H20M11.5 19H20"/></svg></i><span>计划</span></button>
-        <button type="button" class="windows-only" data-app-tab="timetable"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M10 10v10M9 3v4M15 3v4"/></svg></i><span>课表</span></button>
-        <button type="button" class="windows-only" data-app-tab="focus"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 3h6"/></svg></i><span>专注</span></button>
-        <button type="button" class="windows-only" data-app-tab="review"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 15v-2M12 15V9M15 15v-4"/></svg></i><span>回顾</span></button>
-        <button type="button" class="windows-only" data-app-tab="campus"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3.5 9 12 4l8.5 5M5 10v8m14-8v8M3 20h18M9 12v5m6-5v5"/></svg></i><span>校园服务</span></button>
-        <button type="button" data-app-tab="skills"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/><path d="M16.5 4.5v6M13.5 7.5h6"/></svg></i><span>能力</span></button>
-        <button type="button" data-app-action="settings"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></i><span>我的</span></button>
-      </nav>
+          <button class="active" type="button" data-app-tab="today"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17M8 14.5h3.5"/></svg></i><span>今日</span></button>
+          <button type="button" data-app-tab="agent"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M20 11.8a8 8 0 0 1-11.7 7.1L4 20l1.1-4.2A8 8 0 1 1 20 11.8Z"/><path d="M12 8.3l.95 2.55 2.55.95-2.55.95L12 15.3l-.95-2.55-2.55-.95 2.55-.95z"/></svg></i><span>助手</span></button>
+          <button type="button" data-app-tab="plans"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 6.5 5.5 8 8 5.5M4 12.5 5.5 14 8 11.5M4 18.5 5.5 20 8 17.5M11.5 7H20M11.5 13H20M11.5 19H20"/></svg></i><span>计划</span></button>
+          <button type="button" class="windows-only" data-app-tab="timetable"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M10 10v10M9 3v4M15 3v4"/></svg></i><span>课表</span></button>
+          <button type="button" class="windows-only" data-app-tab="focus"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 3h6"/></svg></i><span>专注</span></button>
+          <button type="button" class="windows-only" data-app-tab="review"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 15v-2M12 15V9M15 15v-4"/></svg></i><span>回顾</span></button>
+          <button type="button" class="windows-only" data-app-tab="campus"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3.5 9 12 4l8.5 5M5 10v8m14-8v8M3 20h18M9 12v5m6-5v5"/></svg></i><span>校园服务</span></button>
+          <button type="button" data-app-tab="skills"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/><path d="M16.5 4.5v6M13.5 7.5h6"/></svg></i><span>能力</span></button>
+          <button type="button" data-app-action="settings"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></i><span>我的</span></button>
+        </nav>
         <div class="side-foot">
-          <div class="system-state" id="systemState"><span class="pulse"></span><span>正在检查服务</span></div>
-          <button class="user-chip" id="userChip" type="button"><span id="userInitial">U</span><b id="userName">User</b></button>
-          <div class="topbar-actions"><button class="line-button quiet" id="historyButton" type="button">历史会话</button><button class="line-button quiet" id="logoutButton" type="button">退出</button></div>
+          <div class="system-state" id="systemState" hidden><span class="pulse"></span><span>服务连接异常</span></div>
+          <div class="side-account" aria-label="当前账户">
+            <span class="side-avatar" id="userInitial">U</span>
+            <div class="side-account-meta"><b id="userName">User</b><small id="userCampusLabel"></small></div>
+          </div>
         </div>
       </aside>
 
       <div class="app-stage">
-          <section class="app-surface today-surface" data-app-surface="today">
-            <header class="today-hero" id="todayHero" data-period="day">
-              <span class="sky-orb" aria-hidden="true"></span>
-              <div class="today-hero-copy">
-                <p id="todayDate">正在载入今天…</p>
-                <h1 id="todayGreeting">早上好</h1>
-                <p class="today-brief" id="todayBrief"></p>
-              </div>
-              <button class="primary-action" type="button" data-open-agent data-prompt="请结合我的课表，为今天生成一份可执行的学习安排。"><span>请助手安排今天</span><i>↗</i></button>
-            </header>
-            <div class="today-grid">
-              <div class="today-agenda">
-                <section class="day-timeline dashboard-card">
-                  <div class="card-heading"><h2 id="todayListTitle">今日课表</h2><b id="todayCourseCount">0 节课</b></div>
-                  <div class="week-strip" id="weekStrip" role="group" aria-label="选择本周日期"></div>
-                  <div class="today-course-list" id="todayCourseList"></div>
-                </section>
-                <section class="wf-card windows-only" id="windowsTodayTasks" aria-labelledby="windowsTodayTasksTitle"><h2 id="windowsTodayTasksTitle">今日待办</h2><div class="wf-list" id="windowsTodayTaskList" aria-live="polite"></div></section>
-                <details class="wf-card wf-details windows-only" id="windowsStudyWindow">
-                  <summary>找一段学习时间</summary>
-                  <div class="wf-controls"><label>课表与待办前后预留<select class="wf-input" id="windowsStudyBuffer"><option value="0">不预留</option><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="15">15 分钟</option></select></label></div>
-                  <p id="windowsStudyStatus" role="status"></p>
-                  <div class="wf-controls"><button class="wf-button primary" id="windowsStudyCapture" type="button" disabled>留 25 分钟复习</button></div>
-                </details>
-              </div>
-              <aside class="today-side">
-                <section class="dashboard-card next-focus"><span>接下来</span><h2 id="nextCourseTitle">今天没有课程</h2><p id="nextCourseMeta">适合安排一段完整的自主学习时间。</p><b class="next-countdown" id="nextCountdown"></b><button type="button" data-open-agent data-prompt="根据我的近期课程，推荐今天最值得优先复习的内容和地点。">询问助手</button></section>
-                <section class="dashboard-card suggestion-strip"><span>学习建议</span><p id="todaySuggestion">正在读取课表…</p><button type="button" data-open-agent data-prompt="查看我的课表和校园地点，为我生成一个今天就能完成的小目标。">请助手安排</button></section>
-                <section class="dashboard-card context-health"><span>校园与会话</span><div><strong id="todayPlaceCount">—</strong><small>校园地点</small></div><div><strong id="todayHistoryCount">—</strong><small>历史会话</small></div></section>
-              </aside>
+        <section class="app-surface today-surface" data-app-surface="today">
+          <header class="today-hero" id="todayHero" data-period="day">
+            <span class="sky-orb" aria-hidden="true"></span>
+            <div class="today-hero-copy">
+              <p id="todayDate">正在载入今天…</p>
+              <h1 id="todayGreeting">早上好</h1>
+              <p class="today-brief" id="todayBrief"></p>
             </div>
-          </section>
-
-          <section class="app-surface" data-app-surface="agent" hidden>
-            <div class="workspace chat-workspace">
-        <dialog class="chat-dialog" id="agentControlDialog" aria-labelledby="agentControlTitle">
-          <div class="chat-dialog-heading">
-            <h2 id="agentControlTitle">对话设置</h2>
-            <form method="dialog"><button type="submit" class="chat-small-button">关闭</button></form>
+          </header>
+          <div class="today-grid">
+            <div class="today-agenda">
+              <section class="day-timeline dashboard-card">
+                <div class="card-heading"><h2 id="todayListTitle">今日课表</h2><b id="todayCourseCount">0 节课</b></div>
+                <div class="week-strip" id="weekStrip" role="group" aria-label="选择本周日期"></div>
+                <div class="today-course-list" id="todayCourseList"></div>
+              </section>
+              <section class="wf-card windows-only" id="windowsTodayTasks" aria-labelledby="windowsTodayTasksTitle"><h2 id="windowsTodayTasksTitle">今日待办</h2><div class="wf-list" id="windowsTodayTaskList" aria-live="polite"></div></section>
+              <details class="wf-card wf-details windows-only" id="windowsStudyWindow">
+                <summary>找一段学习时间</summary>
+                <div class="wf-controls"><label>课表与待办前后预留<select class="wf-input" id="windowsStudyBuffer"><option value="0">不预留</option><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="15">15 分钟</option></select></label></div>
+                <p id="windowsStudyStatus" role="status"></p>
+                <div class="wf-controls"><button class="wf-button primary" id="windowsStudyCapture" type="button" disabled>留 25 分钟复习</button></div>
+              </details>
+            </div>
+            <aside class="today-side">
+              <section class="dashboard-card next-focus">
+                <span>接下来</span>
+                <h2 id="nextCourseTitle">今天没有课程</h2>
+                <p id="nextCourseMeta">适合安排一段完整的自主学习时间。</p>
+                <b class="next-countdown" id="nextCountdown"></b>
+              </section>
+              <section class="dashboard-card suggestion-strip">
+                <span>今日提示</span>
+                <p id="todaySuggestion">正在读取课表…</p>
+              </section>
+            </aside>
           </div>
-          <div class="chat-dialog-content">
-          <p class="intro" id="contextLine">正在载入你的校园上下文…</p>
-          <div class="field-label">模型凭据</div>
-          <button class="credential-card" id="credentialCard" type="button"><span class="credential-dot"></span><span><b>DeepSeek</b><small id="credentialHint">已配置 · 点击管理</small></span><i aria-hidden="true">↗</i></button>
-          <fieldset class="model-switcher">
-            <legend>模型路由</legend>
-            <label><input type="radio" name="model" value="deepseek-v4-pro" checked /><span><b>V4 PRO</b><small>复杂规划 · 更强推理</small></span></label>
-            <label><input type="radio" name="model" value="deepseek-flash" /><span><b>FLASH</b><small>快速对话 · 成本更低</small></span></label>
-          </fieldset>
-          <div class="session-meta"><span>会话编号</span><code id="sessionId"></code></div>
-          <div class="quick-prompts">
-            <div class="field-label">快速场景</div>
-            <button type="button" data-prompt="请根据我2026-10-01的课表和校园地图，帮我安排当天的复习地点与时间。">基于已导入课表规划</button>
-            <button type="button" data-prompt="查询校园地图中有哪些教学楼和图书馆，并推荐一个适合自习的地点。">查询校园地图</button>
-            <button class="route-preset" type="button" data-route-origin="六教" data-route-destination="菜鸟驿站"><span>路线图</span> 六教 → 菜鸟驿站</button>
-            <button type="button" data-prompt="为我创建一个两小时的复习事务，先生成待确认提案。">生成事务提案</button>
-          </div>
-          </div>
-        </dialog>
-
-        <section class="chat-panel panel">
-          <div class="chat-heading"><div class="chat-session-heading">
-            <h2 id="chatHeadingTitle">助手</h2>
-            <button class="chat-small-button windows-only" id="chatRenameButton" type="button" aria-haspopup="dialog" aria-label="修改会话名称" hidden>改名</button>
-          </div><div class="chat-heading-actions">
-            <span class="model-badge" id="modelBadge">V4 PRO</span>
-            <button class="chat-small-button windows-only" id="windowsRecentRuns" type="button" aria-haspopup="dialog">运行记录</button>
-            <button class="chat-small-button" id="agentHistoryButton" type="button">历史</button>
-            <button class="chat-small-button" id="agentControlButton" type="button" aria-haspopup="dialog">设置</button>
-          </div></div>
-          <div class="messages" id="messages" role="log" aria-label="对话记录">
-            <div class="empty-state chat-empty-state" id="emptyState"><span class="brand-mark" aria-hidden="true"></span><h3>今天想安排点什么？</h3><p>可以问课表、校园地点，或请助手帮你做计划。</p><div class="starter-grid"><button type="button" data-starter="请结合我的课表，为今天生成一份可执行的学习安排。"><b>安排今天</b><span>按课表空档排好学习时间</span></button><button type="button" data-starter="查询校园地图中有哪些教学楼和图书馆，并推荐一个适合自习的地点。"><b>找自习地点</b><span>从校园地图里挑一个合适的</span></button><button type="button" data-starter="为我创建一个两小时的复习事务，先生成待确认提案。"><b>新建复习待办</b><span>先生成提案，确认后写入</span></button><button type="button" data-starter="请结合我的课表，把本周学习目标拆成包含里程碑、时间块和提醒的完整计划，并先生成待确认提案。"><b>拆解本周目标</b><span>里程碑、时间块和提醒</span></button></div></div>
-          </div>
-          <form class="composer" id="composer">
-            <textarea id="messageInput" rows="1" maxlength="8000" aria-label="消息" placeholder="输入消息…"></textarea>
-            <div class="composer-footer"><span><kbd>Enter</kbd> 发送 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行</span><button id="sendButton" type="submit"><span>发送</span><i aria-hidden="true">↑</i></button></div>
-          </form>
         </section>
 
-            </div>
-          </section>
+        <section class="app-surface" data-app-surface="agent" hidden>
+          <div class="workspace chat-workspace">
+            <dialog class="chat-dialog" id="agentControlDialog" aria-labelledby="agentControlTitle">
+              <div class="chat-dialog-heading">
+                <h2 id="agentControlTitle">对话设置</h2>
+                <form method="dialog"><button type="submit" class="chat-small-button">关闭</button></form>
+              </div>
+              <div class="chat-dialog-content">
+                <p class="intro" id="contextLine">正在载入校园上下文…</p>
+                <fieldset class="model-switcher">
+                  <legend>模型选择</legend>
+                  <label><input type="radio" name="model" value="deepseek-v4-pro" checked /><span><b>V4 PRO</b><small>复杂规划 · 更强推理</small></span></label>
+                  <label><input type="radio" name="model" value="deepseek-flash" /><span><b>FLASH</b><small>快速对话 · 响应更快</small></span></label>
+                </fieldset>
+                <div class="quick-prompts">
+                  <div class="field-label">快捷路线示例</div>
+                  <button class="route-preset" type="button" data-route-origin="六教" data-route-destination="菜鸟驿站"><span>路线图</span> 六教 → 菜鸟驿站</button>
+                </div>
+              </div>
+            </dialog>
 
-          <section class="app-surface plans-surface" data-app-surface="plans" hidden>
-            <div class="surface-heading"><h1>计划</h1><button class="primary-action windows-only windows-plan-add" id="windowsPlanAdd" type="button">添加待办</button></div>
-            <div class="planning-stats">
-              <article><span>整体进度</span><strong id="planProgress">0%</strong><i><b id="planProgressBar"></b></i></article>
-              <article><span>全部待办</span><strong id="planTaskCount">0</strong></article>
-              <article><span>今日到期</span><strong id="planDueToday">0</strong></article>
-              <article><span>已完成</span><strong id="planCompleted">0</strong></article>
-            </div>
-            <div class="plan-board">
-              <section class="task-center">
-                <div class="plan-section-head"><h2>待办</h2><div class="task-filters"><button class="active" type="button" data-task-filter="all">全部</button><button type="button" data-task-filter="pending">进行中</button><button type="button" data-task-filter="completed">已完成</button></div></div>
-                <form class="quick-task-form" id="quickTaskForm">
-                  <input id="quickTaskTitle" maxlength="120" placeholder="快速添加一个待办…" required />
-                  <input id="quickTaskTime" type="datetime-local" aria-label="开始时间" />
-                  <select id="quickTaskReminder" aria-label="提醒时间"><option value="">不提醒</option><option value="10">提前 10 分钟</option><option value="30">提前 30 分钟</option><option value="60">提前 1 小时</option></select>
-                  <button type="submit">添加</button>
-                </form>
-                <div class="plan-list" id="planList"></div>
-              </section>
-              <aside class="goal-stack-panel">
-                <h2>目标计划</h2>
-                <div class="goal-list" id="planGoals"></div>
-                <button class="primary-action" type="button" data-open-agent data-prompt="请结合我的课表，把本周学习目标拆成包含里程碑、时间块和提醒的完整计划，并先生成待确认提案。"><span>请助手制定计划</span><i>↗</i></button>
-              </aside>
-            </div>
-            <div id="windowsPlanningRoot" class="windows-only"></div>
-          </section>
-
-          <section class="app-surface skills-surface" data-app-surface="skills" hidden>
-            <div class="surface-heading"><h1>能力管理</h1></div>
-            <div class="skill-toolbar">
-              <label class="skill-search"><span>搜索能力</span><input id="skillSearch" type="search" placeholder="课表、地点、DDL…" /></label>
-              <label><span>能力分类</span><select id="skillCategory"><option value="">全部分类</option><option>学习效率</option><option>校园生活</option><option>任务管理</option><option>成长复盘</option></select></label>
-              <div class="skill-stats"><span><strong id="skillInstalledCount">0</strong> 已安装</span><i></i><span><strong id="skillEnabledCount">0</strong> 运行中</span></div>
-            </div>
-            <div class="skill-grid" id="skillGrid"><div class="skill-library-empty">正在读取能力…</div></div>
-            <section class="skill-audit-panel">
-              <div class="plan-section-head"><h2>最近活动</h2></div>
-              <div class="skill-audit-list" id="skillAuditList"><div class="skill-library-empty">暂无活动记录</div></div>
+            <section class="chat-panel panel">
+              <div class="chat-heading">
+                <div class="chat-session-heading">
+                  <h2 id="chatHeadingTitle">助手</h2>
+                  <button class="chat-small-button windows-only" id="chatRenameButton" type="button" aria-haspopup="dialog" aria-label="修改会话名称" hidden>改名</button>
+                </div>
+                <div class="chat-heading-actions">
+                  <span class="model-badge" id="modelBadge">V4 PRO</span>
+                  <button class="chat-small-button windows-only" id="windowsRecentRuns" type="button" aria-haspopup="dialog">运行记录</button>
+                  <button class="chat-small-button" id="agentNewSessionButton" type="button">新对话</button>
+                  <button class="chat-small-button" id="agentHistoryButton" type="button">历史</button>
+                  <button class="chat-small-button" id="agentControlButton" type="button" aria-haspopup="dialog">模型</button>
+                </div>
+              </div>
+              <div class="messages" id="messages" role="log" aria-label="对话记录">
+                <div class="empty-state chat-empty-state" id="emptyState">
+                  <span class="brand-mark" aria-hidden="true"></span>
+                  <h3>有什么可以帮你？</h3>
+                  <p>查课表、找地点、算步行路线，或直接拆解学习计划。</p>
+                  <div class="starter-grid">
+                    <button type="button" data-starter="请结合我的课表，为今天生成一份可执行的学习安排。"><b>安排今天</b><span>按课表空档排好学习时间</span></button>
+                    <button type="button" data-starter="查询校园地图中有哪些教学楼和图书馆，并推荐一个适合自习的地点。"><b>找自习地点</b><span>从校园地图里挑一个合适的</span></button>
+                    <button type="button" data-starter="为我创建一个两小时的复习事务，先生成待确认提案。"><b>新建复习待办</b><span>先生成提案，确认后写入</span></button>
+                    <button type="button" data-starter="请结合我的课表，把本周学习目标拆成包含里程碑、时间块和提醒的完整计划，并先生成待确认提案。"><b>拆解本周目标</b><span>里程碑、时间块和提醒</span></button>
+                  </div>
+                </div>
+              </div>
+              <form class="composer" id="composer">
+                <textarea id="messageInput" rows="1" maxlength="8000" aria-label="消息" placeholder="输入你的问题或想法…"></textarea>
+                <div class="composer-footer">
+                  <span><kbd>Enter</kbd> 发送 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行</span>
+                  <button id="sendButton" type="submit"><span>发送</span><i aria-hidden="true">↑</i></button>
+                </div>
+              </form>
             </section>
+          </div>
+        </section>
+
+        <section class="app-surface plans-surface" data-app-surface="plans" hidden>
+          <div class="surface-heading">
+            <h1>计划</h1>
+            <button class="primary-action windows-only windows-plan-add" id="windowsPlanAdd" type="button">添加待办</button>
+          </div>
+          <div class="planning-stats">
+            <article><span>整体进度</span><strong id="planProgress">0%</strong><i><b id="planProgressBar"></b></i></article>
+            <article><span>全部待办</span><strong id="planTaskCount">0</strong></article>
+            <article><span>今日到期</span><strong id="planDueToday">0</strong></article>
+            <article><span>已完成</span><strong id="planCompleted">0</strong></article>
+          </div>
+          <div class="plan-board">
+            <section class="task-center">
+              <div class="plan-section-head">
+                <h2>待办</h2>
+                <div class="task-filters">
+                  <button class="active" type="button" data-task-filter="all">全部</button>
+                  <button type="button" data-task-filter="pending">进行中</button>
+                  <button type="button" data-task-filter="completed">已完成</button>
+                </div>
+              </div>
+              <form class="quick-task-form" id="quickTaskForm">
+                <input id="quickTaskTitle" maxlength="120" placeholder="添加一个新待办…" required />
+                <input id="quickTaskTime" type="datetime-local" aria-label="开始时间" />
+                <select id="quickTaskReminder" aria-label="提醒时间">
+                  <option value="">不提醒</option>
+                  <option value="10">提前 10 分钟</option>
+                  <option value="30">提前 30 分钟</option>
+                  <option value="60">提前 1 小时</option>
+                </select>
+                <button type="submit">添加</button>
+              </form>
+              <div class="plan-list" id="planList"></div>
+            </section>
+            <aside class="goal-stack-panel">
+              <h2>目标计划</h2>
+              <div class="goal-list" id="planGoals"></div>
+            </aside>
+          </div>
+          <div id="windowsPlanningRoot" class="windows-only"></div>
+        </section>
+
+        <section class="app-surface skills-surface" data-app-surface="skills" hidden>
+          <div class="surface-heading"><h1>能力</h1></div>
+          <div class="skill-toolbar">
+            <label class="skill-search"><span>搜索</span><input id="skillSearch" type="search" placeholder="搜索课表、地点、DDL…" /></label>
+            <label><span>分类</span><select id="skillCategory"><option value="">全部分类</option><option>学习效率</option><option>校园生活</option><option>校园数据</option><option>任务管理</option><option>成长复盘</option></select></label>
+            <div class="skill-stats"><span><strong id="skillInstalledCount">0</strong> 已安装</span><i></i><span><strong id="skillEnabledCount">0</strong> 运行中</span></div>
+          </div>
+          <div class="skill-grid" id="skillGrid"><div class="skill-library-empty">正在读取能力…</div></div>
+          <section class="skill-audit-panel">
+            <div class="plan-section-head"><h2>最近活动</h2></div>
+            <div class="skill-audit-list" id="skillAuditList"><div class="skill-library-empty">暂无活动记录</div></div>
           </section>
-          <section class="app-surface windows-only" data-app-surface="timetable" hidden><div id="windowsTimetableRoot"></div></section>
-          <section class="app-surface windows-only" data-app-surface="focus" hidden><div id="windowsFocusRoot"></div></section>
-          <section class="app-surface windows-only" data-app-surface="review" hidden><div id="windowsReviewRoot"></div></section>
-          <section class="app-surface windows-only" data-app-surface="campus" hidden><div id="windowsCampusRoot"></div></section>
+        </section>
+
+        <section class="app-surface windows-only" data-app-surface="timetable" hidden><div id="windowsTimetableRoot"></div></section>
+        <section class="app-surface windows-only" data-app-surface="focus" hidden><div id="windowsFocusRoot"></div></section>
+        <section class="app-surface windows-only" data-app-surface="review" hidden><div id="windowsReviewRoot"></div></section>
+        <section class="app-surface windows-only" data-app-surface="campus" hidden><div id="windowsCampusRoot"></div></section>
+
+        <section class="app-surface settings-view" id="settingsView" hidden>
+          <header class="settings-head-card">
+            <div class="settings-identity">
+              <span id="settingsInitial">U</span>
+              <div><b id="settingsName">User</b><small id="settingsEmail">user@example.com</small></div>
+            </div>
+            <div class="settings-head-actions">
+              <nav class="settings-nav" aria-label="设置分区">
+                <button class="active" type="button" data-settings-tab="profile">个人设置</button>
+                <button type="button" data-settings-tab="data">校园数据</button>
+                <button class="windows-only" type="button" data-settings-tab="learning">学习偏好</button>
+                <button id="adminTabButton" type="button" data-settings-tab="admin" hidden>用户管理</button>
+              </nav>
+              <button class="line-button danger" id="settingsLogoutButton" type="button">退出登录</button>
+            </div>
+          </header>
+
+          <div class="settings-canvas">
+            <div class="settings-panel" data-settings-panel="profile">
+              <section class="theme-settings" aria-labelledby="themeHeading">
+                <h2 id="themeHeading">外观配色</h2>
+                <div class="theme-choices" role="group" aria-label="选择配色风格">
+                  <button type="button" class="theme-choice" data-theme-choice="paper-green" aria-pressed="true"><span class="theme-sample theme-sample-green" aria-hidden="true"><i></i><i></i></span><strong>清新</strong><small>瓷白与墨青，浅色</small></button>
+                  <button type="button" class="theme-choice" data-theme-choice="ios-blue" aria-pressed="false"><span class="theme-sample theme-sample-blue" aria-hidden="true"><i></i><i></i></span><strong>高级</strong><small>石墨与香槟金，深色</small></button>
+                </div>
+                <p id="themeStatus" role="status" aria-live="polite"></p>
+              </section>
+
+              <form class="settings-form" id="settingsForm">
+                <div class="wide"><h2>基本资料与模型密钥</h2></div>
+                <label>昵称<input id="settingsDisplayName" name="display_name" maxlength="48" required /></label>
+                <label>登录邮箱<input id="settingsEmailInput" disabled /></label>
+                <label>学校<input id="settingsSchool" name="school" maxlength="100" /></label>
+                <label>校区<input id="settingsCampus" name="campus" maxlength="100" /></label>
+                <label class="wide">当前学期<input id="settingsSemester" name="semester" maxlength="80" /></label>
+                <div class="key-setting wide">
+                  <div><h3 id="settingsKeyState">已安全连接</h3><p>留空保留当前 DeepSeek API Key。</p></div>
+                  <label>更新 API Key<input id="settingsApiKey" name="api_key" type="password" autocomplete="off" placeholder="留空以保留当前密钥" /></label>
+                </div>
+                <button class="primary-action settings-save" type="submit"><span class="action-label">保存配置</span></button>
+              </form>
+
+              <details class="settings-disclosure" id="baiduMapDisclosure">
+                <summary>
+                  <div><strong>百度地图配置</strong><small>可选 · 用于校园交互地图与步行路线</small></div>
+                  <span class="disclosure-cue">展开</span>
+                </summary>
+                <form class="settings-form disclosure-form" id="baiduMapSettingsForm" aria-labelledby="baiduMapSettingsTitle">
+                  <div class="wide">
+                    <h2 id="baiduMapSettingsTitle">百度地图配置</h2>
+                    <p>浏览器端显示地图，服务端搜索地点和算路。留空保留当前配置。</p>
+                  </div>
+                  <label>浏览器端 AK<input id="baiduBrowserAk" type="password" maxlength="128" autocomplete="off" disabled /><span id="baiduBrowserStatus"></span></label>
+                  <label>服务端 AK<input id="baiduServerAk" type="password" maxlength="128" autocomplete="off" disabled /><span id="baiduServerStatus"></span></label>
+                  <button class="line-button" id="clearBaiduBrowserAk" type="button" hidden disabled>浏览器端恢复服务器默认配置</button>
+                  <button class="line-button" id="clearBaiduServerAk" type="button" hidden disabled>服务端恢复服务器默认配置</button>
+                  <p class="wide" id="baiduMapSettingsStatus" role="status" aria-live="polite"></p>
+                  <button class="primary-action settings-save" id="saveBaiduMapSettings" type="submit" disabled><span class="action-label">保存地图配置</span></button>
+                </form>
+              </details>
+            </div>
+
+            <div class="settings-panel windows-only" data-settings-panel="learning" id="windowsPreferences" hidden>
+              <p class="windows-preferences-lead">与手机端同步，供助手制定后续计划时参考。</p>
+              <form id="windowsPreferencesForm">
+                <fieldset class="wf-card" disabled>
+                  <legend>学习节奏</legend>
+                  <label class="windows-preference-toggle"><input type="checkbox" name="enabled" /> 启用学习偏好</label>
+                  <div class="wf-controls">
+                    <label>单次学习（分钟）<input class="wf-input" name="session_minutes" type="number" min="15" max="120" required /></label>
+                    <label>每次休息（分钟）<input class="wf-input" name="break_minutes" type="number" min="0" max="30" required /></label>
+                    <label>每日学习（分钟）<input class="wf-input" name="daily_minutes" type="number" min="30" max="480" required /></label>
+                    <label>适合学习的时段<select class="wf-input" name="preferred_period"><option value="any">不限</option><option value="morning">上午</option><option value="afternoon">下午</option><option value="evening">晚上</option></select></label>
+                  </div>
+                  <div class="wf-controls"><button class="wf-button primary" type="submit">保存偏好</button><button class="wf-button" id="windowsPreferencesClear" type="button">清除偏好</button></div>
+                </fieldset>
+                <div class="wf-controls windows-preferences-feedback"><p id="windowsPreferencesStatus" role="status"></p><button class="wf-button" id="windowsPreferencesReload" type="button">读取最新值</button><button class="wf-button" id="windowsPreferencesRetry" type="button" hidden>核对上次保存</button></div>
+              </form>
+            </div>
+
+            <div class="settings-panel" data-settings-panel="data" hidden>
+              <div class="data-stats">
+                <article><strong id="settingsCourseCount">—</strong><span>已连课程</span></article>
+                <article><strong id="settingsPlaceCount">—</strong><span>校园地点</span></article>
+                <article><strong id="settingsSemesterCard">—</strong><span>当前学期</span></article>
+              </div>
+
+              <div class="data-connections">
+                <section class="subscription-control">
+                  <div class="subscription-control-copy"><h2>课表订阅</h2><p id="scheduleSubscriptionState">从 HDUHelp 同步课程，链接加密保存。</p></div>
+                  <form id="scheduleSubscriptionForm">
+                    <input id="scheduleSubscriptionUrl" type="password" autocomplete="off" placeholder="粘贴 HDUHelp 订阅链接" required />
+                    <button class="primary-action" type="submit"><span class="action-label">连接并同步</span></button>
+                  </form>
+                  <div class="subscription-actions">
+                    <button class="line-button" id="syncSubscriptionButton" type="button" hidden>立即同步</button>
+                    <button class="line-button danger" id="disconnectSubscriptionButton" type="button" hidden>断开订阅</button>
+                  </div>
+                </section>
+
+                <section class="hduhelp-connect-card">
+                  <div class="hduhelp-connect-copy">
+                    <h2>杭电校园档案</h2>
+                    <p id="hduHelpConnectionState">使用个人令牌或官方 OAuth 连接。</p>
+                  </div>
+                  <div class="hduhelp-resource-grid" id="hduHelpResourceList">
+                    <span>学籍</span><span>成绩 / GPA</span><span>考试</span><span>校园卡</span><span>图书馆预约</span>
+                  </div>
+                  <form class="hduhelp-pat-form" id="hduHelpPatForm">
+                    <label for="hduHelpPatInput">个人访问令牌</label>
+                    <div>
+                      <input id="hduHelpPatInput" type="password" autocomplete="off" spellcheck="false" placeholder="hduhelp_pat_…" required />
+                      <button class="primary-action" type="submit"><span class="action-label">连接并同步</span></button>
+                    </div>
+                    <small>令牌由后端加密保存，不收集密码。</small>
+                  </form>
+                  <div class="hduhelp-connect-actions">
+                    <button class="line-button" id="connectHduHelpButton" type="button">官方 OAuth</button>
+                    <button class="line-button hduhelp-data-button" id="viewHduHelpDataButton" type="button" hidden>查看校园档案</button>
+                    <button class="line-button" id="syncHduHelpButton" type="button" hidden>同步数据</button>
+                    <button class="line-button danger" id="disconnectHduHelpButton" type="button" hidden>断开并删除</button>
+                  </div>
+                  <div class="hduhelp-data-panel" id="hduHelpDataPanel" hidden>
+                    <div class="hduhelp-data-heading">
+                      <h3>已同步档案</h3>
+                      <p id="hduHelpDataSummary">正在整理已同步的数据…</p>
+                    </div>
+                    <div class="hduhelp-section-grid" id="hduHelpDataSections"></div>
+                  </div>
+                </section>
+              </div>
+
+              <div class="data-columns">
+                <section>
+                  <div class="data-title">
+                    <h2>已连接课表</h2>
+                    <button class="line-button quiet compact-btn" id="editOnboardingButton" type="button">重新编辑</button>
+                  </div>
+                  <div class="context-list" id="settingsCourseList"></div>
+                </section>
+                <section>
+                  <div class="data-title"><h2>校园地点</h2></div>
+                  <div class="context-list" id="settingsPlaceList"></div>
+                </section>
+              </div>
+
+              <details class="settings-disclosure">
+                <summary>
+                  <div><strong>校园地点入口确认</strong><small>核对步行路线起终点坐标</small></div>
+                  <span class="disclosure-cue">展开</span>
+                </summary>
+                <section class="campus-place-selection disclosure-body" id="campusPlaceSelectionPanel" aria-labelledby="campusPlaceSelectionTitle">
+                  <div class="data-title"><h2 id="campusPlaceSelectionTitle">校园地点确认</h2></div>
+                  <p>核对候选的位置后确认。已保存入口用于此账号的路线规划。</p>
+                  <form id="campusPlaceSearchForm" class="campus-place-search">
+                    <label>校园地点<select id="campusPlaceSelect" aria-label="要确认的校园地点"></select></label>
+                    <label>检索词<input id="campusPlaceQuery" maxlength="120" autocomplete="off" placeholder="留空使用地点名称，可补充入口关键词" /></label>
+                    <button class="line-button" id="campusPlaceSearchButton" type="submit">检索候选</button>
+                  </form>
+                  <p id="campusPlaceSavedSelection" class="campus-place-saved"></p>
+                  <button class="line-button" id="campusPlaceReselectButton" type="button" hidden>重新选择入口</button>
+                  <p id="campusPlaceSelectionStatus" role="status" aria-live="polite">请选择地点后检索候选。</p>
+                  <div id="campusPlaceCandidates" class="campus-place-candidates"></div>
+                  <button class="line-button" id="campusPlaceMoreButton" type="button" hidden>加载更多候选</button>
+                  <div id="campusPlacePreview" class="campus-place-preview"></div>
+                  <button class="primary-action" id="campusPlaceConfirmButton" type="button" disabled>确认此地点</button>
+                </section>
+              </details>
+
+              <details class="settings-disclosure">
+                <summary>
+                  <div><strong>校区数据包与纠错</strong><small>查看内置校园资料通知或提交纠错建议</small></div>
+                  <span class="disclosure-cue">展开</span>
+                </summary>
+                <section class="campus-data-hub disclosure-body">
+                  <div class="campus-package-card">
+                    <div class="campus-package-heading">
+                      <div><h2 id="campusPackageName">正在连接校区数据包</h2></div>
+                      <b id="campusPackageVersion">—</b>
+                    </div>
+                    <p id="campusPackageDescription">加载建筑别名、开放时间、步行关系与校园通知。</p>
+                    <div class="campus-package-metrics">
+                      <div><strong id="campusPackagePlaceCount">—</strong><span>数据包地点</span></div>
+                      <div><strong id="campusPackageNoticeCount">—</strong><span>校园通知</span></div>
+                      <div><strong id="campusPackageCorrectionCount">—</strong><span>我的纠错</span></div>
+                    </div>
+                    <div class="campus-notice-preview" id="campusNoticeList"></div>
+                  </div>
+                  <div class="campus-correction-card">
+                    <h2>校园数据纠错</h2>
+                    <p>建议提交后由管理员审核。</p>
+                    <form id="campusCorrectionForm">
+                      <div class="correction-row">
+                        <label>类型<select id="correctionTargetType"><option value="place">地点</option><option value="notice">通知</option><option value="route">步行关系</option></select></label>
+                        <label>对象<input id="correctionTargetId" maxlength="120" required placeholder="例如：library 或 图书馆" /></label>
+                      </div>
+                      <label>需要修改的字段<input id="correctionField" maxlength="80" required placeholder="例如：open_hours" /></label>
+                      <label>建议内容<textarea id="correctionValue" rows="2" maxlength="500" required placeholder="填写你观察到的最新数据"></textarea></label>
+                      <label>说明<textarea id="correctionReason" rows="2" maxlength="500" placeholder="信息来源或补充说明（可选）"></textarea></label>
+                      <button class="primary-action" type="submit"><span class="action-label">提交纠错</span></button>
+                    </form>
+                    <div class="correction-history" id="campusCorrectionList"></div>
+                  </div>
+                </section>
+              </details>
+            </div>
+
+            <div class="settings-panel" data-settings-panel="admin" hidden>
+              <div class="admin-summary"><strong id="adminUserCount">—</strong><span>个注册账户</span></div>
+              <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>用户</th><th>角色</th><th>校园</th><th>数据</th><th>AI 凭据</th><th>注册时间</th></tr></thead><tbody id="adminUserRows"></tbody></table></div>
+            </div>
+          </div>
+        </section>
       </div>
 
       <aside class="history-drawer" id="historyDrawer" aria-labelledby="historyDrawerTitle" hidden>
         <div class="history-head"><h2 id="historyDrawerTitle">历史会话</h2><button id="historyCloseButton" type="button" aria-label="关闭历史会话">×</button></div>
         <label class="history-search"><span>搜索</span><input id="historySearch" type="search" placeholder="搜索标题或消息内容" /></label>
         <div class="history-list" id="historyList"></div>
-        <button class="primary-action history-new" id="newSessionButton" type="button"><span>新建会话</span><i>＋</i></button>
+        <button class="primary-action history-new" id="newSessionButton" type="button"><span>新建会话</span></button>
       </aside>
       <div class="drawer-scrim" id="drawerScrim" hidden></div>
       <dialog class="desktop-command-dialog" id="sessionRenameDialog" aria-labelledby="sessionRenameTitle">
@@ -337,7 +592,7 @@
           <button class="line-button danger" id="skillUninstallButton" type="button" hidden>卸载</button>
           <button class="line-button" id="skillToggleButton" type="button" hidden>停用</button>
           <button class="line-button" id="skillUpgradeButton" type="button" hidden>升级</button>
-          <button class="primary-action" id="skillInstallButton" type="button"><span>确认并安装</span><i>↗</i></button>
+          <button class="primary-action" id="skillInstallButton" type="button"><span>确认并安装</span></button>
         </div>
       </aside>
       <div class="skill-scrim" id="skillScrim" hidden></div>
@@ -369,197 +624,12 @@
       <div id="windowsOfflineMessages"></div>
     </dialog>
 
-    <section class="settings-view" id="settingsView" hidden>
-      <header class="topbar settings-topbar">
-        <a class="brand" href="/" aria-label="CampusFlow 首页">
-          <span class="brand-mark">CF</span>
-          <span><strong>我的</strong></span>
-        </a>
-        <div class="settings-topbar-actions">
-          <button class="line-button" id="settingsBackButton" type="button">返回</button>
-          <button class="line-button" id="settingsLogoutButton" type="button">退出登录</button>
-        </div>
-      </header>
-      <main class="settings-layout">
-        <aside class="settings-rail">
-          <div class="settings-identity"><span id="settingsInitial">U</span><div><b id="settingsName">User</b><small id="settingsEmail">user@example.com</small></div></div>
-          <nav class="settings-nav">
-            <button class="active" type="button" data-settings-tab="profile">个人设置</button>
-            <button type="button" data-settings-tab="data">校园数据</button>
-            <button class="windows-only" type="button" data-settings-tab="learning">学习偏好</button>
-            <button id="adminTabButton" type="button" data-settings-tab="admin" hidden>用户管理</button>
-          </nav>
-        </aside>
-
-        <section class="settings-canvas">
-          <div class="settings-panel" data-settings-panel="profile">
-            <div class="settings-heading"><h1>个人设置</h1></div>
-            <section class="theme-settings" aria-labelledby="themeHeading">
-              <h2 id="themeHeading">配色风格</h2>
-              <div class="theme-choices" role="group" aria-label="选择配色风格">
-                <button type="button" class="theme-choice" data-theme-choice="paper-green" aria-pressed="true"><span class="theme-sample theme-sample-green" aria-hidden="true"><i></i><i></i></span><strong>清新</strong><small>薄荷青，浅色</small></button>
-                <button type="button" class="theme-choice" data-theme-choice="ios-blue" aria-pressed="false"><span class="theme-sample theme-sample-blue" aria-hidden="true"><i></i><i></i></span><strong>高级</strong><small>石墨与香槟金，深色</small></button>
-              </div>
-              <p id="themeStatus" role="status" aria-live="polite"></p>
-            </section>
-            <form class="settings-form" id="settingsForm">
-              <label>昵称<input id="settingsDisplayName" name="display_name" maxlength="48" required /></label>
-              <label>登录邮箱<input id="settingsEmailInput" disabled /></label>
-              <label>学校<input id="settingsSchool" name="school" maxlength="100" /></label>
-              <label>校区<input id="settingsCampus" name="campus" maxlength="100" /></label>
-              <label class="wide">当前学期<input id="settingsSemester" name="semester" maxlength="80" /></label>
-              <div class="key-setting wide">
-                <div><h3 id="settingsKeyState">已安全连接</h3><p>留空保留当前密钥。</p></div>
-                <label>更新 API Key<input id="settingsApiKey" name="api_key" type="password" autocomplete="off" placeholder="留空以保留当前密钥" /></label>
-              </div>
-              <button class="primary-action settings-save" type="submit"><span class="action-label">保存配置</span><i>↗</i></button>
-            </form>
-            <form class="settings-form" id="baiduMapSettingsForm" aria-labelledby="baiduMapSettingsTitle">
-              <div class="wide">
-                <h2 id="baiduMapSettingsTitle">百度地图配置</h2>
-                <p>浏览器端显示地图，服务端搜索地点和算路。留空保留当前配置。</p>
-              </div>
-              <label>浏览器端 AK<input id="baiduBrowserAk" type="password" maxlength="128" autocomplete="off" disabled /><span id="baiduBrowserStatus"></span></label>
-              <label>服务端 AK<input id="baiduServerAk" type="password" maxlength="128" autocomplete="off" disabled /><span id="baiduServerStatus"></span></label>
-              <button class="line-button" id="clearBaiduBrowserAk" type="button" hidden disabled>浏览器端恢复服务器默认配置</button>
-              <button class="line-button" id="clearBaiduServerAk" type="button" hidden disabled>服务端恢复服务器默认配置</button>
-              <p class="wide" id="baiduMapSettingsStatus" role="status" aria-live="polite"></p>
-              <button class="primary-action settings-save" id="saveBaiduMapSettings" type="submit" disabled><span class="action-label">保存地图配置</span><i>↗</i></button>
-            </form>
-          </div>
-
-          <div class="settings-panel windows-only" data-settings-panel="learning" id="windowsPreferences" hidden>
-            <div class="settings-heading"><h1>学习偏好</h1></div>
-            <p class="windows-preferences-lead">与手机端同步，供助手制定后续计划时参考。</p>
-            <form id="windowsPreferencesForm">
-              <fieldset class="wf-card" disabled>
-                <legend>学习节奏</legend>
-                <label class="windows-preference-toggle"><input type="checkbox" name="enabled" /> 启用学习偏好</label>
-                <div class="wf-controls">
-                  <label>单次学习（分钟）<input class="wf-input" name="session_minutes" type="number" min="15" max="120" required /></label>
-                  <label>每次休息（分钟）<input class="wf-input" name="break_minutes" type="number" min="0" max="30" required /></label>
-                  <label>每日学习（分钟）<input class="wf-input" name="daily_minutes" type="number" min="30" max="480" required /></label>
-                  <label>适合学习的时段<select class="wf-input" name="preferred_period"><option value="any">不限</option><option value="morning">上午</option><option value="afternoon">下午</option><option value="evening">晚上</option></select></label>
-                </div>
-                <div class="wf-controls"><button class="wf-button primary" type="submit">保存偏好</button><button class="wf-button" id="windowsPreferencesClear" type="button">清除偏好</button></div>
-              </fieldset>
-              <div class="wf-controls windows-preferences-feedback"><p id="windowsPreferencesStatus" role="status"></p><button class="wf-button" id="windowsPreferencesReload" type="button">读取最新值</button><button class="wf-button" id="windowsPreferencesRetry" type="button" hidden>核对上次保存</button></div>
-            </form>
-          </div>
-
-          <div class="settings-panel" data-settings-panel="data" hidden>
-            <div class="settings-heading"><h1>校园数据</h1></div>
-            <section class="hduhelp-connect-card">
-              <div class="hduhelp-connect-copy">
-                <h2>杭电校园档案</h2>
-                <p id="hduHelpConnectionState">使用令牌或官方 OAuth 连接。</p>
-              </div>
-              <div class="hduhelp-resource-grid" id="hduHelpResourceList">
-                <span>学籍</span><span>成绩 / GPA</span><span>考试</span><span>校园卡</span><span>图书馆预约</span>
-              </div>
-              <form class="hduhelp-pat-form" id="hduHelpPatForm">
-                <label for="hduHelpPatInput">个人访问令牌</label>
-                <div>
-                  <input id="hduHelpPatInput" type="password" autocomplete="off" spellcheck="false" placeholder="hduhelp_pat_…" required />
-                  <button class="primary-action" type="submit"><span class="action-label">连接并同步</span><i>↗</i></button>
-                </div>
-                <small>令牌由行简后端加密保存。</small>
-              </form>
-              <div class="hduhelp-connect-actions">
-                <button class="line-button" id="connectHduHelpButton" type="button">官方 OAuth</button>
-                <button class="line-button hduhelp-data-button" id="viewHduHelpDataButton" type="button" hidden>查看校园档案</button>
-                <button class="line-button" id="syncHduHelpButton" type="button" hidden>同步数据</button>
-                <button class="line-button danger" id="disconnectHduHelpButton" type="button" hidden>断开并删除</button>
-              </div>
-              <div class="hduhelp-data-panel" id="hduHelpDataPanel" hidden>
-                <div class="hduhelp-data-heading">
-                  <h3>已同步档案</h3>
-                  <p id="hduHelpDataSummary">正在整理已同步的数据…</p>
-                </div>
-                <div class="hduhelp-section-grid" id="hduHelpDataSections"></div>
-                <div class="hduhelp-prompt-area">
-                  <div><strong>问助手</strong></div>
-                  <div class="hduhelp-prompt-list" id="hduHelpPromptList"></div>
-                </div>
-              </div>
-            </section>
-            <section class="subscription-control">
-              <div class="subscription-control-copy"><h2>课表订阅</h2><p id="scheduleSubscriptionState">从 HDUHelp 同步课程，链接加密保存。</p></div>
-              <form id="scheduleSubscriptionForm">
-                <input id="scheduleSubscriptionUrl" type="password" autocomplete="off" placeholder="粘贴 HDUHelp 订阅链接" required />
-                <button class="primary-action" type="submit"><span class="action-label">连接并同步</span><i>↗</i></button>
-              </form>
-              <div class="subscription-actions">
-                <button class="line-button" id="syncSubscriptionButton" type="button" hidden>立即同步</button>
-                <button class="line-button danger" id="disconnectSubscriptionButton" type="button" hidden>断开订阅</button>
-              </div>
-            </section>
-            <section class="campus-data-hub">
-              <div class="campus-package-card">
-                <div class="campus-package-heading">
-                  <div><h2 id="campusPackageName">正在连接校区数据包</h2></div>
-                  <b id="campusPackageVersion">—</b>
-                </div>
-                <p id="campusPackageDescription">加载建筑别名、开放时间、步行关系与校园通知。</p>
-                <div class="campus-package-metrics">
-                  <div><strong id="campusPackagePlaceCount">—</strong><span>数据包地点</span></div>
-                  <div><strong id="campusPackageNoticeCount">—</strong><span>校园通知</span></div>
-                  <div><strong id="campusPackageCorrectionCount">—</strong><span>我的纠错</span></div>
-                </div>
-                <div class="campus-notice-preview" id="campusNoticeList"></div>
-              </div>
-              <div class="campus-correction-card">
-                <h2>校园数据纠错</h2>
-                <p>建议提交后由管理员审核。</p>
-                <form id="campusCorrectionForm">
-                  <div class="correction-row">
-                    <label>类型<select id="correctionTargetType"><option value="place">地点</option><option value="notice">通知</option><option value="route">步行关系</option></select></label>
-                    <label>对象<input id="correctionTargetId" maxlength="120" required placeholder="例如：library 或 图书馆" /></label>
-                  </div>
-                  <label>需要修改的字段<input id="correctionField" maxlength="80" required placeholder="例如：open_hours" /></label>
-                  <label>建议内容<textarea id="correctionValue" rows="2" maxlength="500" required placeholder="填写你观察到的最新数据"></textarea></label>
-                  <label>说明<textarea id="correctionReason" rows="2" maxlength="500" placeholder="信息来源或补充说明（可选）"></textarea></label>
-                  <button class="primary-action" type="submit"><span class="action-label">提交纠错</span><i>↗</i></button>
-                </form>
-                <div class="correction-history" id="campusCorrectionList"></div>
-              </div>
-            </section>
-            <section class="campus-place-selection" id="campusPlaceSelectionPanel" aria-labelledby="campusPlaceSelectionTitle">
-              <div class="data-title"><h2 id="campusPlaceSelectionTitle">校园地点确认</h2></div>
-              <p>核对候选的位置后确认。已保存入口用于此账号的路线规划。</p>
-              <form id="campusPlaceSearchForm" class="campus-place-search">
-                <label>校园地点<select id="campusPlaceSelect" aria-label="要确认的校园地点"></select></label>
-                <label>检索词<input id="campusPlaceQuery" maxlength="120" autocomplete="off" placeholder="留空使用地点名称，可补充入口关键词" /></label>
-                <button class="line-button" id="campusPlaceSearchButton" type="submit">检索候选</button>
-              </form>
-              <p id="campusPlaceSavedSelection" class="campus-place-saved"></p>
-              <button class="line-button" id="campusPlaceReselectButton" type="button" hidden>重新选择入口</button>
-              <p id="campusPlaceSelectionStatus" role="status" aria-live="polite">请选择地点后检索候选。</p>
-              <div id="campusPlaceCandidates" class="campus-place-candidates"></div>
-              <button class="line-button" id="campusPlaceMoreButton" type="button" hidden>加载更多候选</button>
-              <div id="campusPlacePreview" class="campus-place-preview"></div>
-              <button class="primary-action" id="campusPlaceConfirmButton" type="button" disabled>确认此地点</button>
-            </section>
-            <div class="data-stats"><article><strong id="settingsCourseCount">—</strong><span>课程记录</span></article><article><strong id="settingsPlaceCount">—</strong><span>校园地点</span></article><article><strong id="settingsSemesterCard">—</strong><span>当前学期</span></article></div>
-            <div class="data-columns"><section><div class="data-title"><h2>已连接课表</h2></div><div class="context-list" id="settingsCourseList"></div></section><section><div class="data-title"><h2>校园地点样本</h2></div><div class="context-list" id="settingsPlaceList"></div></section></div>
-            <button class="line-button data-edit-button" id="editOnboardingButton" type="button">重新配置课表与地图</button>
-          </div>
-
-          <div class="settings-panel" data-settings-panel="admin" hidden>
-            <div class="settings-heading"><h1>注册用户</h1></div>
-            <div class="admin-summary"><strong id="adminUserCount">—</strong><span>个账户</span></div>
-            <div class="admin-table-wrap"><table class="admin-table"><thead><tr><th>用户</th><th>角色</th><th>校园</th><th>数据</th><th>AI 凭据</th><th>注册时间</th></tr></thead><tbody id="adminUserRows"></tbody></table></div>
-          </div>
-        </section>
-      </main>
-    </section>
-
     <div class="toast" id="toast" role="status"></div>
     <script src="/static/gsap.min.js" defer></script>
     <script src="/static/vendor/marked-18.1.1.umd.js" defer></script>
     <script src="/static/vendor/purify-3.4.17.min.js" defer></script>
     <script src="/static/markdown.js?v=2" defer></script>
-    <script src="/static/app.js?v=23" defer></script>
+    <script src="/static/app.js?v=24" defer></script>
     <script src="/static/desktop-workflow.js?v=2" defer></script>
     <script src="/static/desktop-campus.js?v=3" defer></script>
     <script src="/static/desktop-timetable.js?v=1" defer></script>

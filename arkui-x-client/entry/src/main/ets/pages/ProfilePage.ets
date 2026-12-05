@@ -844,24 +844,6 @@ export struct ProfilePage {
               }, (message: string) => message)
             }.width('100%').padding(17).backgroundColor(this.palette.bg).borderRadius(18)
           }
-          if (this.hduHelp.configured) {
-            if (this.hduHelpPrompts.length > 0) {
-              Column({ space: 11 }) {
-                Text('问问助手').fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Bold).fontColor(this.palette.ink).width('100%')
-                ForEach(this.hduHelpPrompts, (suggestion: HDUHelpSuggestedPrompt) => {
-                  Button() {
-                    Row({ space: 10 }) {
-                      Text(suggestion.title).fontSize(this.palette.bodySize).fontColor(this.palette.accent)
-                        .layoutWeight(1)
-                      AppIcon({ name: 'chevron', iconSize: 16, color: this.palette.accent })
-                    }.width('100%')
-                  }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: 14, right: 14 })
-                    .backgroundColor(Color.Transparent).borderRadius(this.palette.controlRadius)
-                    .onClick(() => this.onOpenAgent(suggestion.prompt))
-                }, (suggestion: HDUHelpSuggestedPrompt) => suggestion.prompt_id)
-              }.width('100%').padding(this.palette.cardInset).backgroundColor(this.palette.surface).borderRadius(18)
-            }
-          }
         }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset, bottom: 28 })
       }.layoutWeight(1).width('100%').align(Alignment.TopStart)
     }.width('100%').height('100%').alignItems(HorizontalAlign.Start)

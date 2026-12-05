@@ -757,7 +757,6 @@ export struct HomePage {
         }
         if (this.coursePhase === 'ready' && this.taskPhase === 'ready' &&
           hasFreshEvidence(this.courseEvidence, this.nowMs)) { this.Sources() }
-        AppActionRow({ icon: 'info', title: '使用指南', onAction: () => this.onOpenGuide() })
       }.width('100%').alignItems(HorizontalAlign.Start)
         .padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: MobileRootLayout.topInset, bottom: 24 })
     }.width('100%').height('100%')

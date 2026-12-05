@@ -167,17 +167,11 @@ export struct CampusPage {
 
   @Builder
   private CampusHeader() {
-    Row({ space: 12 }) {
-      Column({ space: 4 }) {
-        Text('校园').fontSize(MobileRootLayout.titleSize).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
-        Text(this.campusLabel()).fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
-          .width('100%').wordBreak(WordBreak.BREAK_WORD)
-      }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-      Button('数据与连接').fontSize(this.palette.metaSize).fontWeight(FontWeight.Medium)
-        .fontColor(this.palette.rootPrimary).backgroundColor(this.palette.surface)
-        .constraintSize({ minHeight: MobileRootLayout.controlHeight }).padding({ left: 12, right: 12, top: 6, bottom: 6 })
-        .onClick(() => this.onOpenProfile())
-    }.width('100%')
+    Column({ space: 4 }) {
+      Text('校园').fontSize(MobileRootLayout.titleSize).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
+      Text(this.campusLabel()).fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
+        .width('100%').wordBreak(WordBreak.BREAK_WORD)
+    }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
   @Builder
@@ -224,11 +218,8 @@ export struct CampusPage {
             .clip(true)
         }.width('100%').alignItems(HorizontalAlign.Start)
         Column({ space: 6 }) {
-          AppSectionHeader({ title: '其他工具' })
+          AppSectionHeader({ title: '扩展与天气' })
           Column() {
-            AppActionRow({ icon: 'calendar', title: '我的课表', divider: true, onAction: () => this.onOpenTimetable() })
-            AppActionRow({ icon: 'assistant', title: '问问助手', divider: true,
-              onAction: () => this.onOpenAgent('根据我的课表，帮我看看今天需要注意的校园安排。请说明信息来源。') })
             AppActionRow({ icon: 'skills', title: '能力管理', divider: true, onAction: () => this.onOpenSkills() })
             this.WeatherRow()
           }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius).clip(true)

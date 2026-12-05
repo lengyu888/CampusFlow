@@ -1,0 +1,703 @@
+/* CampusFlow refined visual & layout layer.
+   One feature = one clean page. Unified shell, crisp hierarchy, zero clutter. */
+
+:root {
+  --cf-side: 220px;
+  --cf-pad: clamp(18px, 2vw, 24px);
+}
+
+/* Remove visual noise overlay for crisp, calm surfaces */
+.grain { display: none !important; }
+
+/* ---------- Unified App Shell & Single-Level Navigation ---------- */
+.app-shell {
+  grid-template-columns: var(--cf-side) minmax(0, 1fr);
+}
+
+.app-side {
+  padding: 20px 12px 16px;
+  gap: 18px;
+  background: var(--cf-chrome);
+  border-right: 1px solid var(--cf-line);
+}
+
+.app-side .brand {
+  padding: 2px 10px;
+}
+
+.app-nav {
+  gap: 4px;
+}
+
+/* Show ALL five core destinations (今日 / 助手 / 计划 / 能力 / 我的) uniformly on desktop & mobile */
+.app-nav button[data-app-action="settings"] {
+  display: flex;
+}
+
+.app-nav button,
+.app-nav button:last-child {
+  position: relative;
+  min-height: 42px;
+  padding: 0 12px;
+  gap: 11px;
+  border-radius: 12px;
+  font-weight: 500;
+  color: var(--cf-muted);
+  transition: color .15s ease, background-color .15s ease;
+}
+
+.app-nav button:hover {
+  color: var(--cf-ink);
+  background: var(--cf-surface-soft);
+}
+
+.app-nav button.active {
+  color: var(--cf-accent-strong);
+  background: var(--cf-accent-soft);
+  box-shadow: none;
+}
+
+.app-nav button.active::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--cf-accent);
+}
+
+.app-nav svg {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.75;
+}
+
+/* Clean, non-duplicative account footer */
+.side-foot {
+  margin-top: auto;
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cf-line);
+}
+
+.side-account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+
+.side-avatar {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  color: var(--cf-on-accent);
+  background: var(--cf-btn);
+  font-size: var(--cf-t13);
+  font-weight: 700;
+}
+
+.side-account-meta {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.side-account-meta b {
+  font-size: var(--cf-t14);
+  font-weight: 600;
+  color: var(--cf-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-account-meta small {
+  font-size: var(--cf-t12);
+  color: var(--cf-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.side-account-meta small:empty { display: none; }
+
+.system-state[hidden] { display: none !important; }
+.system-state.offline {
+  justify-self: stretch;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 10px;
+  color: var(--cf-danger);
+  background: color-mix(in srgb, var(--cf-danger) 10%, transparent);
+}
+
+/* ---------- Stage & Shared Surfaces ---------- */
+.app-surface,
+.today-surface,
+.plans-surface,
+.skills-surface,
+.app-stage .settings-view {
+  width: min(1040px, 100%);
+  margin: 0 auto;
+  padding: clamp(20px, 2.5vw, 30px) clamp(18px, 3vw, 34px) 44px;
+}
+
+.surface-heading {
+  margin: 0 0 18px;
+  justify-content: space-between;
+}
+
+.surface-heading h1 {
+  font-size: clamp(1.5rem, 1.25rem + .8vw, 1.875rem);
+  letter-spacing: -.02em;
+}
+
+/* ---------- Today Surface (Focused, Calm, Zero Cross-Page Jumps) ---------- */
+.today-surface {
+  gap: 18px;
+}
+
+.today-hero {
+  min-height: 148px;
+  padding: 24px clamp(20px, 3vw, 30px);
+  border-radius: var(--cf-radius-shell);
+  align-items: center;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 45%), var(--cf-shadow-sm);
+}
+
+.today-hero h1 {
+  font-size: clamp(1.625rem, 1.3rem + 1.1vw, 2.15rem);
+  letter-spacing: -.02em;
+}
+
+.today-hero .today-brief {
+  max-width: 52ch;
+  font-size: var(--cf-t14);
+}
+
+.today-hero .sky-orb {
+  width: 46px;
+  height: 46px;
+}
+
+.today-grid {
+  grid-template-columns: minmax(0, 1.65fr) minmax(256px, .82fr);
+  gap: 18px;
+}
+
+.day-timeline {
+  padding: 18px var(--cf-pad) 20px;
+}
+
+.week-strip {
+  padding: 4px;
+  border-radius: 15px;
+  margin-bottom: 16px;
+}
+
+.week-day {
+  min-height: 60px;
+  border-radius: 12px;
+}
+
+.today-course-list {
+  gap: 10px;
+}
+
+.course-block {
+  padding: 12px 14px 12px 18px;
+  border-radius: 13px;
+  transition: transform .15s ease;
+}
+
+.today-side {
+  gap: 14px;
+}
+
+.next-focus {
+  padding: 18px 20px 20px;
+  gap: 5px;
+}
+
+.next-focus h2 {
+  font-size: 1.25rem;
+  letter-spacing: -.01em;
+}
+
+.suggestion-strip {
+  padding: 16px 20px 18px;
+  gap: 6px;
+  border-radius: var(--cf-radius-card);
+  border: 1px solid color-mix(in srgb, var(--cf-accent) 18%, var(--cf-line));
+  background: color-mix(in srgb, var(--cf-accent-soft) 72%, var(--cf-surface));
+}
+
+.suggestion-strip p {
+  font-size: var(--cf-t14);
+  line-height: 1.6;
+}
+
+/* ---------- Agent Surface (Dedicated Focused Chat Stage) ---------- */
+[data-app-surface="agent"].app-surface {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  padding: clamp(12px, 1.8vw, 20px);
+}
+
+.workspace.chat-workspace {
+  width: min(100%, 860px);
+  border-radius: var(--cf-radius-shell);
+}
+
+.chat-workspace .chat-heading {
+  min-height: 54px;
+  padding: 8px 14px 8px 20px;
+}
+
+.chat-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chat-small-button {
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 9px;
+  color: var(--cf-muted);
+  font-size: var(--cf-t13);
+  font-weight: 500;
+}
+
+.chat-small-button:hover {
+  color: var(--cf-ink);
+  background: var(--cf-surface-soft);
+}
+
+.chat-empty-state {
+  width: min(100%, 540px);
+}
+
+.chat-empty-state .brand-mark {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  margin-bottom: 14px;
+}
+
+.starter-grid {
+  gap: 10px;
+  margin-top: 22px;
+}
+
+.starter-grid button {
+  min-height: 64px;
+  padding: 12px 15px;
+  border-radius: 14px;
+  background: var(--cf-surface-soft);
+}
+
+.starter-grid button:hover {
+  border-color: color-mix(in srgb, var(--cf-accent) 45%, var(--cf-line));
+  background: var(--cf-accent-soft);
+}
+
+.chat-workspace .composer {
+  margin: 0 16px 16px;
+  padding: 8px 10px;
+  border-radius: 16px;
+}
+
+/* ---------- Plans Surface (Clean Task & Goal Workspace) ---------- */
+.planning-stats {
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.planning-stats article {
+  min-height: 88px;
+  padding: 14px 18px;
+}
+
+.plan-board {
+  grid-template-columns: minmax(0, 1.65fr) minmax(260px, .82fr);
+  gap: 18px;
+}
+
+.quick-task-form {
+  grid-template-columns: minmax(0, 1fr) 188px 124px auto;
+  margin: 14px 0 8px;
+}
+
+.plan-list article.task-item {
+  padding: 12px 2px;
+}
+
+/* ---------- Skills Surface ---------- */
+.skill-toolbar {
+  padding: 12px 16px 14px;
+  margin-bottom: 16px;
+}
+
+.skill-grid {
+  gap: 14px;
+}
+
+.skill-audit-panel {
+  margin-top: 18px;
+  padding: 18px var(--cf-pad);
+}
+
+/* ---------- Embedded Settings Surface ("我的" inside Unified Shell) ---------- */
+.app-stage .settings-view {
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
+  background: none;
+  display: grid;
+  align-content: start;
+  gap: 18px;
+}
+
+.settings-view[hidden] {
+  display: none !important;
+}
+
+.settings-head-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 18px;
+  padding: 16px 20px;
+  border: 1px solid var(--cf-line);
+  border-radius: var(--cf-radius-card);
+  background: var(--cf-surface);
+  box-shadow: var(--cf-card);
+}
+
+.settings-head-card .settings-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings-head-card .settings-identity > span {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  color: var(--cf-on-accent);
+  background: var(--cf-btn);
+  font-size: var(--cf-t17);
+  font-weight: 700;
+}
+
+.settings-head-card .settings-identity > div {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.settings-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-head-actions .settings-nav {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  margin: 0;
+  border-radius: var(--cf-radius-control);
+  background: var(--cf-surface-soft);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 4%);
+}
+
+.settings-head-actions .settings-nav button,
+.settings-head-actions .settings-nav button:last-child {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: calc(var(--cf-radius-control) - 3px);
+  color: var(--cf-muted);
+  background: transparent;
+  font-size: var(--cf-t13);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.settings-head-actions .settings-nav button:hover {
+  color: var(--cf-ink);
+  background: transparent;
+}
+
+.settings-head-actions .settings-nav button.active {
+  padding: 0 14px;
+  color: var(--cf-ink);
+  background: var(--cf-surface);
+  box-shadow: var(--cf-highlight), 0 1px 3px rgb(0 0 0 / 10%);
+  font-weight: 600;
+}
+
+.settings-head-actions #settingsLogoutButton {
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: var(--cf-t13);
+}
+
+.settings-canvas {
+  display: grid;
+  gap: 16px;
+}
+
+.settings-panel {
+  display: grid;
+  gap: 16px;
+}
+
+.settings-panel[hidden] {
+  display: none !important;
+}
+
+.theme-settings {
+  margin: 0;
+  padding: 18px 20px 20px;
+}
+
+.settings-form {
+  margin: 0;
+  padding: 20px;
+}
+
+/* Collapsible low-frequency disclosures */
+.settings-disclosure {
+  border: 1px solid var(--cf-line);
+  border-radius: var(--cf-radius-card);
+  background: var(--cf-surface);
+  box-shadow: var(--cf-card);
+  overflow: hidden;
+}
+
+.settings-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+  transition: background-color .15s ease;
+}
+
+.settings-disclosure > summary::-webkit-details-marker { display: none; }
+
+.settings-disclosure > summary:hover {
+  background: var(--cf-surface-soft);
+}
+
+.settings-disclosure > summary > div {
+  display: grid;
+  gap: 2px;
+}
+
+.settings-disclosure > summary strong {
+  font-size: var(--cf-t15);
+  font-weight: 600;
+  color: var(--cf-ink);
+}
+
+.settings-disclosure > summary small {
+  font-size: var(--cf-t13);
+  color: var(--cf-muted);
+}
+
+.settings-disclosure .disclosure-cue {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: var(--cf-t12);
+  font-weight: 600;
+  color: var(--cf-muted);
+  background: var(--cf-surface-soft);
+  transition: color .15s ease, background-color .15s ease;
+}
+
+.settings-disclosure[open] > summary {
+  border-bottom: 1px solid var(--cf-line);
+}
+
+.settings-disclosure[open] .disclosure-cue {
+  color: var(--cf-accent-strong);
+  background: var(--cf-accent-soft);
+}
+
+.settings-disclosure .disclosure-form,
+.settings-disclosure .disclosure-body {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.settings-disclosure .disclosure-body.campus-data-hub {
+  padding: 16px 20px 20px;
+}
+
+/* Campus Data 2-col Connections */
+.data-connections {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.data-connections .subscription-control,
+.data-connections .hduhelp-connect-card {
+  margin: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 20px;
+}
+
+.data-stats {
+  margin: 0;
+}
+
+.data-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.compact-btn {
+  min-height: 32px !important;
+  padding: 0 10px !important;
+  font-size: var(--cf-t13) !important;
+  margin: 0 !important;
+}
+
+/* Onboarding Quick Action Bar */
+.setup-quick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.setup-quick-bar .line-button {
+  min-height: 38px;
+  font-size: var(--cf-t13);
+}
+
+/* ---------- Responsive Refinements ---------- */
+@media (max-width: 1180px) {
+  .today-grid,
+  .plan-board {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .quick-task-form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  }
+
+  #quickTaskTitle {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 1080px) {
+  .data-connections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 860px) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .app-nav button.active::after {
+    display: none;
+  }
+
+  .side-foot {
+    border-top: 0;
+    padding-top: 0;
+    padding-right: 14px;
+  }
+
+  .side-account {
+    padding: 0;
+    gap: 8px;
+  }
+
+  .side-account-meta {
+    display: none;
+  }
+
+  .app-stage .settings-view {
+    padding: 16px 16px 28px;
+  }
+
+  .settings-head-card {
+    padding: 14px 16px;
+  }
+
+  .settings-head-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .settings-head-actions .settings-nav {
+    flex: 1 1 auto;
+  }
+
+  .settings-head-actions .settings-nav button,
+  .settings-head-actions .settings-nav button:last-child {
+    flex: 1 1 0;
+    text-align: center;
+    padding: 0 8px;
+  }
+}
+
+@media (max-width: 680px) {
+  .today-hero {
+    min-height: 0;
+    padding: 20px 18px;
+  }
+
+  .quick-task-form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .quick-task-form button {
+    grid-column: 1 / -1;
+  }
+
+  .chat-workspace .composer {
+    margin: 0 10px 10px;
+  }
+}

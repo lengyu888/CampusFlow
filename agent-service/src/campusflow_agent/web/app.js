@@ -48,6 +48,7 @@ const elements = {
   sessionRenameStatus: $("#sessionRenameStatus"),
   sessionRenameCancel: $("#sessionRenameCancel"),
   newSessionButton: $("#newSessionButton"),
+  agentNewSessionButton: $("#agentNewSessionButton"),
   modelBadge: $("#modelBadge"),
   messages: $("#messages"),
   emptyState: $("#emptyState"),
@@ -59,12 +60,17 @@ const elements = {
   systemState: $("#systemState"),
   userInitial: $("#userInitial"),
   userName: $("#userName"),
+  userCampusLabel: $("#userCampusLabel"),
   contextLine: $("#contextLine"),
   logoutButton: $("#logoutButton"),
   settingsLogoutButton: $("#settingsLogoutButton"),
   userChip: $("#userChip"),
   historyButton: $("#historyButton"),
   agentHistoryButton: $("#agentHistoryButton"),
+  addManualCourseButton: $("#addManualCourseButton"),
+  fillSampleTimetableButton: $("#fillSampleTimetableButton"),
+  loadBuiltinCampusButton: $("#loadBuiltinCampusButton"),
+  addManualPlaceButton: $("#addManualPlaceButton"),
   historyDrawer: $("#historyDrawer"),
   historyCloseButton: $("#historyCloseButton"),
   drawerScrim: $("#drawerScrim"),
@@ -282,12 +288,29 @@ function showOnly(view) {
     if (elements.agentControlDialog?.open) elements.agentControlDialog.close();
     if (elements.sessionRenameDialog?.open) elements.sessionRenameDialog.close();
   }
+  const inShell = view === "app" || view === "settings";
   elements.authView.hidden = view !== "auth";
   elements.onboardingView.hidden = view !== "onboarding";
-  elements.appView.hidden = view !== "app";
+  elements.appView.hidden = !inShell;
   elements.settingsView.hidden = view !== "settings";
+  if (view === "settings") {
+    $$('[data-app-surface]').forEach((surface) => { surface.hidden = true; });
+    $$('[data-app-tab]').forEach((button) => {
+      button.classList.remove("active");
+      button.removeAttribute("aria-current");
+    });
+    $$('[data-app-action="settings"]').forEach((button) => {
+      button.classList.add("active");
+      button.setAttribute("aria-current", "page");
+    });
+  } else {
+    $$('[data-app-action="settings"]').forEach((button) => {
+      button.classList.remove("active");
+      button.removeAttribute("aria-current");
+    });
+  }
   if (view !== "app") syncTodayClock();
-  document.body.style.overflow = ["app", "settings"].includes(view) ? "hidden" : "auto";
+  document.body.style.overflow = inShell ? "hidden" : "auto";
   syncCampusRouteMaps();
   syncCampusPlaceSelection();
   syncBaiduMapSettings();
@@ -414,7 +437,89 @@ function renderSetupStep() {
     3: "确认并进入 CampusFlow",
   };
   elements.setupNextButton.querySelector(".action-label").textContent = labels[state.setupStep];
+  if (state.setupStep === 3 && !state.campusMap?.places?.length) {
+    void loadBuiltinCampusPackage(true);
+  }
   if (windowsClient()) window.scrollTo(0, 0);
+}
+
+function addManualCourseRow() {
+  const { date } = readCampusClock(new Date());
+  const entries = state.timetable?.entries ?? [];
+  entries.push({
+    date,
+    title: "新课程",
+    start_time: "08:05",
+    end_time: "09:40",
+    location: "第6教学楼",
+    teacher: "",
+  });
+  state.timetable = { ...(state.timetable ?? {}), entries };
+  renderTimetable();
+  setParseStatus(elements.timetableStatus, `已添加手动课程，当前共 ${entries.length} 条记录。`, "success");
+}
+
+function fillSampleTimetable() {
+  const { date } = readCampusClock(new Date());
+  const base = dateFromKey(date);
+  const shift = (days) => {
+    const d = new Date(base);
+    d.setUTCDate(base.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  state.timetable = {
+    entries: [
+      { date: shift(0), title: "人工智能基础", start_time: "08:05", end_time: "09:40", location: "第6教学楼 204", teacher: "陈老师" },
+      { date: shift(0), title: "操作系统", start_time: "10:05", end_time: "11:40", location: "第1教学楼 312", teacher: "林老师" },
+      { date: shift(0), title: "软件工程实践", start_time: "14:00", end_time: "15:35", location: "科技馆 402", teacher: "周老师" },
+      { date: shift(1), title: "计算机网络", start_time: "09:55", end_time: "11:30", location: "第6教学楼 108", teacher: "王老师" },
+    ],
+    warnings: [],
+  };
+  renderTimetable();
+  setParseStatus(elements.timetableStatus, "已填入 4 条示例课程，可直接编辑或继续。", "success");
+  showToast("已填入示例课表");
+}
+
+async function loadBuiltinCampusPackage(silent = false) {
+  const owner = state.user?.user_id;
+  const school = elements.schoolInput.value.trim();
+  const campus = elements.campusInput.value.trim();
+  try {
+    const data = await api(`/api/v1/onboarding/campus-data?${new URLSearchParams({ school, campus })}`);
+    if (owner !== state.user?.user_id || elements.onboardingView.hidden || state.setupStep !== 3) return;
+    const places = (data.places ?? []).map(({ name, category, zone, aliases }) => ({ name, category, zone, aliases }));
+    if (!places.length) {
+      if (!silent) showToast("该校区暂无内置地点包，可手动添加基础地点。", "error");
+      return;
+    }
+    state.campusMap = { campus_name: campus || data.package?.campus || "校园", places, warnings: [] };
+    renderCampusMap();
+    setParseStatus(elements.mapStatus, `已载入 ${places.length} 个内置校区地点。`, "success");
+    if (!silent) showToast(`已载入 ${places.length} 个校区地点`);
+  } catch (error) {
+    if (!silent && owner === state.user?.user_id) showToast(error.message, "error");
+  }
+}
+
+function addManualPlace() {
+  const places = state.campusMap?.places ?? [];
+  const defaults = [
+    { name: "图书信息中心", category: "学习", zone: "中心区" },
+    { name: "第6教学楼", category: "教学", zone: "教学区" },
+    { name: "学生活动中心", category: "生活", zone: "生活区" },
+  ];
+  const next = defaults.find((item) => !places.some((p) => p.name === item.name)) ?? {
+    name: `校园地点 ${places.length + 1}`,
+    category: "其他",
+  };
+  state.campusMap = {
+    campus_name: elements.campusInput.value.trim() || "校园",
+    places: [...places, next],
+    warnings: [],
+  };
+  renderCampusMap();
+  setParseStatus(elements.mapStatus, `已添加「${next.name}」，当前共 ${state.campusMap.places.length} 个地点。`, "success");
 }
 
 function validateSetupStep() {
@@ -714,20 +819,33 @@ function showApp() {
   showOnly("app");
   elements.userName.textContent = state.user.display_name;
   elements.userInitial.textContent = state.user.display_name.slice(0, 1).toUpperCase();
-  elements.contextLine.textContent = `已连接：${state.user.school} · ${state.user.campus} · ${state.user.semester}。AI 凭据由账户安全托管。`;
-  elements.credentialHint.textContent = state.user.api_key_hint
-    ? `已配置 ${state.user.api_key_hint} · 点击管理`
-    : "未配置 · 点击管理";
+  if (elements.userCampusLabel) {
+    elements.userCampusLabel.textContent = state.user.campus || state.user.school || "";
+  }
+  if (elements.contextLine) {
+    elements.contextLine.textContent = `当前校园上下文：${state.user.school} · ${state.user.campus} · ${state.user.semester}`;
+  }
+  if (elements.credentialHint) {
+    elements.credentialHint.textContent = state.user.api_key_hint
+      ? `已配置 ${state.user.api_key_hint} · 点击管理`
+      : "未配置 · 点击管理";
+  }
   setSessionId();
   switchAppTab(state.appTab);
 }
 
 function switchAppTab(tab) {
   if (tab !== "agent") closeReplyDetails();
-  const changed = state.appTab !== tab;
+  const changed = state.appTab !== tab || !elements.settingsView.hidden;
   state.appTab = tab;
+  elements.settingsView.hidden = true;
+  $$('[data-app-action="settings"]').forEach((button) => {
+    button.classList.remove("active");
+    button.removeAttribute("aria-current");
+  });
   syncCampusRouteMaps();
   syncCampusPlaceSelection();
+  syncBaiduMapSettings();
   $$('[data-app-tab]').forEach((button) => {
     const active = button.dataset.appTab === tab;
     button.classList.toggle("active", active);
@@ -737,7 +855,10 @@ function switchAppTab(tab) {
   $$('[data-app-surface]').forEach((surface) => {
     surface.hidden = surface.dataset.appSurface !== tab;
   });
-  if (changed && windowsClient()) $(".app-stage").scrollTop = 0;
+  if (changed) {
+    const stage = $(".app-stage");
+    if (stage) stage.scrollTop = 0;
+  }
   syncTodayClock();
   if (tab === "today") loadTodayDashboard();
   if (tab === "plans" || (tab === "today" && windowsClient())) loadPlans();
@@ -966,7 +1087,7 @@ function refreshTodayDashboard(now, contextChanged = false) {
 let todayClockTimer;
 function syncTodayClock() {
   clearTimeout(todayClockTimer);
-  if (!state.user || document.hidden || elements.appView.hidden || state.appTab !== "today") return;
+  if (!state.user || document.hidden || elements.appView.hidden || !elements.settingsView.hidden || state.appTab !== "today") return;
   const now = new Date();
   refreshTodayDashboard(now);
   todayClockTimer = setTimeout(syncTodayClock, 60000 - now.getTime() % 60000);
@@ -979,9 +1100,9 @@ function resetTodayDashboard() {
   document.getElementById("nextCountdown")?.replaceChildren();
   elements.todayCourseList.replaceChildren();
   elements.todayCourseCount.textContent = "0 节课";
-  elements.todayPlaceCount.textContent = "—";
-  elements.todayHistoryCount.textContent = "—";
-  elements.todaySuggestion.textContent = "正在读取课表…";
+  if (elements.todayPlaceCount) elements.todayPlaceCount.textContent = "—";
+  if (elements.todayHistoryCount) elements.todayHistoryCount.textContent = "—";
+  if (elements.todaySuggestion) elements.todaySuggestion.textContent = "正在读取课表…";
   elements.nextCourseTitle.textContent = "正在读取课表…";
   elements.nextCourseMeta.textContent = "";
 }
@@ -999,8 +1120,8 @@ async function loadTodayDashboard() {
       (left.date + " " + left.start_time).localeCompare(right.date + " " + right.start_time)
     );
     state.todayView = { ...state.todayView, timetable, hues: courseHues(timetable) };
-    elements.todayPlaceCount.textContent = context.campus_map?.places?.length ?? 0;
-    if (state.appTab === "today" && !elements.appView.hidden) {
+    if (elements.todayPlaceCount) elements.todayPlaceCount.textContent = context.campus_map?.places?.length ?? 0;
+    if (state.appTab === "today" && !elements.appView.hidden && elements.settingsView.hidden) {
       refreshTodayDashboard(new Date(), true);
     }
   } catch (error) {
@@ -1668,8 +1789,10 @@ function modelLabel(model = selectedModel()) {
 }
 
 function setSessionId() {
-  elements.sessionId.textContent = state.sessionId;
-  elements.sessionId.title = state.sessionId;
+  if (elements.sessionId) {
+    elements.sessionId.textContent = state.sessionId;
+    elements.sessionId.title = state.sessionId;
+  }
   renderActiveSessionTitle();
 }
 
@@ -1683,13 +1806,17 @@ function renderActiveSessionTitle() {
 }
 
 function setServiceState(online, label) {
+  if (!elements.systemState) return;
+  elements.systemState.hidden = online;
   elements.systemState.classList.toggle("online", online);
   elements.systemState.classList.toggle("offline", !online);
-  elements.systemState.lastElementChild.textContent = label;
+  if (elements.systemState.lastElementChild) {
+    elements.systemState.lastElementChild.textContent = label;
+  }
 }
 
 // Same markup as the initial state in index.html; shown again for every new conversation.
-const CHAT_EMPTY_STATE = '<div class="empty-state chat-empty-state" id="emptyState"><span class="brand-mark" aria-hidden="true"></span><h3>今天想安排点什么？</h3><p>可以问课表、校园地点，或请助手帮你做计划。</p><div class="starter-grid"><button type="button" data-starter="请结合我的课表，为今天生成一份可执行的学习安排。"><b>安排今天</b><span>按课表空档排好学习时间</span></button><button type="button" data-starter="查询校园地图中有哪些教学楼和图书馆，并推荐一个适合自习的地点。"><b>找自习地点</b><span>从校园地图里挑一个合适的</span></button><button type="button" data-starter="为我创建一个两小时的复习事务，先生成待确认提案。"><b>新建复习待办</b><span>先生成提案，确认后写入</span></button><button type="button" data-starter="请结合我的课表，把本周学习目标拆成包含里程碑、时间块和提醒的完整计划，并先生成待确认提案。"><b>拆解本周目标</b><span>里程碑、时间块和提醒</span></button></div></div>';
+const CHAT_EMPTY_STATE = '<div class="empty-state chat-empty-state" id="emptyState"><span class="brand-mark" aria-hidden="true"></span><h3>有什么可以帮你？</h3><p>查课表、找地点、算步行路线，或直接拆解学习计划。</p><div class="starter-grid"><button type="button" data-starter="请结合我的课表，为今天生成一份可执行的学习安排。"><b>安排今天</b><span>按课表空档排好学习时间</span></button><button type="button" data-starter="查询校园地图中有哪些教学楼和图书馆，并推荐一个适合自习的地点。"><b>找自习地点</b><span>从校园地图里挑一个合适的</span></button><button type="button" data-starter="为我创建一个两小时的复习事务，先生成待确认提案。"><b>新建复习待办</b><span>先生成提案，确认后写入</span></button><button type="button" data-starter="请结合我的课表，把本周学习目标拆成包含里程碑、时间块和提醒的完整计划，并先生成待确认提案。"><b>拆解本周目标</b><span>里程碑、时间块和提醒</span></button></div></div>';
 
 function clearEmptyState() {
   elements.emptyState?.remove();
@@ -2328,7 +2455,7 @@ function upsertSession(session) {
 }
 
 function syncSessionSummary() {
-  elements.todayHistoryCount.textContent = state.sessions.length;
+  if (elements.todayHistoryCount) elements.todayHistoryCount.textContent = state.sessions.length;
   renderActiveSessionTitle();
 }
 
@@ -3045,8 +3172,15 @@ function switchSettingsTab(tab) {
 function openSettings(tab = "profile") {
   window.CampusFlowTheme?.refreshControls();
   fillSettingsProfile();
+  if (state.user) {
+    if (elements.userName) elements.userName.textContent = state.user.display_name;
+    if (elements.userInitial) elements.userInitial.textContent = state.user.display_name.slice(0, 1).toUpperCase();
+    if (elements.userCampusLabel) elements.userCampusLabel.textContent = state.user.campus || state.user.school || "";
+  }
   switchSettingsTab(tab);
   showOnly("settings");
+  const stage = $(".app-stage");
+  if (stage) stage.scrollTop = 0;
   if (windowsClient()) elements.settingsView.scrollTop = 0;
 }
 
@@ -3309,14 +3443,16 @@ function renderHduHelpData(payload) {
       elements.hduHelpDataSections.append(card);
     });
   }
-  elements.hduHelpPromptList.replaceChildren();
-  prompts.forEach((suggestion) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = `${suggestion.title}  ↗`;
-    button.addEventListener("click", () => openAgentWithPrompt(suggestion.prompt));
-    elements.hduHelpPromptList.append(button);
-  });
+  if (elements.hduHelpPromptList) {
+    elements.hduHelpPromptList.replaceChildren();
+    prompts.forEach((suggestion) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = `${suggestion.title}  ↗`;
+      button.addEventListener("click", () => openAgentWithPrompt(suggestion.prompt));
+      elements.hduHelpPromptList.append(button);
+    });
+  }
 }
 
 async function loadHduHelpData() {
@@ -3434,7 +3570,7 @@ async function disconnectHduHelp() {
     renderHduHelpStatus({ configured: false, resources: [] });
     elements.viewHduHelpDataButton.textContent = "查看校园档案";
     elements.hduHelpDataSections.replaceChildren();
-    elements.hduHelpPromptList.replaceChildren();
+    elements.hduHelpPromptList?.replaceChildren();
     showToast("HDUHelp 已断开，本地同步数据已删除");
   } catch (error) {
     showToast(error.message, "error");
@@ -4007,15 +4143,20 @@ async function initialize() {
 $$('[data-auth-tab]').forEach((button) => button.addEventListener("click", () => switchAuth(button.dataset.authTab)));
 elements.loginForm.addEventListener("submit", (event) => { event.preventDefault(); submitAuth(elements.loginForm, "/api/v1/auth/login"); });
 elements.registerForm.addEventListener("submit", (event) => { event.preventDefault(); submitAuth(elements.registerForm, "/api/v1/auth/register"); });
-elements.setupLogoutButton.addEventListener("click", logout);
-elements.logoutButton.addEventListener("click", logout);
-elements.settingsLogoutButton.addEventListener("click", logout);
+elements.setupLogoutButton?.addEventListener("click", logout);
+elements.logoutButton?.addEventListener("click", logout);
+elements.settingsLogoutButton?.addEventListener("click", logout);
 document.addEventListener("visibilitychange", syncTodayClock);
-elements.userChip.addEventListener("click", () => openSettings());
-elements.credentialCard.addEventListener("click", () => openSettings());
-elements.settingsBackButton.addEventListener("click", showApp);
-elements.historyButton.addEventListener("click", openHistory);
-elements.agentHistoryButton.addEventListener("click", openHistory);
+elements.userChip?.addEventListener("click", () => openSettings());
+elements.credentialCard?.addEventListener("click", () => openSettings());
+elements.settingsBackButton?.addEventListener("click", showApp);
+elements.historyButton?.addEventListener("click", openHistory);
+elements.agentHistoryButton?.addEventListener("click", openHistory);
+elements.agentNewSessionButton?.addEventListener("click", () => resetSession());
+elements.addManualCourseButton?.addEventListener("click", addManualCourseRow);
+elements.fillSampleTimetableButton?.addEventListener("click", fillSampleTimetable);
+elements.loadBuiltinCampusButton?.addEventListener("click", () => loadBuiltinCampusPackage(false));
+elements.addManualPlaceButton?.addEventListener("click", addManualPlace);
 $("#windowsRecentRuns")?.addEventListener("click", openDesktopRuns);
 $("#windowsOfflineEntry")?.addEventListener("click", showDesktopOfflineHistory);
 elements.agentControlButton.addEventListener("click", () => elements.agentControlDialog.showModal());

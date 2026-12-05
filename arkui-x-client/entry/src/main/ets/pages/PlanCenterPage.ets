@@ -1350,9 +1350,6 @@ export struct PlanCenterPage {
       }
       if (this.week().unplacedCourses.length > 0) {
         Text('部分课程时间异常，未纳入周时段，请在课表中核对。').fontSize(this.palette.bodySize).fontColor(this.palette.warning).width('100%')
-        Button('打开课表核对').constraintSize({ minHeight: 44 }).fontSize(this.palette.bodySize)
-          .fontColor(this.palette.accent).backgroundColor(this.palette.accentSoft).borderRadius(this.palette.controlRadius)
-          .onClick(() => this.onOpenTimetable())
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -1479,11 +1476,6 @@ export struct PlanCenterPage {
   @Builder
   private ConfirmedPlans() {
     Column({ space: MobileRootLayout.sectionGap }) {
-      Column() {
-        AppActionRow({ title: '请助手制定周计划', subtitle: '生成提案，确认后加入计划', icon: 'sparkles',
-          iconBackground: this.palette.accentSoft,
-          onAction: () => this.onOpenAgent(this.planPrompt()) })
-      }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
       if (this.planningState === 'ready') {
         if (this.overview.plans.length === 0) {
           Text('还没有已确认的计划').fontSize(this.palette.bodySize).fontColor(this.palette.secondary)
@@ -1651,10 +1643,7 @@ export struct PlanCenterPage {
             ForEach(this.captureIssues, (issue: QuickCaptureIssue) => {
               Text(issue.message).fontSize(this.palette.bodySize).fontColor(this.palette.warning).width('100%').wordBreak(WordBreak.BREAK_WORD)
             }, (issue: QuickCaptureIssue, index: number) => `${index}-${issue.code}`)
-            Button('请助手核对').constraintSize({ minHeight: 44 }).fontSize(this.palette.metaSize)
-              .fontColor(this.palette.accent).backgroundColor(Color.Transparent).padding(0)
-              .onClick(() => this.captureToAssistant())
-          }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 12, right: 12, top: 10 })
+          }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 12, right: 12, top: 10, bottom: 10 })
             .backgroundColor(this.captureIssues.length > 0 ? this.palette.warningSoft : this.palette.field)
             .borderRadius(this.palette.controlRadius).margin({ top: 4 })
         }

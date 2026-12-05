@@ -2330,11 +2330,6 @@ export struct AgentPage {
           '查看我已同步的校园信息，结合最近的课表，提醒我接下来需要关注的事项。')
       }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius).clip(true)
         .border({ width: 0.5, color: this.palette.line })
-      if (!this.optionsExpanded) {
-        Button('助手使用指南', { type: ButtonType.Normal }).constraintSize({ minHeight: 44 })
-          .fontSize(this.palette.metaSize).fontColor(this.palette.accent).backgroundColor(Color.Transparent)
-          .onClick(() => { if (this.voiceActive) { this.onOpenGuide(); } })
-      }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -2443,16 +2438,12 @@ export struct AgentPage {
         }
         AppActionRow({ title: this.runRecordsExpanded ? '收起最近运行' : '最近运行',
           icon: 'history', divider: true, onAction: () => this.toggleRunRecords() })
-        AppActionRow({ title: '语音使用说明', icon: 'microphone', divider: true,
+        AppActionRow({ title: '语音使用说明', icon: 'microphone', divider: this.sessionMode === 'continue',
           onAction: () => { this.explainedSpeechId = ''; this.voiceExplanationOpen = true; } })
         if (this.sessionMode === 'continue') {
-          AppActionRow({ title: '刷新会话上下文', icon: 'assistant', divider: true,
+          AppActionRow({ title: '刷新会话上下文', icon: 'assistant',
             actionEnabled: !this.loading && !this.sessionLoading, onAction: () => this.refreshSessionContext() })
         }
-        AppActionRow({ title: '账号与模型设置', icon: 'person', divider: true, onAction: () => this.onOpenProfile() })
-        AppActionRow({ title: '校园导航', icon: 'route', divider: true, onAction: () => this.onOpenRoute() })
-        AppActionRow({ title: '助手使用指南', icon: 'info',
-          onAction: () => { if (this.voiceActive) { this.onOpenGuide(); } } })
       }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.controlRadius).clip(true)
     }.width('100%').padding(this.palette.cardInset).backgroundColor(this.palette.surface)
       .borderRadius(this.palette.cardRadius).border({ width: 0.5, color: this.palette.line }).alignItems(HorizontalAlign.Start)

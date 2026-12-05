@@ -110,6 +110,15 @@ test('assistant shortcuts preserve an existing draft and settings can sign out',
   assert.equal(composer.value, second.dataset.starter);
 
   document.querySelector('[data-app-action="settings"]').click();
+  assert.equal(document.querySelector('#appView').hidden, false);
+  assert.equal(document.querySelector('#settingsView').hidden, false);
+  assert.equal(document.querySelector('[data-app-action="settings"]').getAttribute('aria-current'), 'page');
+  document.querySelector('[data-app-tab="today"]').click();
+  assert.equal(document.querySelector('#settingsView').hidden, true);
+  assert.equal(document.querySelector('[data-app-surface="today"]').hidden, false);
+  assert.equal(document.querySelectorAll('[data-open-agent]').length, 0);
+
+  document.querySelector('[data-app-action="settings"]').click();
   assert.equal(document.querySelector('#settingsView').hidden, false);
   document.querySelector('#settingsLogoutButton').click();
   await settle();
