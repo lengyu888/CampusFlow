@@ -23,11 +23,11 @@ export struct AppActionRow {
         Row({ space: 10 }) {
           if (this.icon.length > 0) {
             Row() {
-              AppIcon({ name: this.icon, iconSize: 20,
+              AppIcon({ name: this.icon, iconSize: 19,
                 color: this.iconTint || (this.danger ? this.palette.danger : this.palette.accent) })
-            }.width(this.iconBackground.length > 0 ? 36 : 28).height(this.iconBackground.length > 0 ? 36 : 28)
-              .justifyContent(FlexAlign.Center).borderRadius(11)
-              .backgroundColor(this.iconBackground || Color.Transparent)
+            }.width(34).height(34)
+              .justifyContent(FlexAlign.Center).borderRadius(10)
+              .backgroundColor(this.iconBackground || (this.danger ? this.palette.dangerSoft : this.palette.field))
           }
           Column({ space: 4 }) {
             Text(this.title).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium)

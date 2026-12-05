@@ -6,12 +6,12 @@
     <meta name="description" content="CampusFlow 大学规划与执行 Agent" />
     <title>行简 · CampusFlow</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230f766e'/%3E%3Cg fill='%23fff'%3E%3Crect x='8' y='7' width='4.2' height='18' rx='2.1'/%3E%3Crect x='13.9' y='7' width='4.2' height='11.8' rx='2.1'/%3E%3Crect x='19.8' y='13.2' width='4.2' height='11.8' rx='2.1'/%3E%3C/g%3E%3C/svg%3E" />
-    <script src="/static/theme.js?v=2"></script>
+    <script src="/static/theme.js?v=3"></script>
     <link rel="stylesheet" href="/static/styles.css" />
     <link rel="stylesheet" href="/static/native.css?v=6" />
     <link rel="stylesheet" href="/static/redesign.css?v=5" />
     <link rel="stylesheet" href="/static/markdown.css?v=1" />
-    <link rel="stylesheet" href="/static/themes.css?v=4" />
+    <link rel="stylesheet" href="/static/themes.css?v=6" />
     <link rel="stylesheet" href="/static/interface.css?v=3" />
     <link rel="stylesheet" href="/static/polish.css?v=3" />
     <link rel="stylesheet" href="/static/desktop.css?v=5" />
@@ -19,7 +19,7 @@
     <link rel="stylesheet" href="/static/desktop-campus.css?v=3" />
     <link rel="stylesheet" href="/static/desktop-timetable.css?v=1" />
     <link rel="stylesheet" href="/static/desktop-voice.css?v=1" />
-    <link rel="stylesheet" href="/static/refined.css?v=2" />
+    <link rel="stylesheet" href="/static/refined.css?v=6" />
   </head>
   <body>
     <div class="grain" aria-hidden="true"></div>
@@ -37,12 +37,20 @@
         <div class="gate-copy">
           <h1>课表、计划<br />和校园日常</h1>
           <p>一功能一页面，专注今天的安排与清晰执行。</p>
+          <div class="gate-highlights" aria-hidden="true">
+            <span>一周彩色课表</span>
+            <span>提案确认安全写入</span>
+            <span>杭电校园数据互联</span>
+          </div>
         </div>
       </div>
 
       <div class="auth-stage">
         <div class="auth-card">
-          <h2 id="authTitle">登录</h2>
+          <div class="auth-card-head">
+            <h2 id="authTitle">登录</h2>
+            <p class="auth-subtitle" id="authSubtitle">欢迎回来，继续查看你的今日课表与计划。</p>
+          </div>
           <div class="auth-tabs" role="tablist">
             <button class="active" type="button" data-auth-tab="login">登录</button>
             <button type="button" data-auth-tab="register">创建账户</button>
@@ -182,6 +190,10 @@
           <div class="side-account" aria-label="当前账户">
             <span class="side-avatar" id="userInitial">U</span>
             <div class="side-account-meta"><b id="userName">User</b><small id="userCampusLabel"></small></div>
+            <button class="theme-quick-toggle" id="sidebarThemeToggle" type="button" aria-label="切换浅色或深色外观" title="切换外观配色">
+              <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7"/></svg>
+              <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 14.8A8.2 8.2 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11Z"/></svg>
+            </button>
           </div>
         </div>
       </aside>
@@ -267,10 +279,10 @@
                   <h3>有什么可以帮你？</h3>
                   <p>查课表、找地点、算步行路线，或直接拆解学习计划。</p>
                   <div class="starter-grid">
-                    <button type="button" data-starter="请结合我的课表，为今天生成一份可执行的学习安排。"><b>安排今天</b><span>按课表空档排好学习时间</span></button>
-                    <button type="button" data-starter="查询校园地图中有哪些教学楼和图书馆，并推荐一个适合自习的地点。"><b>找自习地点</b><span>从校园地图里挑一个合适的</span></button>
-                    <button type="button" data-starter="为我创建一个两小时的复习事务，先生成待确认提案。"><b>新建复习待办</b><span>先生成提案，确认后写入</span></button>
-                    <button type="button" data-starter="请结合我的课表，把本周学习目标拆成包含里程碑、时间块和提醒的完整计划，并先生成待确认提案。"><b>拆解本周目标</b><span>里程碑、时间块和提醒</span></button>
+                    <button type="button" data-hue="1" data-starter="请结合我的课表，为今天生成一份可执行的学习安排。"><b>安排今天</b><span>按课表空档排好学习时间</span></button>
+                    <button type="button" data-hue="2" data-starter="查询校园地图中有哪些教学楼和图书馆，并推荐一个适合自习的地点。"><b>找自习地点</b><span>从校园地图里挑一个合适的</span></button>
+                    <button type="button" data-hue="3" data-starter="为我创建一个两小时的复习事务，先生成待确认提案。"><b>新建复习待办</b><span>先生成提案，确认后写入</span></button>
+                    <button type="button" data-hue="5" data-starter="请结合我的课表，把本周学习目标拆成包含里程碑、时间块和提醒的完整计划，并先生成待确认提案。"><b>拆解本周目标</b><span>里程碑、时间块和提醒</span></button>
                   </div>
                 </div>
               </div>
@@ -368,8 +380,8 @@
               <section class="theme-settings" aria-labelledby="themeHeading">
                 <h2 id="themeHeading">外观配色</h2>
                 <div class="theme-choices" role="group" aria-label="选择配色风格">
-                  <button type="button" class="theme-choice" data-theme-choice="paper-green" aria-pressed="true"><span class="theme-sample theme-sample-green" aria-hidden="true"><i></i><i></i></span><strong>清新</strong><small>瓷白与墨青，浅色</small></button>
-                  <button type="button" class="theme-choice" data-theme-choice="ios-blue" aria-pressed="false"><span class="theme-sample theme-sample-blue" aria-hidden="true"><i></i><i></i></span><strong>高级</strong><small>石墨与香槟金，深色</small></button>
+                  <button type="button" class="theme-choice" data-theme-choice="paper-green" aria-pressed="true"><span class="theme-sample theme-sample-green" aria-hidden="true"><i></i><i></i><u></u></span><strong>清新</strong><small>瓷白与墨青 · 明亮通透</small></button>
+                  <button type="button" class="theme-choice" data-theme-choice="ios-blue" aria-pressed="false"><span class="theme-sample theme-sample-blue" aria-hidden="true"><i></i><i></i><u></u></span><strong>高级</strong><small>石墨与香槟金 · 夜间护眼</small></button>
                 </div>
                 <p id="themeStatus" role="status" aria-live="polite"></p>
               </section>
@@ -629,7 +641,7 @@
     <script src="/static/vendor/marked-18.1.1.umd.js" defer></script>
     <script src="/static/vendor/purify-3.4.17.min.js" defer></script>
     <script src="/static/markdown.js?v=2" defer></script>
-    <script src="/static/app.js?v=24" defer></script>
+    <script src="/static/app.js?v=26" defer></script>
     <script src="/static/desktop-workflow.js?v=2" defer></script>
     <script src="/static/desktop-campus.js?v=3" defer></script>
     <script src="/static/desktop-timetable.js?v=1" defer></script>

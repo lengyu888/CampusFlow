@@ -11,6 +11,7 @@ import { ImportRowChoice, parseImportReview, assembleSelectedImport } from '../u
 import { TimetableEntryEditor } from '../components/TimetableEntryEditor';
 import { TimetableImportPanel } from '../components/TimetableImportPanel';
 import { AppTheme } from '../theme/AppTheme';
+import { MobileRootLayout } from '../theme/MobileRootLayout';
 import { ThemePalette, themePalette } from '../theme/ThemePalette';
 import { AppIcon } from '../components/AppIcon';
 import { FeedbackPanel } from '../components/FeedbackPanel';
@@ -914,22 +915,26 @@ export struct OnboardingPage {
                 (value: string) => this.updateSemester(value))
               InfoDisclosure({ title: '首次配置需要什么？', message: '确认校园、学期和至少一门真实课程即可。可手动录入或订阅导入。模型、提醒和校园授权可稍后设置。' })
             }.width('100%').alignItems(HorizontalAlign.Start).padding(this.palette.cardInset)
-              .backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
+              .backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
+              .border({ width: 0.5, color: this.palette.line })
           } else if (this.step === 1) {
             Row({ space: 4 }) {
               Button('手动录入').layoutWeight(1).constraintSize({ minHeight: 44 }).fontSize(this.palette.bodySize)
+                .fontWeight(this.source === 'manual' ? FontWeight.Bold : FontWeight.Regular)
                 .fontColor(this.source === 'manual' ? this.palette.ink : this.palette.quiet)
                 .backgroundColor(this.source === 'manual' ? this.palette.surface : Color.Transparent)
                 .borderRadius(this.palette.controlRadius).enabled(!this.loading && this.editable())
                 .accessibilityText(`手动录入${this.source === 'manual' ? '，已选择' : ''}`)
                 .onClick(() => this.selectSource('manual'))
               Button('订阅导入').layoutWeight(1).constraintSize({ minHeight: 44 }).fontSize(this.palette.bodySize)
+                .fontWeight(this.source === 'subscription' ? FontWeight.Bold : FontWeight.Regular)
                 .fontColor(this.source === 'subscription' ? this.palette.ink : this.palette.quiet)
                 .backgroundColor(this.source === 'subscription' ? this.palette.surface : Color.Transparent)
                 .borderRadius(this.palette.controlRadius).enabled(!this.loading && this.editable())
                 .accessibilityText(`订阅导入${this.source === 'subscription' ? '，已选择' : ''}`)
                 .onClick(() => this.selectSource('subscription'))
-            }.width('100%').padding(4).backgroundColor(this.palette.line).borderRadius(this.palette.controlRadius)
+            }.width('100%').padding(4).backgroundColor(this.palette.field).borderRadius(14)
+              .border({ width: 0.5, color: this.palette.line })
             if (this.source === 'manual') {
               if (this.editorOpen) { this.Editor() }
               else {
@@ -989,7 +994,9 @@ export struct OnboardingPage {
             .enabled(!this.loading).onClick(() => this.onReturnToLogin())
         }
       }.width('100%').padding({ left: 20, right: 20, top: 12, bottom: 16 })
-        .backgroundColor(this.palette.surface).border({ width: { top: 1 }, color: this.palette.line })
-    }.width('100%').height('100%').backgroundColor(this.palette.canvas)
+        .backgroundColor(this.palette.surface).border({ width: { top: 0.5 }, color: this.palette.line })
+    }.width('100%').height('100%')
+      .linearGradient({ direction: GradientDirection.Bottom,
+        colors: [[this.palette.rootWash, 0], [this.palette.canvas, MobileRootLayout.washEnd], [this.palette.canvas, 1]] })
   }
 }

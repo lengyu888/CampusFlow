@@ -1055,14 +1055,14 @@ struct Index {
   @Builder
   private navItem(tab: number, icon: string, label: string) {
     Button({ type: ButtonType.Normal }) {
-      Column({ space: 2 }) {
-        AppIcon({ name: icon, iconSize: 22,
-          color: this.selectedTab() === tab ? this.palette.accent : this.palette.ink })
-        Text(label).fontSize(12).fontWeight(this.selectedTab() === tab ? FontWeight.Bold : FontWeight.Regular)
+      Column({ space: 3 }) {
+        AppIcon({ name: icon, iconSize: 21,
+          color: this.selectedTab() === tab ? this.palette.accent : this.palette.secondary })
+        Text(label).fontSize(12).fontWeight(this.selectedTab() === tab ? FontWeight.Bold : FontWeight.Medium)
           .fontColor(this.selectedTab() === tab ? this.palette.accent : this.palette.secondary)
-      }.width('100%').constraintSize({ minHeight: 46 }).justifyContent(FlexAlign.Center)
-    }.layoutWeight(1).constraintSize({ minHeight: 48 }).padding(3)
-      .backgroundColor(this.selectedTab() === tab ? this.palette.accentSoft : Color.Transparent).borderRadius(23)
+      }.width('100%').constraintSize({ minHeight: 48 }).justifyContent(FlexAlign.Center)
+    }.layoutWeight(1).constraintSize({ minHeight: 50 }).padding(3)
+      .backgroundColor(this.selectedTab() === tab ? this.palette.accentSoft : Color.Transparent).borderRadius(24)
       .accessibilityText(`${label}${this.selectedTab() === tab ? '，已选中' : ''}`)
       .onClick(() => this.selectTab(tab))
   }
@@ -1143,14 +1143,15 @@ struct Index {
         }
         if (!this.focusPageOpen && !this.reviewPageOpen && !this.taskStatusOpen && !this.quickCaptureOpen && isRootRoute(this.activeTab) && !(this.activeTab === 2 && this.planInnerActive)) {
           Column() {
-            Row({ space: 4 }) {
+            Row({ space: 6 }) {
               this.navItem(0, 'sun', '今日')
               this.navItem(1, 'sparkles', '助手')
               this.navItem(2, 'calendar', '计划')
               this.navItem(8, 'campus', '校园')
-            }.width('100%').padding(4).backgroundColor(this.palette.surface).borderRadius(27)
-              .border({ width: 1, color: this.palette.line })
-          }.width('100%').padding({ left: 12, right: 12, top: 5, bottom: 6 })
+            }.width('100%').padding(5).backgroundColor(this.palette.surface).borderRadius(28)
+              .border({ width: 0.5, color: this.palette.line })
+              .shadow({ radius: 18, color: '#12000000', offsetX: 0, offsetY: 4 })
+          }.width('100%').padding({ left: 14, right: 14, top: 4, bottom: 8 })
         }
       }.width('100%').height('100%').backgroundColor(this.palette.bg)
     }

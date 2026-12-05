@@ -330,6 +330,12 @@ function switchAuth(mode) {
   elements.loginForm.hidden = register;
   elements.registerForm.hidden = !register;
   elements.authTitle.textContent = register ? "创建账户" : "登录";
+  const subtitle = document.getElementById("authSubtitle");
+  if (subtitle) {
+    subtitle.textContent = register
+      ? "一分钟初始化你的校园空间，支持课表订阅与内置地图。"
+      : "欢迎回来，继续查看你的今日课表与计划。";
+  }
   $$('[data-auth-tab]').forEach((button) => {
     button.classList.toggle("active", button.dataset.authTab === mode);
   });
@@ -1533,10 +1539,11 @@ function skillSymbol(skill) {
   const symbols = {
     "timetable-planner": "课",
     "campus-navigator": "图",
+    "hduhelp-campus-context": "档",
     "ddl-guardian": "时",
     "study-reviewer": "复",
   };
-  return symbols[skill.skill_id] ?? "CF";
+  return symbols[skill.skill_id] ?? "智";
 }
 
 function filteredSkills() {
@@ -1816,7 +1823,7 @@ function setServiceState(online, label) {
 }
 
 // Same markup as the initial state in index.html; shown again for every new conversation.
-const CHAT_EMPTY_STATE = '<div class="empty-state chat-empty-state" id="emptyState"><span class="brand-mark" aria-hidden="true"></span><h3>有什么可以帮你？</h3><p>查课表、找地点、算步行路线，或直接拆解学习计划。</p><div class="starter-grid"><button type="button" data-starter="请结合我的课表，为今天生成一份可执行的学习安排。"><b>安排今天</b><span>按课表空档排好学习时间</span></button><button type="button" data-starter="查询校园地图中有哪些教学楼和图书馆，并推荐一个适合自习的地点。"><b>找自习地点</b><span>从校园地图里挑一个合适的</span></button><button type="button" data-starter="为我创建一个两小时的复习事务，先生成待确认提案。"><b>新建复习待办</b><span>先生成提案，确认后写入</span></button><button type="button" data-starter="请结合我的课表，把本周学习目标拆成包含里程碑、时间块和提醒的完整计划，并先生成待确认提案。"><b>拆解本周目标</b><span>里程碑、时间块和提醒</span></button></div></div>';
+const CHAT_EMPTY_STATE = '<div class="empty-state chat-empty-state" id="emptyState"><span class="brand-mark" aria-hidden="true"></span><h3>有什么可以帮你？</h3><p>查课表、找地点、算步行路线，或直接拆解学习计划。</p><div class="starter-grid"><button type="button" data-hue="1" data-starter="请结合我的课表，为今天生成一份可执行的学习安排。"><b>安排今天</b><span>按课表空档排好学习时间</span></button><button type="button" data-hue="2" data-starter="查询校园地图中有哪些教学楼和图书馆，并推荐一个适合自习的地点。"><b>找自习地点</b><span>从校园地图里挑一个合适的</span></button><button type="button" data-hue="3" data-starter="为我创建一个两小时的复习事务，先生成待确认提案。"><b>新建复习待办</b><span>先生成提案，确认后写入</span></button><button type="button" data-hue="5" data-starter="请结合我的课表，把本周学习目标拆成包含里程碑、时间块和提醒的完整计划，并先生成待确认提案。"><b>拆解本周目标</b><span>里程碑、时间块和提醒</span></button></div></div>';
 
 function clearEmptyState() {
   elements.emptyState?.remove();

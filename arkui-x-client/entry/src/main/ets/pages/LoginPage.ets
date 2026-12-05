@@ -1,7 +1,9 @@
 import { AuthResponse } from '../model/ApiModels';
 import { CampusFlowApi } from '../services/CampusFlowApi';
 import { AppTheme } from '../theme/AppTheme';
+import { MobileRootLayout } from '../theme/MobileRootLayout';
 import { ThemePalette, themePalette } from '../theme/ThemePalette';
+import { AppIcon } from '../components/AppIcon';
 import { FeedbackPanel } from '../components/FeedbackPanel';
 import { CampusFlowRequestError } from '../utils/AgentFeedback';
 import { InfoDisclosure } from '../components/InfoDisclosure';
@@ -110,10 +112,12 @@ export struct LoginPage {
       Text(label).fontSize(this.palette.bodySize).fontColor(this.palette.secondary).fontWeight(FontWeight.Medium).width('100%')
       TextInput({ placeholder: hint, text: readValue() })
         .type(inputType)
-        .constraintSize({ minHeight: 52 })
+        .constraintSize({ minHeight: 50 })
         .fontSize(this.palette.bodySize)
+        .fontColor(this.palette.ink)
         .backgroundColor(this.palette.field)
         .borderRadius(this.palette.controlRadius)
+        .border({ width: 1, color: this.palette.line })
         .padding({ left: 16, right: 16 })
         .enabled(!this.loading && !this.restoreBusy)
         .onChange(onChange)
@@ -125,13 +129,44 @@ export struct LoginPage {
   build() {
     Scroll() {
       Column({ space: 20 }) {
-        Column({ space: 4 }) {
-          Text('行简').fontSize(this.palette.pageTitle).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
-        }.width('100%').alignItems(HorizontalAlign.Start)
+        Row({ space: 12 }) {
+          Row() {
+            AppIcon({ name: 'sparkles', iconSize: 24, color: this.palette.onAccent })
+          }.width(46).height(46).justifyContent(FlexAlign.Center)
+            .backgroundColor(this.palette.rootPrimary).borderRadius(14)
+          Column({ space: 3 }) {
+            Text('行简').fontSize(this.palette.pageTitle).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
+            Text('课表、计划与校园日常').fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
+          }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+        }.width('100%').padding({ top: 6 })
 
         Column({ space: 16 }) {
-          Text(this.registerMode ? '创建账号' : '登录账号')
-            .fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Bold).fontColor(this.palette.ink).width('100%')
+          Row({ space: 4 }) {
+            Button('登录').layoutWeight(1).constraintSize({ minHeight: 42 }).fontSize(this.palette.metaSize)
+              .fontWeight(!this.registerMode ? FontWeight.Bold : FontWeight.Medium)
+              .fontColor(!this.registerMode ? this.palette.ink : this.palette.secondary)
+              .backgroundColor(!this.registerMode ? this.palette.surface : Color.Transparent)
+              .borderRadius(10).enabled(!this.loading && !this.restoreBusy)
+              .onClick(() => {
+                if (this.registerMode) {
+                  this.getUIContext().animateTo({ duration: AppTheme.motion(180), curve: Curve.EaseOut }, () => {
+                    this.registerMode = false; this.errorText = '';
+                  });
+                }
+              })
+            Button('创建账号').layoutWeight(1).constraintSize({ minHeight: 42 }).fontSize(this.palette.metaSize)
+              .fontWeight(this.registerMode ? FontWeight.Bold : FontWeight.Medium)
+              .fontColor(this.registerMode ? this.palette.ink : this.palette.secondary)
+              .backgroundColor(this.registerMode ? this.palette.surface : Color.Transparent)
+              .borderRadius(10).enabled(!this.loading && !this.restoreBusy)
+              .onClick(() => {
+                if (!this.registerMode) {
+                  this.getUIContext().animateTo({ duration: AppTheme.motion(180), curve: Curve.EaseOut }, () => {
+                    this.registerMode = true; this.errorText = '';
+                  });
+                }
+              })
+          }.width('100%').padding(4).backgroundColor(this.palette.field).borderRadius(13)
           if (this.registerMode) {
             this.inputField('昵称', '你的称呼', () => this.displayName, (value) => this.displayName = value)
           }
@@ -194,7 +229,8 @@ export struct LoginPage {
         .width('100%')
         .padding(20)
         .backgroundColor(this.palette.surface)
-        .borderRadius(this.palette.cardRadius)
+        .borderRadius(MobileRootLayout.surfaceRadius)
+        .border({ width: 0.5, color: this.palette.line })
 
         if (this.localHistoryCount > 0) {
           Column({ space: 8 }) {
@@ -202,11 +238,13 @@ export struct LoginPage {
               .fontSize(this.palette.bodySize).fontColor(this.palette.ink).width('100%').wordBreak(WordBreak.BREAK_WORD)
             Button('离线查看本机对话').constraintSize({ minHeight: 48 }).width('100%')
               .fontSize(this.palette.bodySize).fontColor(this.palette.accent).backgroundColor(this.palette.accentSoft)
+              .borderRadius(this.palette.controlRadius)
               .enabled(!this.loading).onClick(() => this.onOpenLocalHistory())
-          Text('解锁此设备的人可查看。退出账号会清除本机记录。')
+            Text('解锁此设备的人可查看。退出账号会清除本机记录。')
               .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
           }.width('100%').alignItems(HorizontalAlign.Start).padding(this.palette.cardInset)
-            .backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
+            .backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
+            .border({ width: 0.5, color: this.palette.line })
         }
         if (this.cacheNotice.length > 0) {
           Text(this.cacheNotice).fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
@@ -231,6 +269,8 @@ export struct LoginPage {
       .alignItems(HorizontalAlign.Start).justifyContent(FlexAlign.Start)
       .padding({ left: 20, right: 20, top: 24, bottom: 32 })
     }
-    .width('100%').height('100%').backgroundColor(this.palette.bg)
+    .width('100%').height('100%')
+    .linearGradient({ direction: GradientDirection.Bottom,
+      colors: [[this.palette.rootWash, 0], [this.palette.canvas, MobileRootLayout.washEnd], [this.palette.canvas, 1]] })
   }
 }

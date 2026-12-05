@@ -38,6 +38,10 @@
     document.querySelectorAll('[data-theme-choice]').forEach(button => {
       button.addEventListener('click', () => select(button.dataset.themeChoice));
     });
+    const quickToggle = document.getElementById('sidebarThemeToggle');
+    if (quickToggle) {
+      quickToggle.addEventListener('click', () => select(current === 'ios-blue' ? 'paper-green' : 'ios-blue'));
+    }
     refreshControls();
   }
   window.addEventListener('storage', event => {

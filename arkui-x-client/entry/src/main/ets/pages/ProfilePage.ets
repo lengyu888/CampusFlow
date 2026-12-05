@@ -876,18 +876,19 @@ export struct ProfilePage {
         this.groupHeader('account', '账号与校园', () => this.accountDirty() ? '有未保存修改' : '昵称、学校与学期', true)
         this.settingSeparator()
         this.groupHeader('connections', '校园数据连接', () => this.hduHelpConnectionLabel(), true)
-      }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius).clip(true)
+      }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
+        .border({ width: 0.5, color: this.palette.line }).clip(true)
       Text('使用与偏好').fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').padding({ left: 16, top: 8 })
       Column() {
         Button({ type: ButtonType.Normal }) {
-          Row({ space: 12 }) {
+          Row({ space: 10 }) {
             Stack() {
               AppIcon({ name: 'info', iconSize: 19, color: this.palette.accent })
-            }.width(30).height(30).backgroundColor(this.palette.accentSoft).borderRadius(8)
-            Text('使用指南').fontSize(this.palette.bodySize).fontColor(this.palette.ink).layoutWeight(1).textAlign(TextAlign.Start)
-            AppIcon({ name: 'chevron', iconSize: 16, color: this.palette.muted })
+            }.width(34).height(34).backgroundColor(this.palette.accentSoft).borderRadius(10)
+            Text('使用指南').fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).layoutWeight(1).textAlign(TextAlign.Start)
+            AppIcon({ name: 'chevron', iconSize: 13, color: this.palette.muted })
           }.width('100%')
-        }.width('100%').constraintSize({ minHeight: 58 }).padding({ left: 16, right: 16, top: 11, bottom: 11 })
+        }.width('100%').constraintSize({ minHeight: 54 }).padding({ left: 16, right: 16, top: 10, bottom: 10 })
           .backgroundColor(this.palette.surface).accessibilityText('使用指南，了解安排、执行和回顾的完整流程')
           .onClick(() => { if (this.active && this.pageActive) { this.onOpenGuide(); } })
         this.settingSeparator()
@@ -896,7 +897,8 @@ export struct ProfilePage {
         this.groupHeader('appearance', '外观与动效', () => this.palette.name, true)
         this.settingSeparator()
         this.groupHeader('reminders', '语音与提醒', () => '语音使用方式与本机系统通知', true)
-      }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius).clip(true)
+      }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
+        .border({ width: 0.5, color: this.palette.line }).clip(true)
       Text('连接与数据').fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').padding({ left: 16, top: 8 })
       Column() {
         this.groupHeader('model', '模型连接', () => this.newApiKey.length > 0 ? '有新密钥尚未保存' : `当前密钥 ${this.user.api_key_hint ?? '未配置'}`, true)
@@ -908,7 +910,8 @@ export struct ProfilePage {
           this.settingSeparator()
           this.groupHeader('admin', '用户管理', () => '管理员可查看的账号摘要', true)
         }
-      }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius).clip(true)
+      }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
+        .border({ width: 0.5, color: this.palette.line }).clip(true)
     }.width('100%')
   }
 
@@ -948,14 +951,19 @@ export struct ProfilePage {
       Scroll(this.pageScroller) {
         Column({ space: 12 }) {
           if (this.section.length === 0) {
-          Row({ space: 12 }) {
-            Text(this.user.display_name.slice(0, 1)).fontSize(20).fontWeight(FontWeight.Bold).fontColor(this.palette.accent)
-              .width(48).constraintSize({ minHeight: 48 }).textAlign(TextAlign.Center).backgroundColor(this.palette.accentSoft).borderRadius(24)
+          Row({ space: 14 }) {
+            Text(this.user.display_name.slice(0, 1)).fontSize(21).fontWeight(FontWeight.Bold).fontColor(this.palette.onAccent)
+              .width(52).constraintSize({ minHeight: 52 }).textAlign(TextAlign.Center).backgroundColor(this.palette.rootPrimary).borderRadius(26)
             Column({ space: 4 }) {
-              Text(this.user.display_name).fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).width('100%')
+              Text(this.user.display_name).fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Bold).fontColor(this.palette.ink).width('100%')
               Text(this.user.email).fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%').wordBreak(WordBreak.BREAK_ALL)
+              if ((this.user.campus ?? '').length > 0 || (this.user.school ?? '').length > 0) {
+                Text(`${this.user.school ?? ''}${(this.user.school ?? '').length > 0 && (this.user.campus ?? '').length > 0 ? ' · ' : ''}${this.user.campus ?? ''}`)
+                  .fontSize(12).fontColor(this.palette.accent).width('100%').wordBreak(WordBreak.BREAK_WORD)
+              }
             }.alignItems(HorizontalAlign.Start).layoutWeight(1)
           }.width('100%').padding(16).backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
+            .border({ width: 0.5, color: this.palette.line })
           this.SettingsHome()
           }
           if (this.section.length > 0) {
@@ -981,11 +989,8 @@ export struct ProfilePage {
               Button(this.settingsBusy ? '正在保存…' : '保存账号与校园').width('100%').constraintSize({ minHeight: 48 })
                 .fontSize(this.palette.bodySize).fontColor(this.palette.onAccent).backgroundColor(this.palette.accent).borderRadius(this.palette.controlRadius)
                 .enabled(!this.settingsBusy && !this.settingsNeedsCheck).onClick(() => this.saveProfile())
-              Button('课表维护').width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
-                .fontColor(this.palette.accent).backgroundColor(this.palette.accentSoft).borderRadius(this.palette.controlRadius)
-                .onClick(() => this.onOpenTimetable())
             }.width('100%').padding(this.palette.cardInset).backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
-              .border({ width: 1, color: this.palette.line })
+              .border({ width: 0.5, color: this.palette.line })
           }
           this.groupHeader('learning', '学习偏好', () => '单次时长、休息与每日安排目标')
           LearningPreferencesPanel({ baseUrl: this.baseUrl, token: this.token, userId: this.user.user_id, active: this.active && this.section === 'learning' && !this.showHduHelpData })

@@ -2798,25 +2798,27 @@ export struct AgentPage {
             .fontSize(!this.hasConversation() && this.availableHeight >= 500 ? MobileRootLayout.titleSize : 20)
             .fontWeight(FontWeight.Bold).fontColor(this.palette.ink).width('100%')
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
-          Text(this.selectedModelLabel()).fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
+          Text(this.selectedModelLabel()).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.palette.accent)
+            .padding({ left: 9, right: 9, top: 2, bottom: 2 }).borderRadius(99).backgroundColor(this.palette.accentSoft)
             .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         Button({ type: ButtonType.Normal }) {
-          AppIcon({ name: 'plus', iconSize: 21, color: this.palette.quiet })
+          AppIcon({ name: 'plus', iconSize: 20, color: this.palette.ink })
         }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight).borderRadius(22)
-          .backgroundColor(Color.Transparent)
+          .backgroundColor(this.palette.surface).border({ width: 0.5, color: this.palette.line })
           .accessibilityText('新建对话').enabled(!this.sessionLoading)
           .onClick(() => this.requestConversation())
         Button({ type: ButtonType.Normal }) {
-          AppIcon({ name: 'history', iconSize: 20, color: this.palette.quiet })
+          AppIcon({ name: 'history', iconSize: 19, color: this.palette.ink })
         }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight)
-          .backgroundColor(Color.Transparent).borderRadius(22)
+          .backgroundColor(this.palette.surface).border({ width: 0.5, color: this.palette.line }).borderRadius(22)
           .accessibilityText('历史会话').onClick(() => this.onOpenHistory())
         Button({ type: ButtonType.Normal }) {
-          AppIcon({ name: this.optionsExpanded ? 'collapse' : 'more', iconSize: 21,
-            color: this.optionsExpanded ? this.palette.accent : this.palette.quiet })
+          AppIcon({ name: this.optionsExpanded ? 'collapse' : 'more', iconSize: 20,
+            color: this.optionsExpanded ? this.palette.accent : this.palette.ink })
         }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight).borderRadius(22)
-          .backgroundColor(this.optionsExpanded ? this.palette.accentSoft : Color.Transparent)
+          .backgroundColor(this.optionsExpanded ? this.palette.accentSoft : this.palette.surface)
+          .border({ width: 0.5, color: this.optionsExpanded ? this.palette.accent : this.palette.line })
           .accessibilityText(this.optionsExpanded ? '收起助手设置' : '助手设置与工具')
           .onClick(() => this.toggleOptions())
       }.width('100%').padding({
@@ -2988,7 +2990,7 @@ export struct AgentPage {
             .height(this.composerExpanded ? 2 * MobileRootLayout.controlHeight : MobileRootLayout.controlHeight)
         }.layoutWeight(1).padding(4).alignItems(VerticalAlign.Bottom)
           .backgroundColor(this.palette.field).borderRadius(MobileRootLayout.surfaceRadius)
-          .border({ width: 0.5, color: this.palette.outline })
+          .border({ width: 1, color: this.palette.line })
       }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: 8, bottom: 8 })
         .alignItems(VerticalAlign.Bottom)
         .backgroundColor(this.palette.surface)
@@ -2996,9 +2998,9 @@ export struct AgentPage {
     }.width('100%').height('100%').alignItems(HorizontalAlign.Start)
       .justifyContent(FlexAlign.Start)
       .linearGradient({ direction: GradientDirection.Bottom, colors: [
-        [this.hasConversation() ? this.palette.surface : this.palette.rootWash, 0],
-        [this.hasConversation() ? this.palette.surface : this.palette.canvas, MobileRootLayout.washEnd],
-        [this.hasConversation() ? this.palette.surface : this.palette.canvas, 1]
+        [this.hasConversation() ? this.palette.canvas : this.palette.rootWash, 0],
+        [this.palette.canvas, MobileRootLayout.washEnd],
+        [this.palette.canvas, 1]
       ] })
       .bindSheet($$this.detailSheetOpen, this.DetailSheet(), {
         height: '78%', preferType: SheetType.BOTTOM, showClose: false,

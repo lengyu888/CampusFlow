@@ -215,14 +215,15 @@ export struct CampusPage {
             CampusKnowledgePanel({ baseUrl: this.baseUrl, token: this.token, campusScope: this.campusIdentity(), active: this.active && this.knowledgeExpanded })
               .visibility(this.knowledgeExpanded ? Visibility.Visible : Visibility.None)
           }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
-            .clip(true)
+            .border({ width: 0.5, color: this.palette.line }).clip(true)
         }.width('100%').alignItems(HorizontalAlign.Start)
         Column({ space: 6 }) {
           AppSectionHeader({ title: '扩展与天气' })
           Column() {
             AppActionRow({ icon: 'skills', title: '能力管理', divider: true, onAction: () => this.onOpenSkills() })
             this.WeatherRow()
-          }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius).clip(true)
+          }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
+            .border({ width: 0.5, color: this.palette.line }).clip(true)
         }.width('100%').alignItems(HorizontalAlign.Start)
         InfoDisclosure({ title: '校园数据说明', message: '实时服务使用已连接的校园数据。校园指南提供校方参考资料，每条资料可查看出处。' })
       }.width('100%').alignItems(HorizontalAlign.Start)

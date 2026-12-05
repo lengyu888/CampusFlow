@@ -1492,9 +1492,9 @@ export struct PlanCenterPage {
             onAction: () => this.openDetails('plan', plan.plan_id) })
           Column() {
             Row() {
-              Row().width(`${Math.min(100, Math.max(0, plan.progress))}%`).height(4).borderRadius(2)
+              Row().width(`${Math.min(100, Math.max(0, plan.progress))}%`).height(6).borderRadius(3)
                 .backgroundColor(plan.status === 'overdue' ? this.palette.danger : this.palette.accent)
-            }.width('100%').height(4).backgroundColor(this.palette.line).borderRadius(2)
+            }.width('100%').height(6).backgroundColor(this.palette.line).borderRadius(3)
           }.width('100%').padding({ left: this.palette.cardInset, right: this.palette.cardInset })
           Button(this.expandedPlanIds.includes(plan.plan_id) ? '收起里程碑与任务' : '展开里程碑与任务')
             .width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
@@ -2086,9 +2086,8 @@ export struct PlanCenterPage {
                 .fontSize(this.palette.bodySize).fontColor(this.palette.warning).width('100%').wordBreak(WordBreak.BREAK_WORD)
             }
             EvidencePanel({ evidence: detail.evidence, active: this.active && frame.key === this.topDetailKey() })
-            Button('打开课表维护').width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
-              .fontColor(this.palette.accent).backgroundColor(this.palette.accentSoft).onClick(() => this.onOpenTimetable())
-          }.width('100%').alignItems(HorizontalAlign.Start).padding(this.palette.cardInset).backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
+          }.width('100%').alignItems(HorizontalAlign.Start).padding(this.palette.cardInset).backgroundColor(this.palette.surface)
+            .borderRadius(this.palette.cardRadius).border({ width: 0.5, color: this.palette.line })
         }, (detail: PlanningCourseDetail) => detail.reference.key)
       } else if (frame.kind === 'task-edit') {
         this.TaskEditor()
@@ -2200,7 +2199,8 @@ export struct PlanCenterPage {
             this.ViewTab('日程', 'calendar', 'schedule')
             this.ViewTab('目标计划', 'skills', 'plans')
             this.ViewTab('全部待办', 'check', 'tasks')
-          }.width('100%').padding(3).backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
+          }.width('100%').padding(4).backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
+            .border({ width: 0.5, color: this.palette.line })
         }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset })
       }
       if (this.errorText.length > 0) {

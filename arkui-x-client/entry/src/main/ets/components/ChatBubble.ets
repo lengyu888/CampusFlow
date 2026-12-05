@@ -13,15 +13,16 @@ export struct ChatBubble {
       if (this.role === 'user') {
         Blank()
         Text(this.content).fontSize(this.palette.bodySize).fontColor(this.palette.onAccent).lineHeight(25).copyOption(CopyOptions.InApp)
-          .padding(15).constraintSize({ maxWidth: '86%' }).backgroundColor(this.palette.accent)
-          .borderRadius(this.uniformCorners ? { topLeft: 18, topRight: 18, bottomLeft: 18, bottomRight: 18 }
-            : { topLeft: 18, topRight: 5, bottomLeft: 18, bottomRight: 18 })
+          .padding({ left: 16, right: 16, top: 12, bottom: 12 }).constraintSize({ maxWidth: '84%' }).backgroundColor(this.palette.rootPrimary)
+          .borderRadius(this.uniformCorners ? { topLeft: 20, topRight: 20, bottomLeft: 20, bottomRight: 20 }
+            : { topLeft: 20, topRight: 6, bottomLeft: 20, bottomRight: 20 })
       } else {
         Column() {
           MarkdownMessage({ content: this.content })
-        }.width('86%').padding(15).backgroundColor(this.palette.surface)
-          .borderRadius(this.uniformCorners ? { topLeft: 18, topRight: 18, bottomLeft: 18, bottomRight: 18 }
-            : { topLeft: 5, topRight: 18, bottomLeft: 18, bottomRight: 18 })
+        }.width('88%').padding({ left: 16, right: 16, top: 14, bottom: 14 }).backgroundColor(this.palette.surface)
+          .border({ width: 0.5, color: this.palette.line })
+          .borderRadius(this.uniformCorners ? { topLeft: 20, topRight: 20, bottomLeft: 20, bottomRight: 20 }
+            : { topLeft: 6, topRight: 20, bottomLeft: 20, bottomRight: 20 })
         Blank()
       }
     }.width('100%').alignItems(VerticalAlign.Top)

@@ -729,21 +729,6 @@ export struct CampusServicesPage {
   }
 
   @Builder
-  private agentPromptBlock(prompts: HDUHelpSuggestedPrompt[]) {
-    if (prompts.length > 0) {
-      Column({ space: 8 }) {
-        AppSectionHeader({ title: '继续问助手' })
-        Column() {
-          ForEach(prompts, (suggestion: HDUHelpSuggestedPrompt, index: number) => {
-            AppActionRow({ title: suggestion.title, icon: 'assistant', divider: index < prompts.length - 1,
-              onAction: () => this.onOpenAgent(suggestion.prompt) })
-          }, (suggestion: HDUHelpSuggestedPrompt) => suggestion.prompt_id)
-        }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius).clip(true)
-      }.width('100%').alignItems(HorizontalAlign.Start)
-    }
-  }
-
-  @Builder
   private libraryView() {
     Column({ space: this.palette.sectionGap }) {
       AppSectionHeader({ title: '图书馆记录',
@@ -758,7 +743,6 @@ export struct CampusServicesPage {
             this.liveDataSection(section)
           }, (section: HDUHelpDisplaySection) => this.sectionKey(section))
         }
-        this.agentPromptBlock(this.libraryPrompts())
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -785,7 +769,6 @@ export struct CampusServicesPage {
             this.liveDataSection(section)
           }, (section: HDUHelpDisplaySection) => this.sectionKey(section))
         }
-        this.agentPromptBlock(this.campusLifePrompts())
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }

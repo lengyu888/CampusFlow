@@ -51,6 +51,11 @@ test('actual theme buttons switch immediately and persist without replacing form
   assert.equal(app.dataset.currentRoute, 'planning'); assert.equal(dom.window.fixtureAccount, account);
   document.querySelector('[data-theme-choice="paper-green"]').click();
   assert.equal(document.documentElement.dataset.theme, 'paper-green'); assert.equal(prompt.value, '未发送的规划');
+  document.getElementById('sidebarThemeToggle').click();
+  assert.equal(document.documentElement.dataset.theme, 'ios-blue');
+  assert.equal(document.querySelector('[data-theme-choice="ios-blue"]').getAttribute('aria-pressed'), 'true');
+  document.getElementById('sidebarThemeToggle').click();
+  assert.equal(document.documentElement.dataset.theme, 'paper-green');
   const restarted = environment(dom.window.localStorage.getItem('campusflow.theme'));
   assert.equal(restarted.window.document.documentElement.dataset.theme, 'paper-green');
   dom.window.close(); restarted.window.close();

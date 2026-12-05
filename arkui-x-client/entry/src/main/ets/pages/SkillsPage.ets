@@ -137,7 +137,10 @@ export struct SkillsPage {
               Text(skill.name).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium)
                 .fontColor(this.palette.ink).layoutWeight(1).wordBreak(WordBreak.BREAK_WORD)
               Text(!skill.installed ? '未安装' : skill.enabled ? '已启用' : '已停用')
-                .fontSize(this.palette.metaSize).fontColor(skill.installed && skill.enabled ? this.palette.success : this.palette.secondary)
+                .fontSize(this.palette.metaSize).fontWeight(FontWeight.Medium)
+                .fontColor(skill.installed && skill.enabled ? this.palette.success : this.palette.secondary)
+                .padding({ left: 9, right: 9, top: 3, bottom: 3 }).borderRadius(99)
+                .backgroundColor(skill.installed && skill.enabled ? this.palette.successSoft : this.palette.field)
             }.width('100%')
             if (!this.expandedIds.includes(skill.skill_id)) {
               Text(skill.description).fontSize(this.palette.bodySize).fontColor(this.palette.secondary).width('100%')
@@ -177,6 +180,7 @@ export struct SkillsPage {
             }
           }.width('100%').padding(this.palette.cardInset).alignItems(HorizontalAlign.Start)
             .backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
+            .border({ width: 0.5, color: this.palette.line })
         }, (skill: SkillSummary) => `${skill.skill_id}-${skill.installed}-${skill.enabled}`)
         InfoDisclosure({ title: '安装与权限', message: '手动查看课表、管理待办和记录专注无需安装能力。助手按用途使用已启用的能力。安装前可核对数据权限，安装后不会自动发消息或创建任务。' })
       }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: 16, bottom: 24 })

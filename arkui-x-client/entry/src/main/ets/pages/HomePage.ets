@@ -325,25 +325,27 @@ export struct HomePage {
             .fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         Column({ space: 4 }) {
-          Text(`${plan.progress}%`).fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette.accent)
+          Text(`${plan.progress}%`).fontSize(18).fontWeight(FontWeight.Bold).fontColor(this.palette.accent)
+            .padding({ left: 9, right: 9, top: 3, bottom: 3 }).borderRadius(99).backgroundColor(this.palette.accentSoft)
           Text(plan.status === 'overdue' ? '已逾期' : '进行中').fontSize(this.palette.metaSize)
             .fontColor(plan.status === 'overdue' ? this.palette.danger : this.palette.quiet)
         }.alignItems(HorizontalAlign.End)
       }.width('100%').alignItems(VerticalAlign.Top)
       Row() {
-        Row().height(4).width(`${plan.progress}%`).backgroundColor(this.palette.accent).borderRadius(2)
-      }.width('100%').height(4).backgroundColor(this.palette.line).borderRadius(2)
+        Row().height(6).width(`${plan.progress}%`).backgroundColor(this.palette.accent).borderRadius(3)
+      }.width('100%').height(6).backgroundColor(this.palette.line).borderRadius(3)
       Row({ space: 12 }) {
         Text(`${plan.completed_count}/${plan.task_count} 项完成`)
           .fontSize(this.palette.metaSize).fontColor(this.palette.quiet).layoutWeight(1)
         Button({ type: ButtonType.Normal }) {
-          Text('查看计划').fontSize(this.palette.metaSize).fontColor(this.palette.accent).wordBreak(WordBreak.BREAK_WORD)
+          Text('查看计划').fontSize(this.palette.metaSize).fontWeight(FontWeight.Medium).fontColor(this.palette.accent).wordBreak(WordBreak.BREAK_WORD)
         }.constraintSize({ minHeight: 48, minWidth: 80 }).padding({ left: 8, right: 8, top: 8, bottom: 8 })
           .backgroundColor(Color.Transparent).borderRadius(this.palette.controlRadius)
           .onClick(() => this.onOpenPlanDetails(plan.plan_id))
       }.width('100%')
     }.width('100%').alignItems(HorizontalAlign.Start).padding(this.palette.cardInset)
       .backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
+      .border({ width: 0.5, color: this.palette.line })
   }
 
   @Builder
@@ -480,7 +482,8 @@ export struct HomePage {
         this.TimelineRow(row)
         if (index < rows().length - 1) { Divider().color(this.palette.line).margin({ left: 86, right: 16 }) }
       }, (row: AgendaRow) => `${row.id}-${row.done}-${this.dataRevision}`)
-    }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius).clip(true)
+    }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
+      .border({ width: 0.5, color: this.palette.line }).clip(true)
   }
 
   @Builder
@@ -579,7 +582,7 @@ export struct HomePage {
   @Builder
   private FocusEntry() {
     Column({ space: 8 }) {
-      AppSectionHeader({ title: '常用工具' })
+      AppSectionHeader({ title: '专注与回顾' })
       Column() {
         AppActionRow({ icon: 'clock', title: '开始专注', subtitle: '选择待办并计时',
           iconTint: this.palette.success, iconBackground: this.palette.successSoft,
@@ -609,28 +612,30 @@ export struct HomePage {
         }
         AppActionRow({ icon: 'history', title: '专注记录', divider: true, onAction: () => this.onOpenFocusRecords() })
         }
-        AppActionRow({ icon: 'sparkles', title: '请助手安排', subtitle: '结合课表和待办生成提案',
-          iconTint: this.palette.accent, iconBackground: this.palette.accentSoft, divider: true,
-          onAction: () => this.onOpenAgent() })
         AppActionRow({ icon: 'history', title: '日 / 周回顾', subtitle: '查看完成情况和专注时长',
           iconTint: this.palette.courseInk, iconBackground: this.palette.courseSoft,
           onAction: () => this.reviewRequested() })
-      }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius).clip(true)
+      }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
+        .border({ width: 0.5, color: this.palette.line }).clip(true)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
   @Builder
   private Metric(name: string, value: () => string, icon: string, tone: () => string, action: () => void) {
     Button({ type: ButtonType.Normal }) {
-      Column({ space: 6 }) {
-        AppIcon({ name: icon, iconSize: 20, color: tone() })
-        Text(value()).fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
-          .maxLines(1).minFontSize(17).maxFontSize(24)
+      Column({ space: 8 }) {
+        Row() {
+          AppIcon({ name: icon, iconSize: 18, color: tone() })
+        }.width(32).height(32).justifyContent(FlexAlign.Center).borderRadius(10)
+          .backgroundColor(icon === 'book' ? this.palette.courseSoft : icon === 'clock' ? this.palette.successSoft : this.palette.accentSoft)
+        Text(value()).fontSize(23).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
+          .maxLines(1).minFontSize(17).maxFontSize(23)
         Text(name).fontSize(13).fontColor(this.palette.secondary).width('100%').textAlign(TextAlign.Start)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       }.width('100%').alignItems(HorizontalAlign.Start)
-    }.layoutWeight(1).constraintSize({ minHeight: 88 }).padding({ left: 11, right: 9, top: 10, bottom: 10 })
-      .borderRadius(16).backgroundColor(this.palette.surface)
+    }.layoutWeight(1).constraintSize({ minHeight: 96 }).padding({ left: 12, right: 10, top: 11, bottom: 11 })
+      .borderRadius(18).backgroundColor(this.palette.surface)
+      .border({ width: 0.5, color: this.palette.line })
       .accessibilityText(`${name}，${value() === '—' ? '尚未读取' : value()}`).onClick(() => action())
   }
 
@@ -646,6 +651,7 @@ export struct HomePage {
             Button({ type: ButtonType.Circle }) {
               AppIcon({ name: 'plus', iconSize: 22, color: this.palette.accent })
             }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight).backgroundColor(this.palette.surface)
+              .border({ width: 0.5, color: this.palette.line })
               .accessibilityText('添加待办，记一件事').onClick(() => this.openCapture())
             Button({ type: ButtonType.Circle }) {
               Text(Array.from(this.user.display_name.trim())[0] ?? '我')

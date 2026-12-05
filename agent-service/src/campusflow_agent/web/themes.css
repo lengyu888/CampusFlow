@@ -39,9 +39,9 @@
 }
 :root[data-theme="ios-blue"] {
   color-scheme: dark;
-  --cf-bg: #0c0f14; --cf-surface: #141922; --cf-surface-soft: #1a202b;
-  --cf-surface-strong: #293140; --cf-field: #10141c;
-  --cf-ink: #edf0f5; --cf-muted: #98a2b3; --cf-faint: #8490a3; --cf-line: rgba(255, 255, 255, 0.08);
+  --cf-bg: #0c0f14; --cf-surface: #151b24; --cf-surface-soft: #1c2330;
+  --cf-surface-strong: #2b3445; --cf-field: #10151d;
+  --cf-ink: #f4f6fb; --cf-muted: #a9b3c6; --cf-faint: #929eb4; --cf-line: rgba(255, 255, 255, 0.095);
   --cf-accent: #dfb977; --cf-accent-strong: #edd099; --cf-accent-soft: rgba(223, 185, 119, 0.14); --cf-on-accent: #1a1409;
   --cf-btn: linear-gradient(180deg, #e7c98f 0%, #cfa968 100%);
   --cf-btn-shadow: inset 0 1px 0 rgb(255 255 255 / 34%), 0 6px 18px -6px rgb(223 185 119 / 32%);
