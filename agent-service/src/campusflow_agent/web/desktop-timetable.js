@@ -195,9 +195,11 @@
     }
     const courses = courseRows(ticket, ticket.date);
     const tasks = taskRows(ticket, ticket.date);
+    const hues = window.CampusFlowWindows.courseHues?.(ticket.entries);
     if (!courses.length && !tasks.length) ui.agenda.append(node('p', '这天没有已安排的课程或待办。', 'wt-muted'));
     for (const course of courses) {
       const row = node('article', '', 'wt-row');
+      row.dataset.hue = hues?.get(course.title) ?? 1;
       row.append(node('span', `${course.start_time}–${course.end_time}`, 'wt-time'), node('strong', course.title));
       const description = [course.location, course.teacher].filter(Boolean).join(' · ');
       if (description) row.append(node('span', description, 'wt-muted'));
@@ -215,6 +217,13 @@
       ui.agenda.append(row);
     }
     if (ticket.taskError) ui.agenda.append(node('p', '暂时未能读取待办，课程仍可查看。', 'wt-muted'));
+  }
+
+  function highlightAgenda() {
+    const firstCourse = ui.agenda.querySelector('.wt-row');
+    if (firstCourse) window.CampusFlowWindows.playMotion?.(
+      firstCourse, 'timetable-date', [{ opacity: .76 }, { opacity: 1 }], 160
+    );
   }
 
   async function reload(ticket, {showStatus = true} = {}) {
@@ -452,9 +461,11 @@
     const target = event.target.closest('button');
     if (!target) return;
     if (target.dataset.date) {
+      const changed = ticket.date !== target.dataset.date;
       ticket.date = target.dataset.date;
       paint(ticket);
-      ui.days.querySelector(`[data-date="${ticket.date}"]`)?.focus();
+      ui.days.querySelector(`[data-date="${ticket.date}"]`)?.focus({ preventScroll: true });
+      if (changed) highlightAgenda();
       return;
     }
     if (target.dataset.editCourse) {
@@ -473,6 +484,7 @@
       ui.editorNote.textContent = '核对后仅加入当前日期的一次课程。';
       return;
     }
+    const previousDate = ticket.date;
     switch (target.dataset.wtAction) {
       case 'create': openEditor(ticket); return;
       case 'closeEditor': ui.editor.close(); return;
@@ -513,6 +525,7 @@
       default: return;
     }
     paint(ticket);
+    if (ticket.date !== previousDate) highlightAgenda();
   });
 
   function onDesktopView(event) {

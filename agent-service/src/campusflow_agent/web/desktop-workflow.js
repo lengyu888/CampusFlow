@@ -62,14 +62,20 @@
       <label>目标分钟（可选）<input class="wf-input" type="number" min="1" max="240" placeholder="正向计时" data-focus-target></label>
       <label>记录方式<select class="wf-input" data-focus-mode><option value="online">联网记录</option><option value="offline">仅在本机记录</option></select></label>
       <div data-focus-start-action></div></div><p data-focus-mode-help hidden>恢复连接后可手动同步本机记录。</p></section>
-    <section class="wf-card" data-focus-active hidden><h2 data-focus-title></h2><div class="wf-timer" data-focus-timer></div><p data-focus-state></p><div class="wf-controls" data-focus-actions></div></section>
+    <section class="wf-card" data-focus-active hidden>
+      <header class="wf-focus-heading"><h2 data-focus-title></h2><span class="wf-focus-phase" data-focus-phase role="status"></span></header>
+      <div class="wf-timer" data-focus-timer></div><p data-focus-state></p>
+      <progress class="wf-focus-progress" aria-label="专注目标进度" data-focus-progress hidden></progress>
+      <div class="wf-controls" data-focus-actions></div>
+    </section>
     <p class="wf-status" data-focus-status role="status"></p>
     <section class="wf-card" data-focus-completion hidden><h2>任务做完了吗？</h2><div data-focus-completion-action></div></section>
     <section class="wf-card" data-focus-local hidden><h2>本机记录</h2><div class="wf-list" data-focus-local-list></div><div class="wf-controls" data-focus-sync-actions></div></section>
     <section class="wf-card"><h2>已同步记录</h2><div class="wf-list" data-focus-list></div><div data-focus-more hidden></div></section></div>`;
   review.innerHTML = `<div class="wf-page"><header class="wf-head"><h1>回顾</h1><div data-review-refresh></div></header>
     <section class="wf-card"><div class="wf-controls"><label>范围<select class="wf-input" data-review-period><option value="day">一天</option><option value="week">一周</option></select></label>
-    <label>日期<input class="wf-input" type="date" data-review-date></label></div><p data-review-window></p><div class="wf-stat-grid" data-review-totals></div></section>
+    <label>日期<input class="wf-input" type="date" data-review-date></label></div><p data-review-window></p><div class="wf-stat-grid" data-review-totals></div>
+    <section class="wf-review-trend" data-review-trend aria-label="本周专注与完成趋势" hidden></section></section>
     <p class="wf-status" data-review-status role="status"></p><section class="wf-card"><h2>统计明细</h2><div class="wf-list" data-review-details></div></section>
     <section class="wf-card"><h2>回顾笔记</h2><textarea class="wf-input wf-note" maxlength="1500" aria-label="回顾笔记" placeholder="记下今天的收获，仅保存在这台电脑。" data-review-note></textarea><div data-review-save></div></section></div>`;
 
@@ -143,9 +149,15 @@
     const anchor = active.local ? localLive : live;
     const elapsed = active.confirmed_elapsed_ms + (sameSegment(anchor, active) ? anchor.elapsed : 0);
     f("timer").textContent = duration(elapsed);
-    const state = f("state");
+    const progress = f("progress");
+    progress.hidden = !active.target_ms;
+    if (active.target_ms) {
+      progress.max = active.target_ms;
+      progress.value = Math.min(elapsed, active.target_ms);
+    }
     if (active.state === "running" && sameSegment(anchor, active) && active.target_ms && elapsed >= active.target_ms) {
-      state.textContent = `${active.local ? "仅本机 · " : ""}已达目标，计时继续。`;
+      const detail = `${active.local ? "仅本机记录" : "联网记录"} · 已达目标，计时继续`;
+      if (f("state").textContent !== detail) f("state").textContent = detail;
     }
   }
 
@@ -181,32 +193,61 @@
     return node;
   }
 
-  function paintFocus() {
+  function focusCommand(title, command, primary = false) {
+    const control = button(title, () => {
+      if (!control.hasAttribute("aria-disabled")) void operate(command);
+    }, primary);
+    control.dataset.focusCommand = command;
+    return control;
+  }
+
+  function paintFocus({ feedback = false } = {}) {
+    const command = focus.contains(document.activeElement) ? document.activeElement.dataset.focusCommand : null;
     const current = displayedRecord();
     const active = current && current.state !== "ended";
     const ownsSegment = current?.current_device_id === device;
+    const activeCard = f("active");
+    const previousPhase = activeCard.dataset.phase;
     f("start").hidden = Boolean(active);
-    f("active").hidden = !active;
-    f("start-action").querySelector("button").disabled = !device || pending || syncBusy ||
+    activeCard.hidden = !active;
+    const startButton = f("start-action").querySelector("button");
+    const startBlocked = !device || pending || syncBusy ||
       (f("mode").value === "offline" && !localReady) || (f("mode").value === "online" && Boolean(getSaved(key("focus-operation"))));
+    if (startBlocked) startButton.setAttribute("aria-disabled", "true");
+    else startButton.removeAttribute("aria-disabled");
     f("completion").hidden = !completionTask || Boolean(active) || !app.completeFocusTask;
     paintLocalList();
-    if (!active) return;
+    if (!active) {
+      delete activeCard.dataset.phase;
+      if (command && tab === "focus") (f("completion").hidden ? startButton : complete).focus({ preventScroll: true });
+      if (feedback && previousPhase && tab === "focus" && !document.hidden) {
+        app.playMotion?.(f("status"), "focus-ended", [{ opacity: .65 }, { opacity: 1 }], 160);
+      }
+      return;
+    }
     const name = current.local ? taskTitle(current.task_id) : current.task_title;
     const anchor = current.local ? localLive : live;
+    const phase = current.state === "paused" ? "paused" : sameSegment(anchor, current) ? "running" :
+      ownsSegment ? "interrupted" : "remote";
+    const phaseLabel = { paused: "已暂停", running: "计时中", interrupted: "计时中断", remote: "其他设备计时" }[phase];
+    activeCard.dataset.phase = phase;
+    if (f("phase").textContent !== phaseLabel) f("phase").textContent = phaseLabel;
     f("title").textContent = name ?? "关联任务不可用";
-    const mode = current.local ? "仅本机 · " : "";
-    f("state").textContent = mode + (current.state === "paused" ? "已暂停" : sameSegment(anchor, current) ?
-      `计时中${current.target_ms ? ` · 目标 ${current.target_ms / 60000} 分钟` : ""}` :
-      ownsSegment ? "计时曾中断，未核实的时长不计入。" : "正在另一台设备计时。");
+    const mode = current.local ? "仅本机记录" : "联网记录";
+    f("state").textContent = phase === "interrupted" ? `${mode} · 未核实的时长不计入` :
+      mode + (current.target_ms ? ` · 目标 ${current.target_ms / 60000} 分钟` : "");
     const actions = [];
-    if (current.state === "paused") actions.push(button("继续", () => operate("resume"), true));
-    if (current.state === "running" && ownsSegment) actions.push(button("暂停", () => operate("pause"), true));
-    actions.push(button(ownsSegment || current.state === "paused" ? "结束" : "结束另一台设备的专注", () => operate("end")));
-    for (const action of actions) action.disabled = pending || syncBusy || !device ||
-      (!current.local && Boolean(getSaved(key("focus-operation"))));
+    if (current.state === "paused") actions.push(focusCommand("继续", "resume", true));
+    if (current.state === "running" && ownsSegment) actions.push(focusCommand("暂停", "pause", true));
+    actions.push(focusCommand(ownsSegment || current.state === "paused" ? "结束" : "结束另一台设备的专注", "end"));
+    const blocked = pending || syncBusy || !device || (!current.local && Boolean(getSaved(key("focus-operation"))));
+    if (blocked) for (const action of actions) action.setAttribute("aria-disabled", "true");
     f("actions").replaceChildren(...actions);
+    if (command && tab === "focus") (actions.find(action => action.dataset.focusCommand === command) ?? actions[0]).focus({ preventScroll: true });
     paintTimer();
+    if (feedback && phase !== previousPhase && tab === "focus" && !document.hidden) {
+      app.playMotion?.(f("phase"), "focus-phase", [{ opacity: .65 }, { opacity: 1 }], 160);
+    }
   }
 
   function updateTaskOptions(tasks = []) {
@@ -529,9 +570,13 @@
     }
     if (kind === "end" && !window.confirm("结束这次专注并保存已确认的计时？")) return;
     if (active?.local || (kind === "start" && f("mode").value === "offline")) {
-      try { operateLocal(kind, kind === "start" ? null : active, reason); }
-      catch (error) { f("status").textContent = error.message; }
-      paintFocus();
+      try {
+        operateLocal(kind, kind === "start" ? null : active, reason);
+        paintFocus({ feedback: !reason });
+      } catch (error) {
+        f("status").textContent = error.message;
+        paintFocus();
+      }
       return;
     }
     if (getSaved(key("focus-operation", scope))) {
@@ -561,6 +606,7 @@
   async function submitOnline(scope, epoch, cached, send) {
     const { recordId, payload } = cached;
     const taskId = record?.record_id === recordId ? record.task_id : null;
+    let confirmed = false;
     pending = true;
     ++focusLoad;
     paintFocus();
@@ -593,6 +639,7 @@
       localStorage.removeItem(key("focus-operation", scope));
       if (payload.kind === "end") completionTask = taskId;
       f("status").textContent = payload.kind === "end" ? "已保存，可在回顾中查看。" : payload.kind === "delete" ? "已删除专注记录。" : "";
+      confirmed = true;
     } catch (error) {
       if (!sameOwner(scope, epoch)) return;
       if (!send && isMissingOperation(error)) saveOnline(scope, { ...cached, dispatch: "not_found" });
@@ -601,7 +648,7 @@
     } finally {
       if (sameOwner(scope, epoch)) {
         pending = false;
-        paintFocus();
+        paintFocus({ feedback: confirmed });
         await loadFocus({ keepStatus: true });
       }
     }
@@ -618,7 +665,75 @@
     await loadFocus();
   }
 
-  async function loadReview() {
+  function reviewSeriesRow(series, title, detail) {
+    const item = row(title, detail);
+    item.dataset.reviewSeries = series;
+    return item;
+  }
+
+  function reviewDayElapsed(allocation, start, end) {
+    const stamp = allocation.interval.started_at;
+    const intervalStart = Date.parse(stamp);
+    // Date truncates sub-millisecond precision. Preserve the same clipped
+    // elapsed time as the server when an interval crosses a local midnight.
+    const remainder = Number((stamp.match(/\.(\d+)/)?.[1] ?? "").padEnd(6, "0").slice(3, 6));
+    const left = Math.max(allocation.clip_from_us, (start - intervalStart) * 1000 - remainder);
+    const right = Math.min(allocation.clip_to_us, (end - intervalStart) * 1000 - remainder);
+    if (right <= left) return 0;
+    const span = BigInt(allocation.span_us);
+    const elapsed = BigInt(allocation.interval.elapsed_ms);
+    return Number(elapsed * BigInt(right) / span - elapsed * BigInt(left) / span);
+  }
+
+  function paintReviewTrend(stats) {
+    const trend = r("trend");
+    if (stats.period !== "week" || !stats.totals.confirmed_elapsed_ms && !stats.totals.current_completed_count) return;
+    const dayMs = 86400000;
+    const first = Date.parse(stats.period_start);
+    const label = new Intl.DateTimeFormat("zh-CN", { timeZone: "Asia/Shanghai", month: "numeric", day: "numeric", weekday: "short" });
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const start = first + index * dayMs, end = start + dayMs;
+      return { label: label.format(start),
+        focus: stats.focus_intervals.reduce((total, item) => total + reviewDayElapsed(item, start, end), 0),
+        completed: stats.completed_tasks.filter(item => {
+          const completedAt = Date.parse(item.completed_at);
+          return start <= completedAt && completedAt < end;
+        }).length };
+    });
+    const peakFocus = Math.max(1, ...days.map(day => day.focus));
+    const peakCompleted = Math.max(1, ...days.map(day => day.completed));
+    const heading = document.createElement("h3");
+    heading.textContent = "一周趋势";
+    const timeline = document.createElement("ul");
+    timeline.className = "wf-review-days";
+    for (const day of days) {
+      const item = document.createElement("li");
+      const date = document.createElement("strong");
+      date.textContent = day.label;
+      item.append(date);
+      for (const [series, text, value, peak] of [["focus", `专注 ${duration(day.focus)}`, day.focus, peakFocus],
+        ["completed", `完成 ${day.completed} 项`, day.completed, peakCompleted]]) {
+        const cell = document.createElement("div");
+        cell.className = "wf-review-measure";
+        cell.dataset.reviewSeries = series;
+        const title = document.createElement("span");
+        title.textContent = text;
+        const track = document.createElement("div");
+        track.className = "wf-review-track";
+        track.setAttribute("aria-hidden", "true");
+        const bar = document.createElement("i");
+        bar.style.inlineSize = `${100 * value / peak}%`;
+        track.append(bar);
+        cell.append(title, track);
+        item.append(cell);
+      }
+      timeline.append(item);
+    }
+    trend.replaceChildren(heading, timeline);
+    trend.hidden = false;
+  }
+
+  async function loadReview({ feedback = false } = {}) {
     const scope = userId();
     if (!scope || !reviewDate) return;
     const epoch = ownerEpoch;
@@ -626,16 +741,19 @@
     r("status").textContent = "正在读取统计…";
     r("totals").replaceChildren();
     r("details").replaceChildren();
+    r("trend").hidden = true;
+    r("trend").replaceChildren();
     r("window").textContent = "";
     r("note").value = getSaved(key(`review-${reviewPeriod}-${reviewDate}`, scope)) ?? "";
     try {
       const stats = await request(`/api/v1/reviews?${new URLSearchParams({ period: reviewPeriod, anchor: reviewDate })}`);
       if (!sameOwner(scope, epoch) || sequence !== reviewLoad) return;
-      const items = [["已确认专注", duration(stats.totals.confirmed_elapsed_ms)],
-        ["期间完成", `${stats.totals.current_completed_count} 项`], ["当前待安排", `${stats.totals.current_unscheduled_count} 项`]];
-      r("totals").replaceChildren(...items.map(([label, value]) => {
+      const items = [["focus", "已确认专注", duration(stats.totals.confirmed_elapsed_ms)],
+        ["completed", "期间完成", `${stats.totals.current_completed_count} 项`], ["pending", "当前待安排", `${stats.totals.current_unscheduled_count} 项`]];
+      r("totals").replaceChildren(...items.map(([series, label, value]) => {
         const node = document.createElement("div");
         node.className = "wf-stat";
+        node.dataset.reviewSeries = series;
         const title = document.createElement("span");
         const number = document.createElement("strong");
         title.textContent = label;
@@ -644,13 +762,21 @@
         return node;
       }));
       r("window").textContent = `${when(stats.period_start)} 至 ${when(stats.period_end)} · 北京时间`;
-      const rows = [...stats.completed_tasks.map(item => row(item.title, "已完成")),
-        ...stats.focus_intervals.map(item => row(item.task_title ?? "专注记录", duration(item.allocated_elapsed_ms))),
-        ...stats.unscheduled_tasks.map(item => row(item.title, "待安排"))];
-      if (stats.totals.unknown_gap_count) rows.push(row("未确认的计时片段", `${stats.totals.unknown_gap_count} 段未计入统计`));
-      if (!rows.length) rows.push(row("这段时间暂无统计记录", "可调整日期范围。"));
+      const rows = [...stats.completed_tasks.map(item => reviewSeriesRow("completed", item.title, "已完成")),
+        ...stats.focus_intervals.map(item => reviewSeriesRow("focus", item.task_title ?? "专注记录", `专注 · ${duration(item.allocated_elapsed_ms)}`)),
+        ...stats.unscheduled_tasks.map(item => reviewSeriesRow("pending", item.title, "待安排"))];
+      if (stats.totals.unknown_gap_count) rows.push(reviewSeriesRow("unknown", "未确认的计时片段", `${stats.totals.unknown_gap_count} 段未计入统计`));
+      if (!rows.length) {
+        const empty = row("这段时间暂无统计记录", "可调整日期范围。");
+        empty.classList.add("wf-review-empty");
+        rows.push(empty);
+      }
       r("details").replaceChildren(...rows);
+      paintReviewTrend(stats);
       r("status").textContent = "";
+      if (feedback && tab === "review") {
+        app.playMotion?.(r("totals"), "review-period", [{ opacity: .74 }, { opacity: 1 }], 160);
+      }
     } catch (error) { if (sameOwner(scope, epoch) && sequence === reviewLoad) r("status").textContent = error.message; }
   }
 
@@ -678,7 +804,7 @@
   }
 
   f("refresh").append(button("刷新与核对", () => checkFocus()));
-  f("start-action").append(button("开始专注", () => operate("start"), true));
+  f("start-action").append(focusCommand("开始专注", "start", true));
   f("more").append(button("加载更多记录", loadMoreHistory));
   const complete = button("标记任务完成", async () => {
     const scope = userId();
@@ -696,9 +822,9 @@
   });
   f("task").addEventListener("change", () => { selectedTask = null; });
   r("refresh").append(button("刷新", loadReview));
-  r("period").addEventListener("change", () => { reviewPeriod = r("period").value; void loadReview(); });
+  r("period").addEventListener("change", () => { reviewPeriod = r("period").value; void loadReview({ feedback: true }); });
   r("date").value = reviewDate;
-  r("date").addEventListener("change", () => { reviewDate = r("date").value; void loadReview(); });
+  r("date").addEventListener("change", () => { reviewDate = r("date").value; void loadReview({ feedback: true }); });
   r("save").append(button("保存笔记", () => {
     if (!userId() || !reviewDate) return;
     localStorage.setItem(key(`review-${reviewPeriod}-${reviewDate}`), JSON.stringify(r("note").value));

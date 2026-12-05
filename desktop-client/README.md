@@ -1,6 +1,6 @@
-# 行简 Windows 桌面版 V2.0
+# 行简 Windows 桌面版 V3.0
 
-适用于 Windows x64。解压 `CampusFlow-Windows-x64-V2.0.zip` 后，打开 `CampusFlow.exe`。
+适用于 Windows x64。解压 `CampusFlow-Windows-x64-V3.0.zip` 后，打开 `CampusFlow.exe`。
 
 1. 首次启动默认填写 `http://47.93.112.200:8000`，点击「连接」。可改成兼容的 HTTP 或 HTTPS 服务地址，本地开发可填写 `http://127.0.0.1:8000`。地址可带端口，服务入口应部署在站点根路径。
 2. 使用该服务器上的行简账号登录。软件包内置与 Web 同源的界面，课表、任务与会话由填写的服务器提供。服务器需兼容当前行简的 API。

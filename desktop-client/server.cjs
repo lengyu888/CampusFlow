@@ -55,11 +55,14 @@ function allowedKnowledgeSource(address) {
   return Boolean(url && !url.username && !url.password && !url.port);
 }
 
-async function loadAssets(folder) {
+async function loadAssets(folder, version = '') {
+  const versionLabel = /^\d+\.\d+\.\d+$/.test(version) ? `V${version.replace(/\.0$/, '')}` : '';
   return new Map(await Promise.all(files.map(async (file) => {
     const source = await readFile(path.join(folder, file));
     const body = file === 'index.html'
-      ? Buffer.from(source.toString('utf8').replace(/<html\b([^>]*)>/, '<html$1 data-platform="windows">'))
+      ? Buffer.from(source.toString('utf8')
+        .replace(/<html\b([^>]*)>/, '<html$1 data-platform="windows">')
+        .replace('<!-- desktop-version -->', versionLabel))
       : source;
     const type = assetTypes[path.extname(file)];
     return [file === 'index.html' ? '/' : `/static/${file}`, { body: body.toString('base64'), type }];

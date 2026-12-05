@@ -5,26 +5,58 @@ import { JSDOM } from 'jsdom';
 
 const root = new URL('../../src/campusflow_agent/web/', import.meta.url);
 const read = file => readFileSync(new URL(file, root), 'utf8');
-function environment(saved) {
+function environment(saved, platform) {
   const dom = new JSDOM(read('index.html'), { url: 'http://127.0.0.1:8000/', runScripts: 'outside-only' });
+  if (platform) dom.window.document.documentElement.dataset.platform = platform;
   if (saved !== undefined) dom.window.localStorage.setItem('campusflow.theme', saved);
   dom.window.eval(read('theme.js'));
   dom.window.document.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
   return dom;
 }
 
-test('Windows restores and switches the same themes as the Web', () => {
-  const dom = new JSDOM(read('index.html'), { url: 'http://127.0.0.1:8000/', runScripts: 'outside-only' });
+function applyPalette(dom) {
+  const style = dom.window.document.createElement('style');
+  style.textContent = read('themes.css');
+  dom.window.document.head.append(style);
+}
+
+test('Windows restores and switches between the original desktop palettes', () => {
+  const dom = environment('ios-blue', 'windows');
   const { document, localStorage } = dom.window;
-  document.documentElement.dataset.platform = 'windows';
-  localStorage.setItem('campusflow.theme', 'ios-blue');
-  dom.window.eval(read('theme.js'));
-  document.dispatchEvent(new dom.window.Event('DOMContentLoaded'));
+  applyPalette(dom);
+  const palette = () => dom.window.getComputedStyle(document.documentElement);
+  const dark = document.querySelector('[data-theme-choice="ios-blue"]');
+  const light = document.querySelector('[data-theme-choice="paper-green"]');
   assert.equal(document.documentElement.dataset.theme, 'ios-blue');
-  assert.equal(document.querySelector('[data-theme-choice="ios-blue"]').getAttribute('aria-pressed'), 'true');
-  document.querySelector('[data-theme-choice="paper-green"]').click();
+  assert.equal(dark.getAttribute('aria-pressed'), 'true');
+  assert.equal(dark.querySelector('strong').textContent, '高级');
+  assert.equal(light.querySelector('strong').textContent, '清新');
+  assert.equal(palette().colorScheme, 'dark');
+  assert.equal(palette().getPropertyValue('--cf-accent').trim(), '#d9b97a');
+  light.click();
   assert.equal(document.documentElement.dataset.theme, 'paper-green');
   assert.equal(localStorage.getItem('campusflow.theme'), 'paper-green');
+  assert.equal(palette().colorScheme, 'light');
+  assert.equal(palette().getPropertyValue('--cf-accent').trim(), '#0b8468');
+  const reopened = environment(localStorage.getItem('campusflow.theme'), 'windows');
+  assert.equal(reopened.window.document.querySelector('[data-theme-choice="paper-green"]').getAttribute('aria-pressed'), 'true');
+  dom.window.close();
+  reopened.window.close();
+});
+
+test('Web still uses its existing light and dark palettes and labels', () => {
+  const dom = environment('ios-blue');
+  const { document } = dom.window;
+  applyPalette(dom);
+  const palette = () => dom.window.getComputedStyle(document.documentElement);
+  assert.equal(document.querySelector('[data-theme-choice="ios-blue"] strong').textContent, '高级');
+  assert.equal(document.querySelector('[data-theme-choice="paper-green"] strong').textContent, '清新');
+  assert.match(document.getElementById('themeStatus').textContent, /高级.*此浏览器/);
+  assert.equal(palette().colorScheme, 'dark');
+  assert.equal(palette().getPropertyValue('--cf-accent').trim(), '#d9b97a');
+  document.querySelector('[data-theme-choice="paper-green"]').click();
+  assert.equal(palette().colorScheme, 'light');
+  assert.equal(palette().getPropertyValue('--cf-accent').trim(), '#0b8468');
   dom.window.close();
 });
 

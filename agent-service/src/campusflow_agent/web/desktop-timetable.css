@@ -67,6 +67,16 @@
 #windowsTimetableRoot .wt-row button { grid-column: 2; grid-row: 1 / span 3; align-self: center; }
 #windowsTimetableRoot .wt-time { color: var(--cf-accent-strong); font-size: .84rem; font-variant-numeric: tabular-nums; }
 #windowsTimetableRoot .wt-muted { color: var(--cf-muted); font-size: .82rem; }
+#windowsTimetableRoot .wt-row[data-hue] {
+  margin: 8px 0;
+  padding: 9px 11px;
+  border: 0;
+  border-inline-start: 3px solid var(--hue-bar);
+  border-radius: var(--cf-radius-control);
+  color: var(--hue-ink);
+  background: var(--hue-bg);
+}
+#windowsTimetableRoot .wt-row[data-hue] :is(.wt-time, .wt-muted) { color: inherit; }
 
 #windowsTimetableRoot .wt-dialog { width: min(540px, calc(100vw - 32px)); max-height: min(710px, 92vh); }
 #windowsTimetableRoot .wt-dialog::backdrop { background: var(--cf-scrim); }
