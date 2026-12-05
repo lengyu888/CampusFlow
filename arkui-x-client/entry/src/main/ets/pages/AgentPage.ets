@@ -2296,40 +2296,58 @@ export struct AgentPage {
   }
 
   @Builder
-  private suggestion(title: string, icon: string, prompt: string) {
+  private suggestion(title: string, subtitle: string, icon: string, tint: string, soft: string, prompt: string) {
     Button({ type: ButtonType.Normal }) {
-      Row({ space: 10 }) {
-        AppIcon({ name: icon, iconSize: 19, color: this.palette.secondary })
-        Text(title).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
-          .layoutWeight(1).textAlign(TextAlign.Start).wordBreak(WordBreak.BREAK_WORD)
-        AppIcon({ name: 'plus', iconSize: 16, color: this.palette.accent })
+      Row({ space: 12 }) {
+        Row() {
+          AppIcon({ name: icon, iconSize: 18, color: tint })
+        }.width(36).height(36).justifyContent(FlexAlign.Center).borderRadius(11).backgroundColor(soft)
+        Column({ space: 2 }) {
+          Text(title).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
+            .width('100%').textAlign(TextAlign.Start).wordBreak(WordBreak.BREAK_WORD)
+          Text(subtitle).fontSize(12).fontColor(this.palette.secondary)
+            .width('100%').textAlign(TextAlign.Start).wordBreak(WordBreak.BREAK_WORD)
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        AppIcon({ name: 'chevron', iconSize: 13, color: this.palette.muted })
       }.width('100%')
-    }.width('100%').padding({ left: 14, right: 14, top: 8, bottom: 8 })
-      .constraintSize({ minHeight: MobileRootLayout.controlHeight })
+    }.width('100%').padding({ left: 14, right: 14, top: 10, bottom: 10 })
+      .constraintSize({ minHeight: 58 })
       .backgroundColor(Color.Transparent).borderRadius(0)
-      .accessibilityText(`${title}，填入输入框`)
+      .accessibilityText(`${title}，${subtitle}，填入输入框`)
       .onClick(() => this.choosePrompt(prompt))
   }
 
   @Builder
   private ConversationStart() {
-    Column({ space: 10 }) {
-      Text('试试这些问题').fontSize(20).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
-        .width('100%').wordBreak(WordBreak.BREAK_WORD)
+    Column({ space: 14 }) {
+      Row({ space: 12 }) {
+        Row() {
+          AppIcon({ name: 'sparkles', iconSize: 22, color: '#FFFFFF' })
+        }.width(44).height(44).justifyContent(FlexAlign.Center).borderRadius(14)
+          .linearGradient({ angle: 135, colors: [[this.palette.rootPrimary, 0], [this.palette.accent, 1]] })
+          .shadow({ radius: 12, color: '#1E000000', offsetX: 0, offsetY: 3 })
+        Column({ space: 3 }) {
+          Text('有什么可以帮你？').fontSize(21).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
+            .width('100%').wordBreak(WordBreak.BREAK_WORD)
+          Text('结合课表、待办与校园资料，改动均先生成提案确认').fontSize(13).fontColor(this.palette.secondary)
+            .width('100%').wordBreak(WordBreak.BREAK_WORD)
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+      }.width('100%').padding({ top: 4, bottom: 2 })
       Column() {
-        this.suggestion('安排一次复习', 'calendar',
+        this.suggestion('安排一次复习', '按今日课程空档生成待确认提案', 'calendar', this.palette.accent, this.palette.accentSoft,
           '根据我今天的课程和待办，找一段合适的空闲时间安排复习，先生成待确认的提案。')
-        Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 43 })
-        this.suggestion('制定一周复习计划', 'skills',
+        Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 62, right: 14 })
+        this.suggestion('制定一周复习计划', '拆解近期里程碑、时段与提醒', 'skills', this.palette.courseInk, this.palette.courseSoft,
           '结合我的近期课程，帮我制定一周复习计划，分解为里程碑和待办，先生成提案。')
-        Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 43 })
-        this.suggestion('查校园资料', 'book',
+        Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 62, right: 14 })
+        this.suggestion('查校园资料', '检索校方权威指南并附出处', 'book', this.palette.success, this.palette.successSoft,
           '请查校园资料库，告诉我在校外怎样访问图书馆的数据库，并附上资料出处。')
-        Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 43 })
-        this.suggestion('看看我的校园安排', 'classroom',
+        Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 62, right: 14 })
+        this.suggestion('看看我的校园安排', '串联已同步课表与近期关注项', 'classroom', this.palette.warning, this.palette.warningSoft,
           '查看我已同步的校园信息，结合最近的课表，提醒我接下来需要关注的事项。')
       }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius).clip(true)
         .border({ width: 0.5, color: this.palette.line })
+        .shadow({ radius: 14, color: '#0A000000', offsetX: 0, offsetY: 3 })
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -2989,7 +3007,7 @@ export struct AgentPage {
             MobileRootLayout.controlHeight : 2 * MobileRootLayout.controlHeight)
             .height(this.composerExpanded ? 2 * MobileRootLayout.controlHeight : MobileRootLayout.controlHeight)
         }.layoutWeight(1).padding(4).alignItems(VerticalAlign.Bottom)
-          .backgroundColor(this.palette.field).borderRadius(MobileRootLayout.surfaceRadius)
+          .backgroundColor(this.palette.field).borderRadius(24)
           .border({ width: 1, color: this.palette.line })
       }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: 8, bottom: 8 })
         .alignItems(VerticalAlign.Bottom)

@@ -952,18 +952,24 @@ export struct ProfilePage {
         Column({ space: 12 }) {
           if (this.section.length === 0) {
           Row({ space: 14 }) {
-            Text(this.user.display_name.slice(0, 1)).fontSize(21).fontWeight(FontWeight.Bold).fontColor(this.palette.onAccent)
-              .width(52).constraintSize({ minHeight: 52 }).textAlign(TextAlign.Center).backgroundColor(this.palette.rootPrimary).borderRadius(26)
+            Row() {
+              Text(this.user.display_name.slice(0, 1)).fontSize(21).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
+            }.width(54).height(54).justifyContent(FlexAlign.Center)
+              .linearGradient({ angle: 135, colors: [[this.palette.rootPrimary, 0], [this.palette.accent, 1]] })
+              .borderRadius(27).shadow({ radius: 12, color: '#1E000000', offsetX: 0, offsetY: 3 })
             Column({ space: 4 }) {
               Text(this.user.display_name).fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Bold).fontColor(this.palette.ink).width('100%')
               Text(this.user.email).fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%').wordBreak(WordBreak.BREAK_ALL)
               if ((this.user.campus ?? '').length > 0 || (this.user.school ?? '').length > 0) {
                 Text(`${this.user.school ?? ''}${(this.user.school ?? '').length > 0 && (this.user.campus ?? '').length > 0 ? ' · ' : ''}${this.user.campus ?? ''}`)
-                  .fontSize(12).fontColor(this.palette.accent).width('100%').wordBreak(WordBreak.BREAK_WORD)
+                  .fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.palette.accent)
+                  .padding({ left: 8, right: 8, top: 3, bottom: 3 }).backgroundColor(this.palette.accentSoft).borderRadius(99)
+                  .wordBreak(WordBreak.BREAK_WORD)
               }
             }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-          }.width('100%').padding(16).backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
+          }.width('100%').padding(16).backgroundColor(this.palette.surface).borderRadius(20)
             .border({ width: 0.5, color: this.palette.line })
+            .shadow({ radius: 12, color: '#08000000', offsetX: 0, offsetY: 2 })
           this.SettingsHome()
           }
           if (this.section.length > 0) {
@@ -1000,9 +1006,10 @@ export struct ProfilePage {
             Column({ space: 16 }) {
               Text('主题').fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Medium)
                 .fontColor(this.palette.ink).width('100%')
-              Row({ space: 12 }) {
+              Row({ space: 8 }) {
                 this.themeChoice('ios-blue', '清透蓝', '轻盈明亮，清晰聚焦')
                 this.themeChoice('paper-green', '纸页绿', '温和纸色，安静阅读')
+                this.themeChoice('night-ink', '夜幕黑', '深邃护眼，夜间专注')
               }.width('100%').alignItems(VerticalAlign.Top)
               Row({ space: 12 }) {
                 Column({ space: 4 }) {

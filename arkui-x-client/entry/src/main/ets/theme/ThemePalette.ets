@@ -1,6 +1,6 @@
 import { AppTheme } from './AppTheme';
 
-export type AppThemeId = 'paper-green' | 'ios-blue';
+export type AppThemeId = 'paper-green' | 'ios-blue' | 'night-ink';
 
 // Flat immutable value objects: replacing the AppStorage value notifies every @StorageLink.
 export interface ThemePalette {
@@ -24,6 +24,36 @@ export const THEME_ID_KEY: string = 'campusflowThemeId';
 export const DEFAULT_THEME_ID: AppThemeId = 'ios-blue';
 
 export function themePalette(id: string): ThemePalette {
+  if (id === 'night-ink') {
+    return {
+      id: 'night-ink', name: '夜幕黑',
+      canvas: '#0E1117', surface: '#171C26',
+      ink: '#F2F5FA', secondary: '#9BA5B7',
+      accent: '#4DA3FF', accentSoft: '#192B44',
+      onAccent: '#FFFFFF', line: '#273042',
+      outline: '#6F7B91', terracotta: '#F09456',
+      success: '#42C767', successSoft: '#173123',
+      warning: '#F5A524', warningSoft: '#332714',
+      danger: '#FF6B72', dangerSoft: '#381B20',
+      dangerOutline: '#6B343D', warningOutline: '#664D25',
+      focus: '#4DA3FF', pressed: '#2E7CF6', pressedSoft: '#213858',
+      disabledContent: '#687387', disabledSurface: '#1E2431',
+      rootWash: '#15223B', rootPrimary: '#2E7CF6',
+      courseInk: '#ACA4FF', courseSoft: '#252347',
+      spotlightStart: '#342D8C', spotlightEnd: '#5448C2',
+      bg: '#0E1117', field: '#202736',
+      muted: '#8B95A7', quiet: '#9BA5B7',
+      blue: '#4DA3FF', actionBlue: '#4DA3FF', blueSoft: '#192B44',
+      green: '#42C767', greenSoft: '#173123',
+      orange: '#F5A524', orangeSoft: '#332714',
+      red: '#FF6B72', redSoft: '#381B20',
+      separator: '#273042',
+      pageInset: AppTheme.pageInset, sectionGap: AppTheme.sectionGap, cardInset: AppTheme.cardInset,
+      cardRadius: AppTheme.cardRadius, controlRadius: AppTheme.controlRadius,
+      pageTitle: AppTheme.pageTitle, sectionTitle: AppTheme.sectionTitle,
+      bodySize: AppTheme.bodySize, metaSize: AppTheme.metaSize
+    };
+  }
   const blue = id === 'ios-blue';
   return {
     id: blue ? 'ios-blue' : 'paper-green', name: blue ? '清透蓝' : '纸页绿',
@@ -41,9 +71,9 @@ export function themePalette(id: string): ThemePalette {
     pressedSoft: blue ? '#D4E7FF' : AppTheme.pressedSoft,
     disabledContent: blue ? '#74747E' : AppTheme.disabledContent,
     disabledSurface: blue ? '#E5E5EA' : AppTheme.disabledSurface,
-    rootWash: blue ? '#DFEAFC' : '#E4ECDD', rootPrimary: blue ? '#0867CB' : AppTheme.accent,
+    rootWash: blue ? '#DCE9FC' : '#E4ECDD', rootPrimary: blue ? '#0867CB' : AppTheme.accent,
     courseInk: blue ? '#4C47AD' : '#8A4B32', courseSoft: blue ? '#ECE9FA' : '#F2E7DF',
-    spotlightStart: blue ? '#4238A4' : '#84432C', spotlightEnd: blue ? '#5B51C4' : '#A16046',
+    spotlightStart: blue ? '#3F35A6' : '#84432C', spotlightEnd: blue ? '#5D52CB' : '#A46147',
     bg: blue ? '#F2F2F7' : AppTheme.bg, field: blue ? '#F2F2F7' : AppTheme.field,
     muted: blue ? '#63636E' : AppTheme.muted, quiet: blue ? '#565865' : AppTheme.quiet,
     blue: blue ? '#007AFF' : AppTheme.blue, actionBlue: blue ? '#007AFF' : AppTheme.actionBlue,
@@ -60,7 +90,7 @@ export function themePalette(id: string): ThemePalette {
 }
 
 export function validThemeId(value: string | undefined): AppThemeId {
-  return value === 'ios-blue' || value === 'paper-green' ? value : DEFAULT_THEME_ID;
+  return value === 'ios-blue' || value === 'paper-green' || value === 'night-ink' ? value : DEFAULT_THEME_ID;
 }
 
 let initialized: boolean = false;

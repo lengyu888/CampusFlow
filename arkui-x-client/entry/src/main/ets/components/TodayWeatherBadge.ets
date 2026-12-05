@@ -119,8 +119,10 @@ export struct TodayWeatherBadge {
           color: this.forecast?.condition === '晴' ? this.palette.warning : this.palette.accent })
         Text(this.temperatures()).fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.palette.secondary)
           .maxLines(1)
-      }.padding({ left: 8, right: 8, top: 4, bottom: 4 })
-        .backgroundColor(this.palette.surface).borderRadius(14)
+      }.padding({ left: 10, right: 10, top: 5, bottom: 5 })
+        .backgroundColor(this.palette.surface).borderRadius(99)
+        .border({ width: 0.5, color: this.palette.line })
+        .shadow({ radius: 8, color: '#0A000000', offsetX: 0, offsetY: 2 })
         .accessibilityText(`今日预报气温：${this.temperatures()}`)
     }
   }

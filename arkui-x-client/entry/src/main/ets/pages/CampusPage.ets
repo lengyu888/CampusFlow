@@ -180,18 +180,21 @@ export struct CampusPage {
       Row({ space: 14 }) {
         Row() {
           AppIcon({ name: 'route', iconSize: 25, color: this.palette.rootPrimary })
-        }.width(46).height(46).justifyContent(FlexAlign.Center)
-          .backgroundColor(this.palette.surface).borderRadius(14)
+        }.width(48).height(48).justifyContent(FlexAlign.Center)
+          .backgroundColor('#FFFFFF').borderRadius(15)
         Column({ space: 4 }) {
-          Text('校园导航').fontSize(21).fontWeight(FontWeight.Bold).fontColor(this.palette.onAccent)
+          Text('校园导航').fontSize(21).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
             .width('100%').textAlign(TextAlign.Start)
-          Text('查找地点与步行路线').fontSize(this.palette.metaSize).fontColor(this.palette.onAccent)
+          Text('查找地点与真实路网步行路线').fontSize(this.palette.metaSize).fontColor('#EBFFFFFF')
             .width('100%').textAlign(TextAlign.Start).wordBreak(WordBreak.BREAK_WORD)
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
-        AppIcon({ name: 'chevron', iconSize: 15, color: this.palette.onAccent })
+        Row() {
+          AppIcon({ name: 'chevron', iconSize: 14, color: '#FFFFFF' })
+        }.width(30).height(30).justifyContent(FlexAlign.Center).backgroundColor('#24FFFFFF').borderRadius(15)
       }.width('100%')
-    }.width('100%').constraintSize({ minHeight: 88 }).padding(this.palette.cardInset)
-      .backgroundColor(this.palette.rootPrimary).borderRadius(MobileRootLayout.surfaceRadius)
+    }.width('100%').constraintSize({ minHeight: 92 }).padding(18)
+      .linearGradient({ angle: 118, colors: [[this.palette.rootPrimary, 0], [this.palette.accent, 1]] })
+      .borderRadius(24).shadow({ radius: 18, color: '#22000000', offsetX: 0, offsetY: 5 })
       .accessibilityText('校园导航，查找地点与步行路线').onClick(() => this.onOpenRoute())
   }
 
@@ -215,7 +218,8 @@ export struct CampusPage {
             CampusKnowledgePanel({ baseUrl: this.baseUrl, token: this.token, campusScope: this.campusIdentity(), active: this.active && this.knowledgeExpanded })
               .visibility(this.knowledgeExpanded ? Visibility.Visible : Visibility.None)
           }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
-            .border({ width: 0.5, color: this.palette.line }).clip(true)
+            .border({ width: 0.5, color: this.palette.line })
+            .shadow({ radius: 12, color: '#08000000', offsetX: 0, offsetY: 2 }).clip(true)
         }.width('100%').alignItems(HorizontalAlign.Start)
         Column({ space: 6 }) {
           AppSectionHeader({ title: '扩展与天气' })
@@ -223,7 +227,8 @@ export struct CampusPage {
             AppActionRow({ icon: 'skills', title: '能力管理', divider: true, onAction: () => this.onOpenSkills() })
             this.WeatherRow()
           }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
-            .border({ width: 0.5, color: this.palette.line }).clip(true)
+            .border({ width: 0.5, color: this.palette.line })
+            .shadow({ radius: 12, color: '#08000000', offsetX: 0, offsetY: 2 }).clip(true)
         }.width('100%').alignItems(HorizontalAlign.Start)
         InfoDisclosure({ title: '校园数据说明', message: '实时服务使用已连接的校园数据。校园指南提供校方参考资料，每条资料可查看出处。' })
       }.width('100%').alignItems(HorizontalAlign.Start)

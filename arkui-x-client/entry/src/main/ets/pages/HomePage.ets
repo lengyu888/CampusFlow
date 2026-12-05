@@ -381,31 +381,37 @@ export struct HomePage {
   private NextCard(row: () => AgendaRow | null) {
     if (row() !== null) {
       Button({ type: ButtonType.Normal }) {
-        Column({ space: 7 }) {
+        Column({ space: 9 }) {
           Row({ space: 8 }) {
-            AppIcon({ name: row()!.kind === 'course' ? 'book' : 'tasks', iconSize: 17, color: '#FFFFFF' })
-            Text(`${row()!.startMs <= this.nowMs ? '当前' : '接下来'} · ${row()!.kind === 'course' ? '课程' : '待办'}`).fontSize(13)
-              .fontWeight(FontWeight.Medium).fontColor('#FFFFFF').layoutWeight(1)
-            Text(labelNext(row()!, this.nowMs)).fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.palette.courseInk)
-              .padding({ top: 5, bottom: 5, left: 9, right: 9 }).backgroundColor('#FFFFFF').borderRadius(14)
+            Row({ space: 5 }) {
+              AppIcon({ name: row()!.kind === 'course' ? 'book' : 'tasks', iconSize: 15, color: '#FFFFFF' })
+              Text(`${row()!.startMs <= this.nowMs ? '当前' : '接下来'} · ${row()!.kind === 'course' ? '课程' : '待办'}`).fontSize(12)
+                .fontWeight(FontWeight.Medium).fontColor('#FFFFFF')
+            }.padding({ top: 4, bottom: 4, left: 9, right: 10 }).backgroundColor('#26FFFFFF').borderRadius(99)
+            Blank()
+            Text(labelNext(row()!, this.nowMs)).fontSize(12).fontWeight(FontWeight.Bold).fontColor(this.palette.courseInk)
+              .padding({ top: 5, bottom: 5, left: 10, right: 10 }).backgroundColor('#FFFFFF').borderRadius(99)
           }.width('100%')
           Text(row()!.title).fontSize(23).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
             .width('100%').textAlign(TextAlign.Start).wordBreak(WordBreak.BREAK_WORD)
           Row({ space: 7 }) {
-            AppIcon({ name: 'clock', iconSize: 16, color: '#FFFFFF' })
+            AppIcon({ name: 'clock', iconSize: 15, color: '#E8FFFFFF' })
             Text(`${row()!.date !== this.agenda().today ? row()!.date.substring(5) + ' ' : ''}${row()!.startTime}${row()!.endTime.length > 0
               ? '–' + (row()!.endDate !== row()!.date ? row()!.endDate.substring(5) + ' ' : '') + row()!.endTime : ''}`)
-              .fontSize(this.palette.metaSize).fontColor('#FFFFFF').layoutWeight(1).textAlign(TextAlign.Start)
-            Text(row()!.kind === 'course' ? '上课路线' : '任务详情').fontSize(13).fontColor('#FFFFFF')
-            AppIcon({ name: 'chevron', iconSize: 14, color: '#FFFFFF' })
+              .fontSize(this.palette.metaSize).fontColor('#F2FFFFFF').layoutWeight(1).textAlign(TextAlign.Start)
+            Row({ space: 3 }) {
+              Text(row()!.kind === 'course' ? '上课路线' : '任务详情').fontSize(12).fontWeight(FontWeight.Medium).fontColor('#FFFFFF')
+              AppIcon({ name: 'chevron', iconSize: 13, color: '#FFFFFF' })
+            }.padding({ top: 4, bottom: 4, left: 9, right: 7 }).backgroundColor('#22FFFFFF').borderRadius(99)
           }.width('100%')
           if (row()!.location.length > 0) {
-            Text(row()!.location).fontSize(13).fontColor('#FFFFFF')
+            Text(row()!.location).fontSize(13).fontColor('#E0FFFFFF')
               .width('100%').textAlign(TextAlign.Start).wordBreak(WordBreak.BREAK_WORD)
           }
         }.width('100%').alignItems(HorizontalAlign.Start)
-      }.width('100%').padding(15).borderRadius(22)
-        .linearGradient({ angle: 110, colors: [[this.palette.spotlightStart, 0], [this.palette.spotlightEnd, 1]] })
+      }.width('100%').padding(17).borderRadius(24)
+        .linearGradient({ angle: 118, colors: [[this.palette.spotlightStart, 0], [this.palette.spotlightEnd, 1]] })
+        .shadow({ radius: 20, color: '#26000000', offsetX: 0, offsetY: 6 })
         .onClick(() => {
           const current = row(); if (current !== null) { this.nextAction(current); }
         })
@@ -425,8 +431,8 @@ export struct HomePage {
             .fontSize(this.palette.metaSize).fontColor(this.palette.quiet).wordBreak(WordBreak.BREAK_WORD)
         }
       }.width(54).alignItems(HorizontalAlign.Start).padding({ top: 14 })
-      Circle().width(7).height(7).fill(row.kind === 'course' ? this.palette.courseInk :
-        row.done ? this.palette.success : this.palette.accent).margin({ top: 19 })
+      Row().width(4).height(34).borderRadius(2).backgroundColor(row.kind === 'course' ? this.palette.courseInk :
+        row.done ? this.palette.success : this.palette.accent).margin({ top: 15 })
       if (row.taskId !== null) {
         Button({ type: ButtonType.Normal }) {
           Column({ space: 5 }) {
@@ -482,8 +488,9 @@ export struct HomePage {
         this.TimelineRow(row)
         if (index < rows().length - 1) { Divider().color(this.palette.line).margin({ left: 86, right: 16 }) }
       }, (row: AgendaRow) => `${row.id}-${row.done}-${this.dataRevision}`)
-    }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
-      .border({ width: 0.5, color: this.palette.line }).clip(true)
+    }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
+      .border({ width: 0.5, color: this.palette.line })
+      .shadow({ radius: 12, color: '#08000000', offsetX: 0, offsetY: 2 }).clip(true)
   }
 
   @Builder
@@ -626,16 +633,17 @@ export struct HomePage {
       Column({ space: 8 }) {
         Row() {
           AppIcon({ name: icon, iconSize: 18, color: tone() })
-        }.width(32).height(32).justifyContent(FlexAlign.Center).borderRadius(10)
+        }.width(34).height(34).justifyContent(FlexAlign.Center).borderRadius(11)
           .backgroundColor(icon === 'book' ? this.palette.courseSoft : icon === 'clock' ? this.palette.successSoft : this.palette.accentSoft)
-        Text(value()).fontSize(23).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
-          .maxLines(1).minFontSize(17).maxFontSize(23)
-        Text(name).fontSize(13).fontColor(this.palette.secondary).width('100%').textAlign(TextAlign.Start)
+        Text(value()).fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
+          .maxLines(1).minFontSize(17).maxFontSize(24)
+        Text(name).fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.palette.secondary).width('100%').textAlign(TextAlign.Start)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       }.width('100%').alignItems(HorizontalAlign.Start)
-    }.layoutWeight(1).constraintSize({ minHeight: 96 }).padding({ left: 12, right: 10, top: 11, bottom: 11 })
-      .borderRadius(18).backgroundColor(this.palette.surface)
+    }.layoutWeight(1).constraintSize({ minHeight: 100 }).padding({ left: 13, right: 11, top: 12, bottom: 12 })
+      .borderRadius(20).backgroundColor(this.palette.surface)
       .border({ width: 0.5, color: this.palette.line })
+      .shadow({ radius: 12, color: '#09000000', offsetX: 0, offsetY: 3 })
       .accessibilityText(`${name}，${value() === '—' ? '尚未读取' : value()}`).onClick(() => action())
   }
 
@@ -652,11 +660,13 @@ export struct HomePage {
               AppIcon({ name: 'plus', iconSize: 22, color: this.palette.accent })
             }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight).backgroundColor(this.palette.surface)
               .border({ width: 0.5, color: this.palette.line })
+              .shadow({ radius: 10, color: '#0C000000', offsetX: 0, offsetY: 2 })
               .accessibilityText('添加待办，记一件事').onClick(() => this.openCapture())
             Button({ type: ButtonType.Circle }) {
               Text(Array.from(this.user.display_name.trim())[0] ?? '我')
-                .fontSize(17).fontWeight(FontWeight.Medium).fontColor(this.palette.surface)
+                .fontSize(17).fontWeight(FontWeight.Bold).fontColor(this.palette.onAccent)
             }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight).backgroundColor(this.palette.rootPrimary)
+              .shadow({ radius: 12, color: '#1A000000', offsetX: 0, offsetY: 3 })
               .accessibilityText('打开个人设置').onClick(() => this.onOpenProfile())
           }.width('100%')
           Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {

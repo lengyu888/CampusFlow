@@ -1063,6 +1063,7 @@ struct Index {
       }.width('100%').constraintSize({ minHeight: 48 }).justifyContent(FlexAlign.Center)
     }.layoutWeight(1).constraintSize({ minHeight: 50 }).padding(3)
       .backgroundColor(this.selectedTab() === tab ? this.palette.accentSoft : Color.Transparent).borderRadius(24)
+      .border({ width: 0.5, color: this.selectedTab() === tab ? this.palette.line : Color.Transparent })
       .accessibilityText(`${label}${this.selectedTab() === tab ? '，已选中' : ''}`)
       .onClick(() => this.selectTab(tab))
   }
@@ -1148,9 +1149,9 @@ struct Index {
               this.navItem(1, 'sparkles', '助手')
               this.navItem(2, 'calendar', '计划')
               this.navItem(8, 'campus', '校园')
-            }.width('100%').padding(5).backgroundColor(this.palette.surface).borderRadius(28)
+            }.width('100%').padding(5).backgroundColor(this.palette.surface).borderRadius(30)
               .border({ width: 0.5, color: this.palette.line })
-              .shadow({ radius: 18, color: '#12000000', offsetX: 0, offsetY: 4 })
+              .shadow({ radius: 22, color: '#18000000', offsetX: 0, offsetY: 6 })
           }.width('100%').padding({ left: 14, right: 14, top: 4, bottom: 8 })
         }
       }.width('100%').height('100%').backgroundColor(this.palette.bg)

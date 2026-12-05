@@ -129,16 +129,17 @@ export struct LoginPage {
   build() {
     Scroll() {
       Column({ space: 20 }) {
-        Row({ space: 12 }) {
+        Row({ space: 14 }) {
           Row() {
-            AppIcon({ name: 'sparkles', iconSize: 24, color: this.palette.onAccent })
-          }.width(46).height(46).justifyContent(FlexAlign.Center)
-            .backgroundColor(this.palette.rootPrimary).borderRadius(14)
+            AppIcon({ name: 'sparkles', iconSize: 25, color: '#FFFFFF' })
+          }.width(48).height(48).justifyContent(FlexAlign.Center)
+            .linearGradient({ angle: 135, colors: [[this.palette.rootPrimary, 0], [this.palette.accent, 1]] })
+            .borderRadius(15).shadow({ radius: 14, color: '#22000000', offsetX: 0, offsetY: 4 })
           Column({ space: 3 }) {
             Text('行简').fontSize(this.palette.pageTitle).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
             Text('课表、计划与校园日常').fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
           }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-        }.width('100%').padding({ top: 6 })
+        }.width('100%').padding({ top: 8 })
 
         Column({ space: 16 }) {
           Row({ space: 4 }) {
@@ -229,8 +230,9 @@ export struct LoginPage {
         .width('100%')
         .padding(20)
         .backgroundColor(this.palette.surface)
-        .borderRadius(MobileRootLayout.surfaceRadius)
+        .borderRadius(24)
         .border({ width: 0.5, color: this.palette.line })
+        .shadow({ radius: 18, color: '#10000000', offsetX: 0, offsetY: 5 })
 
         if (this.localHistoryCount > 0) {
           Column({ space: 8 }) {

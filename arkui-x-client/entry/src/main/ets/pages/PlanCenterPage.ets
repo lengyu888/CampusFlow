@@ -1488,13 +1488,15 @@ export struct PlanCenterPage {
         Column({ space: 8 }) {
           AppActionRow({ title: plan.title,
             subtitle: plan.target_date === null ? this.planStatus(plan) : `${this.planStatus(plan)} · 截止 ${plan.target_date}`,
-            detail: `${plan.completed_count}/${plan.task_count} 项`, icon: 'skills',
+            detail: `${plan.progress}%`, icon: 'skills',
             onAction: () => this.openDetails('plan', plan.plan_id) })
-          Column() {
+          Column({ space: 5 }) {
             Row() {
               Row().width(`${Math.min(100, Math.max(0, plan.progress))}%`).height(6).borderRadius(3)
                 .backgroundColor(plan.status === 'overdue' ? this.palette.danger : this.palette.accent)
             }.width('100%').height(6).backgroundColor(this.palette.line).borderRadius(3)
+            Text(`${plan.completed_count}/${plan.task_count} 项任务已完成`)
+              .fontSize(12).fontColor(this.palette.secondary).width('100%')
           }.width('100%').padding({ left: this.palette.cardInset, right: this.palette.cardInset })
           Button(this.expandedPlanIds.includes(plan.plan_id) ? '收起里程碑与任务' : '展开里程碑与任务')
             .width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
@@ -1506,6 +1508,8 @@ export struct PlanCenterPage {
           }
         }.width('100%').alignItems(HorizontalAlign.Start)
           .backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
+          .border({ width: 0.5, color: this.palette.line })
+          .shadow({ radius: 12, color: '#08000000', offsetX: 0, offsetY: 2 })
       }, (plan: PlanSummary) => `${plan.plan_id}-${this.planningRevision}`)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -2190,18 +2194,21 @@ export struct PlanCenterPage {
               AppIcon({ name: 'plus', iconSize: 18, color: this.palette.onAccent })
               Text('添加待办').fontSize(this.palette.metaSize).fontWeight(FontWeight.Medium).fontColor(this.palette.onAccent)
             }
-          }.constraintSize({ minHeight: MobileRootLayout.controlHeight }).padding({ left: 12, right: 12, top: 6, bottom: 6 })
-            .backgroundColor(this.palette.rootPrimary).borderRadius(22).accessibilityText('添加待办')
-            .onClick(() => this.openDetails('draft'))
-        }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: MobileRootLayout.topInset })
-        Column() {
-          Row({ space: 4 }) {
-            this.ViewTab('日程', 'calendar', 'schedule')
-            this.ViewTab('目标计划', 'skills', 'plans')
-            this.ViewTab('全部待办', 'check', 'tasks')
-          }.width('100%').padding(4).backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
-            .border({ width: 0.5, color: this.palette.line })
-        }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset })
+            }.constraintSize({ minHeight: MobileRootLayout.controlHeight }).padding({ left: 14, right: 14, top: 6, bottom: 6 })
+              .backgroundColor(this.palette.rootPrimary).borderRadius(22)
+              .shadow({ radius: 12, color: '#18000000', offsetX: 0, offsetY: 3 })
+              .accessibilityText('添加待办')
+              .onClick(() => this.openDetails('draft'))
+          }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: MobileRootLayout.topInset })
+          Column() {
+            Row({ space: 4 }) {
+              this.ViewTab('日程', 'calendar', 'schedule')
+              this.ViewTab('目标计划', 'skills', 'plans')
+              this.ViewTab('全部待办', 'check', 'tasks')
+            }.width('100%').padding(4).backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
+              .border({ width: 0.5, color: this.palette.line })
+              .shadow({ radius: 10, color: '#08000000', offsetX: 0, offsetY: 2 })
+          }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset })
       }
       if (this.errorText.length > 0) {
         Row({ space: 8 }) {
