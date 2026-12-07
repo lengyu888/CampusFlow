@@ -9,6 +9,7 @@
 
 ## Agent 优化与记忆
 
+- [长期记忆：开启、升级与验收](long-term-memory.md)
 - [Agent 固定验收基线](agent-evaluation-baseline.md)
 - [Agent 改进分支与累计变更](agent-improvements-changelog.md)
 - [CampusFlow Agent：RAG、MCP 与运行框架说明](agent-runtime-architecture.md)

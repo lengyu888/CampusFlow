@@ -43,6 +43,7 @@ CampusFlow 是面向高校学生的跨端 AI Agent。客户端采用 ArkUI-X/Ark
 - 带核对回执的待办完成与恢复、关联任务的专注记录、每日和每周回看
 - 实时回复和历史共用 Markdown；上翻阅读时暂停自动跟随，回到底部可恢复
 - 同会话显式学习约束重建、完整旧问答对预算裁剪及当前工具调用链保留
+- 用户级 LangMem 长期记忆，支持普通偏好自动提炼、对话内新增/修改/遗忘、冲突确认、跨会话召回和管理（默认关闭）
 - 两套本机持久主题，切换不重置账号、输入草稿或导航
 
 ## 目录
@@ -62,6 +63,8 @@ CampusFlow 是面向高校学生的跨端 AI Agent。客户端采用 ArkUI-X/Ark
 ```
 
 主要项目说明放在 **`docs/project-documents/`（项目文档）**；UX08–UX12 的累计记录仍保留在 `docs/`。统一入口见[项目文档索引](docs/project-documents/README.md)。
+
+本地长期记忆功能的开启方式、数据范围、升级与验收步骤见[长期记忆说明](docs/project-documents/long-term-memory.md)。
 
 ## 快速开始
 

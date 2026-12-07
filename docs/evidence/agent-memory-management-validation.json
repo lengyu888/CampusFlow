@@ -1,0 +1,91 @@
+{
+  "feature": "agent_memory_management",
+  "verified_at": "2026-11-30T20:36:56.153526+08:00",
+  "branch": "codex/langmem-long-term-memory",
+  "base_commit": "5ab3aa0f6b5dd06a85689faa225b97a7292d598f",
+  "langmem_version": "0.0.30",
+  "dependencies_changed": false,
+  "checks": {
+    "backend": {
+      "command": "agent-service/.venv/Scripts/python.exe -m pytest -q --tb=short",
+      "passed": 1614,
+      "deselected": 2,
+      "warning": "Existing trustcall Send deprecation",
+      "seconds": 195.91,
+      "status": "passed"
+    },
+    "web": {
+      "command": "node --test tests/web/*.test.mjs",
+      "passed": 132,
+      "failed": 0,
+      "status": "passed"
+    },
+    "native": {
+      "command": "node scripts/test.mjs",
+      "passed": 1405,
+      "skipped": 19,
+      "failed": 0,
+      "status": "passed"
+    },
+    "native_static": {
+      "command": "node scripts/static-check.mjs",
+      "source_files": 117,
+      "configuration_files": 28,
+      "status": "passed"
+    },
+    "desktop": {
+      "command": "node --test test/*.test.cjs",
+      "passed": 15,
+      "failed": 0,
+      "status": "passed"
+    },
+    "arkts_sdk": {
+      "mode": "Focused component noEmit semantic and ArkTS1.1 linter",
+      "diagnostics": 0,
+      "scoped_linter_diagnostics": 0,
+      "status": "passed"
+    },
+    "hap_build": {
+      "command": "hvigorw.bat assembleHap --mode module -p product=default -p buildMode=debug --no-daemon --stacktrace",
+      "status": "passed",
+      "artifact": {
+        "build_exit": 0,
+        "path": "D:\\Agent_learning\\Project\\CampusFlow\\arkui-x-client\\entry\\build\\default\\outputs\\default\\entry-default-unsigned.hap",
+        "size": 17928672,
+        "sha256": "da383bd75d807cdf8d3efaab6d0eadcfa61651b97d1854ca01e4168b9f032f8b",
+        "signed": false
+      }
+    },
+    "ruff": {
+      "status": "passed"
+    },
+    "pip_check": {
+      "status": "passed"
+    }
+  },
+  "independent_review": {
+    "resolved": [
+      "Wrong localized delete target",
+      "Same-value explicit-save independent provenance",
+      "Ambiguous goal update with omitted ID"
+    ],
+    "targeted_regressions_passed": 15,
+    "original_repros_rechecked": 3,
+    "remaining_severe_blockers": 0
+  },
+  "observations": [
+    "Native full first attempt hit existing test-script-portability nested FileFocusDriver ENOTEMPTY cleanup; isolated10 and full1405 rerun passed without unrelated source changes",
+    "Broad standalone SDK attempt lacked project ArkUI-X/voice imports and $$ transformation; focused SDK checks and actual full Hvigor HAP build passed",
+    "HAP unsigned; existing voice/reminder cross-platform warnings remain"
+  ],
+  "not_executed": [
+    "Start application backend or emulator",
+    "Install HAP or device UI interactions",
+    "Live model/tool-choice quality evaluation",
+    "Personal running database migration",
+    "Android/iOS build or device acceptance",
+    "Repackage released Windows ZIP",
+    "Git commit/push/PR"
+  ],
+  "local_evidence_directory": "output/memory-agent-crud-20261130-142321"
+}

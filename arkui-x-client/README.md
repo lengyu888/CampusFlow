@@ -140,6 +140,32 @@ hdc rport tcp:8000 tcp:8000
 
 调试 HAP 输出到 `entry/build/default/outputs/default/`。未配置签名证书时会生成 `entry-default-unsigned.hap`，可以完成编译验收，但真机安装前仍需在 DevEco Studio 中配置自动签名。
 
+### 推送 HAP 超时（00404040）
+
+如果构建已经成功，但部署显示 `executeRemoteCommand timed out after 600000ms`，先检查 HDC 和模拟器的连接。此错误发生在 HAP 文件推送阶段；8000 端口映射用于应用访问后端，不能修复 HAP 推送。华为官方给出的排查方向包括传输链路和 HDC 服务异常，见[运行调试错误码 00404](https://developer.huawei.com/consumer/cn/doc/harmonyOS-guides/ide-debug-errorcode-00404/)。
+
+Windows PowerShell 可使用当前 DevEco Studio 自带的 HDC。下面路径和目标地址来自本机，其他电脑应替换为实际值：
+
+```powershell
+$hdcPath = 'D:\DevEco Studio\sdk\default\openharmony\toolchains\hdc.exe'
+& $hdcPath list targets -v
+# 目标应为 Connected；确认没有正在进行的其他设备调试后重启 HDC 服务。
+& $hdcPath kill -r
+& $hdcPath list targets -v
+```
+
+`Connected` 和 Shell 可响应仍不能证明文件传输正常：2026-12-06 本机即出现此状态下完整 HAP 推送无响应的情况。若推送持续卡住，可取消当前部署任务，再重启配套 HDC。若目标仍为 `Offline`、没有目标，或重连后文件推送仍卡住，在 DevEco Studio 的设备管理器停止原有模拟器，再选择保留数据的 **Cold boot（冷启动）**。不要选择 reset、清除数据或卸载应用。等待系统完成启动、目标变为 `Connected` 后，先验证文件推送，再在 IDE 运行 `entry`；不必继续等待完整的十分钟超时。HDC 服务重启会影响其他设备调试，并可能清除已有端口映射；恢复后重新建立后端映射：
+
+```powershell
+& $hdcPath -t 127.0.0.1:5555 shell echo campusflow-hdc-ready
+& $hdcPath -t 127.0.0.1:5555 rport tcp:8000 tcp:8000
+& $hdcPath -t 127.0.0.1:5555 fport ls
+```
+
+2026-11-30 本机实际恢复：重启 HDC、对原 Mate 90 Pro 执行保留数据的冷启动后，17,849,107 字节 HAP 在约 0.28 秒内推送完成，设备端 SHA-256 与本机一致；`hdc install -r` 约 0.41 秒覆盖安装成功，`aa start` 启动成功并查询到应用进程。使用的是用户当日已构建的 HAP；未重新构建、未执行 IDE 运行按钮复验或长期记忆界面验收。该结果只覆盖本次环境恢复，不保证消除所有同类超时。
+
+2026-12-06 本机再次恢复：原目标显示 `Connected`、Shell 正常，但 18,087,438 字节 HAP 的命令行推送在 12 秒探测上限内没有完成；仅重启 HDC 后目标转为 `Offline`。对原 Mate 90 Pro 保留数据冷启动后，同一 HAP 约 0.36 秒推送、两端 SHA-256 一致，约 0.74 秒覆盖安装成功。随后实际点击 DevEco Studio 的运行按钮，增量构建、推送（483 ms）、安装（432 ms）和启动均成功，IDE 显示 `successfully launched within 1 s 573 ms`。本次定位到 HDC／模拟器文件传输状态异常，尚不能确定最初异常的内部触发原因；没有修改业务代码、签名配置或超时上限。已恢复 8000 及模拟器当前服务地址所用 8001 的反向映射，未更改保存的服务地址；本机两个端口均未监听，健康探针未成功，联网验收前仍需启动对应后端。
+
 已有 ACE 开发环境可用 `ace check -v` 检查。2026-10-23 的 HAP 构建证据仅覆盖本次 HarmonyOS 候选；Android 与 iOS 仍分别由具有对应工具链的队友构建验收，保存对应提交和实际日志。
 
 ## 逻辑回归与静态验收
