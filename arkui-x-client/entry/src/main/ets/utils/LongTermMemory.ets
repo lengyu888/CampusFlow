@@ -1,4 +1,4 @@
-import { MemoryGateway, MemoryItem, MemoryOperation, MemorySnapshot, MemoryProposal } from '../model/MemoryModels';
+import { MemoryGateway, MemoryItem, MemoryOperation, MemorySnapshot, MemoryProposal, MemoryGoalMergePreview, MemoryGoalMergeGroup, MemoryGoalMergeOperation } from '../model/MemoryModels';
 import { CampusFlowRequestError } from './AgentFeedback';
 
 export interface MemoryDraft { memoryId: string; key: string; value: string; }
@@ -6,6 +6,8 @@ export interface MemoryIssue { field: string; message: string; }
 export interface MemoryState {
   phase: string; snapshot: MemorySnapshot | null; draft: MemoryDraft; dirty: boolean;
   message: string; issues: MemoryIssue[]; confirmClear: boolean; confirmDeleteId: string; canRetry: boolean;
+  goalMerges: MemoryGoalMergePreview | null; confirmMergeId: string; keepMemoryId: string;
+  mergeMessage: string; mergeLoading: boolean; mergeUnknown: boolean;
 }
 interface RetainedMemoryOperation { payload: MemoryOperation; enabledAtStart: boolean; }
 
@@ -13,7 +15,8 @@ function emptyMemoryDraft(): MemoryDraft { return { memoryId: '', key: 'long_ter
 function copyMemoryDraft(value: MemoryDraft): MemoryDraft { return { memoryId: value.memoryId, key: value.key, value: value.value }; }
 export function defaultMemoryState(): MemoryState {
   return { phase: 'idle', snapshot: null, draft: emptyMemoryDraft(), dirty: false, message: '', issues: [],
-    confirmClear: false, confirmDeleteId: '', canRetry: false };
+    confirmClear: false, confirmDeleteId: '', canRetry: false, goalMerges: null, confirmMergeId: '', keepMemoryId: '',
+    mergeMessage: '', mergeLoading: false, mergeUnknown: false };
 }
 function copyMemoryItem(value: MemoryItem): MemoryItem {
   return { memory_id: value.memory_id, key: value.key, value: value.value, status: value.status,
@@ -84,6 +87,16 @@ export function validMemorySnapshot(value: MemorySnapshot): boolean {
   }
   return true;
 }
+export function validMemoryGoalMergePreview(value: MemoryGoalMergePreview): boolean {
+  if (value === null || typeof value !== 'object' || !Number.isSafeInteger(value.revision) || value.revision < 0 || !Array.isArray(value.groups)) { return false; }
+  return value.groups.every((group: MemoryGoalMergeGroup): boolean => group !== null && typeof group === 'object' &&
+    Array.isArray(group.memory_ids) && group.memory_ids.length >= 2 && group.memory_ids.every((id: string): boolean => typeof id === 'string' && id.length > 0) &&
+    new Set<string>(group.memory_ids).size === group.memory_ids.length && Array.isArray(group.items) && group.items.length === group.memory_ids.length &&
+    group.items.every((item: MemoryItem): boolean => validMemoryItem(item) && item.key === 'long_term_goal' && group.memory_ids.includes(item.memory_id)) &&
+    new Set<string>(group.items.map((item: MemoryItem): string => item.memory_id)).size === group.items.length &&
+    typeof group.canonical_value === 'string' && group.canonical_value.trim().length > 0 &&
+    typeof group.can_merge === 'boolean' && typeof group.reason_code === 'string' && group.reason_code.length > 0);
+}
 export function memoryDraftIssues(draft: MemoryDraft): MemoryIssue[] {
   const issues: MemoryIssue[] = [];
   if (typeof draft.value !== 'string' || typeof draft.key !== 'string' || typeof draft.memoryId !== 'string') {
@@ -135,6 +148,9 @@ export class LongTermMemoryController {
   private disposed: boolean = false;
   private writing: boolean = false;
   private needsRefresh: boolean = false;
+  private mergeOperation: MemoryGoalMergeOperation | null = null;
+  private mergeWriting: boolean = false;
+  private mergeRequest: number = 0;
   constructor(api: MemoryGateway, onChange: (state: MemoryState) => void, idFactory: () => string = memoryOperationId) {
     this.api = api; this.notify = onChange; this.idFactory = idFactory;
   }
@@ -142,28 +158,96 @@ export class LongTermMemoryController {
     return { phase: this.state.phase, snapshot: this.state.snapshot === null ? null : copyMemorySnapshot(this.state.snapshot),
       draft: copyMemoryDraft(this.state.draft), dirty: this.state.dirty, message: this.state.message,
       issues: this.state.issues.map((item: MemoryIssue): MemoryIssue => ({ field: item.field, message: item.message })),
-      confirmClear: this.state.confirmClear, confirmDeleteId: this.state.confirmDeleteId, canRetry: this.state.canRetry };
+      confirmClear: this.state.confirmClear, confirmDeleteId: this.state.confirmDeleteId, canRetry: this.state.canRetry,
+      goalMerges: this.state.goalMerges === null ? null : JSON.parse(JSON.stringify(this.state.goalMerges)) as MemoryGoalMergePreview,
+      confirmMergeId: this.state.confirmMergeId, keepMemoryId: this.state.keepMemoryId, mergeMessage: this.state.mergeMessage,
+      mergeLoading: this.state.mergeLoading, mergeUnknown: this.state.mergeUnknown };
   }
-  private publish(): void { this.state.canRetry = this.operation !== null && !this.writing; if (!this.disposed) { this.notify(this.snapshot()); } }
+  private publish(): void {
+    this.state.canRetry = this.operation !== null && !this.writing;
+    this.state.mergeUnknown = this.mergeOperation !== null && !this.mergeWriting;
+    if (!this.disposed) { this.notify(this.snapshot()); }
+  }
   configure(scope: string, api: MemoryGateway): void {
     if (this.disposed) { return; }
     if (scope === this.scope) { this.api = api; return; }
     this.generation++; this.request++; this.scope = scope; this.api = api; this.operation = null; this.writing = false; this.needsRefresh = false;
+    this.mergeRequest++; this.mergeOperation = null; this.mergeWriting = false;
     this.state = defaultMemoryState(); this.publish(); if (this.active) { this.load(); }
   }
   setActive(active: boolean): void {
     if (this.disposed || this.active === active) { return; }
-    this.active = active; this.request++;
+    this.active = active; this.request++; this.mergeRequest++;
     if (!active) {
       this.cancelConfirmations();
+      this.state.mergeLoading = false;
+      if (this.mergeOperation !== null) { this.state.mergeMessage = '合并结果待核对，返回后可使用原操作核对；不会自动再次发送。'; }
       if (this.operation !== null) { this.state.phase = 'unknown'; this.state.message = '本次操作结果待核对，原操作内容已保留；请求完成或超时后可重试核对。'; }
       else if (this.state.phase === 'loading') { this.state.phase = this.needsRefresh ? 'stale' : 'idle'; }
       this.publish();
     } else if (this.state.snapshot === null && this.operation === null) { this.load(); }
   }
-  editable(): boolean { return !this.disposed && this.active && !this.needsRefresh && this.operation === null && !this.writing && this.state.snapshot !== null && !['loading', 'stale'].includes(this.state.phase); }
+  editable(): boolean { return !this.disposed && this.active && !this.needsRefresh && this.operation === null && !this.writing && this.mergeOperation === null && !this.mergeWriting && !this.state.mergeLoading && this.state.snapshot !== null && !['loading', 'stale'].includes(this.state.phase); }
   private find(memoryId: string): MemoryItem | undefined { return this.state.snapshot?.items.find((item: MemoryItem) => item.memory_id === memoryId); }
-  private cancelConfirmations(): void { this.state.confirmClear = false; this.state.confirmDeleteId = ''; }
+  private cancelConfirmations(): void { this.state.confirmClear = false; this.state.confirmDeleteId = ''; this.state.confirmMergeId = ''; this.state.keepMemoryId = ''; }
+  async loadGoalMerges(): Promise<void> {
+    if (!this.editable()) { return; }
+    const request = ++this.mergeRequest; const generation = this.generation;
+    this.cancelConfirmations(); this.state.mergeLoading = true; this.state.mergeMessage = '正在读取重复目标核对预览。'; this.publish();
+    try {
+      const preview = await this.api.memoryGoalMerges();
+      if (this.disposed || !this.active || generation !== this.generation || request !== this.mergeRequest) { return; }
+      if (!validMemoryGoalMergePreview(preview) || preview.revision !== this.state.snapshot?.revision) { throw new Error('INVALID_GOAL_MERGE_PREVIEW'); }
+      this.state.goalMerges = JSON.parse(JSON.stringify(preview)) as MemoryGoalMergePreview;
+      this.state.mergeMessage = preview.groups.length === 0 ? '没有需要核对的重复目标。' : '请逐条核对内容与全部来源。疑似相关目标只能查看，只有服务器确认可合并的组才能由你确认合并。';
+    } catch {
+      if (!this.disposed && this.active && generation === this.generation && request === this.mergeRequest) {
+        this.state.goalMerges = null; this.state.mergeMessage = '预览未完成或记忆版本已变化，请先刷新记忆后重新核对。';
+      }
+    } finally {
+      if (!this.disposed && this.active && generation === this.generation && request === this.mergeRequest) { this.state.mergeLoading = false; this.publish(); }
+    }
+  }
+  askGoalMerge(groupId: string, keepMemoryId: string): void {
+    if (!this.editable() || this.state.goalMerges?.revision !== this.state.snapshot?.revision) { return; }
+    const group = this.state.goalMerges?.groups.find((value: MemoryGoalMergeGroup): boolean => value.memory_ids[0] === groupId);
+    if (group === undefined || !group.can_merge || !group.memory_ids.includes(keepMemoryId)) { return; }
+    this.cancelConfirmations(); this.state.confirmMergeId = groupId; this.state.keepMemoryId = keepMemoryId; this.publish();
+  }
+  cancelGoalMerge(): void { this.state.confirmMergeId = ''; this.state.keepMemoryId = ''; this.publish(); }
+  async confirmGoalMerge(): Promise<void> {
+    if (!this.editable() || this.state.goalMerges?.revision !== this.state.snapshot?.revision) { return; }
+    const group = this.state.goalMerges?.groups.find((value: MemoryGoalMergeGroup): boolean => value.memory_ids[0] === this.state.confirmMergeId);
+    if (group === undefined || !group.can_merge || !group.memory_ids.includes(this.state.keepMemoryId)) { return; }
+    this.mergeOperation = { operation_id: this.idFactory(), base_revision: (this.state.goalMerges as MemoryGoalMergePreview).revision,
+      memory_ids: group.memory_ids.slice(), keep_memory_id: this.state.keepMemoryId };
+    this.cancelConfirmations(); await this.executeGoalMerge();
+  }
+  async retryGoalMerge(): Promise<void> {
+    if (!this.disposed && this.active && this.mergeOperation !== null && !this.mergeWriting) { await this.executeGoalMerge(); }
+  }
+  private async executeGoalMerge(): Promise<void> {
+    if (this.mergeOperation === null || this.mergeWriting) { return; }
+    const operation = this.mergeOperation; const generation = this.generation; const request = ++this.request;
+    this.mergeWriting = true; this.state.mergeLoading = true; this.state.mergeMessage = '正在核对目标合并结果。'; this.publish();
+    try {
+      const result = await this.api.mergeMemoryGoals({ operation_id: operation.operation_id, base_revision: operation.base_revision,
+        memory_ids: operation.memory_ids.slice(), keep_memory_id: operation.keep_memory_id });
+      if (!this.current(request, generation)) { return; }
+      if (!validMemorySnapshot(result) || result.revision <= operation.base_revision || result.revision < (this.state.snapshot?.revision ?? 0)) { throw new Error('INVALID_GOAL_MERGE_RECEIPT'); }
+      this.state.snapshot = copyMemorySnapshot(result); this.mergeOperation = null; this.state.goalMerges = null;
+      this.state.phase = 'applied'; this.state.mergeMessage = '合并操作已由服务器核对，当前显示最新记忆；来源与有效约束由服务器保留。';
+    } catch (error) {
+      if (!this.current(request, generation)) { return; }
+      if (error instanceof CampusFlowRequestError && [400, 401, 403, 404, 409, 422].includes(error.statusCode)) {
+        this.mergeOperation = null; this.state.goalMerges = null;
+        this.state.mergeMessage = '合并未被接受或预览已失效，请刷新记忆后重新核对。';
+        if (error.statusCode === 409) { this.needsRefresh = true; this.state.phase = 'stale'; }
+      } else { this.state.mergeMessage = '暂时无法确认合并结果；请使用原操作重试核对，确认前不能发起其他修改。'; }
+    } finally {
+      if (generation === this.generation) { this.mergeWriting = false; this.state.mergeLoading = false; this.publish(); }
+    }
+  }
   edit(draft: MemoryDraft): void {
     if (!this.editable()) { return; }
     this.state.draft = copyMemoryDraft(draft); const selected = this.find(draft.memoryId);
@@ -177,7 +261,7 @@ export class LongTermMemoryController {
   }
   cancelEdit(): void { if (this.editable()) { this.state.draft = emptyMemoryDraft(); this.state.dirty = false; this.state.issues = []; this.cancelConfirmations(); this.publish(); } }
   async load(discard: boolean = false): Promise<void> {
-    if (this.disposed || !this.active || this.writing || this.state.phase === 'loading') { return; }
+    if (this.disposed || !this.active || this.writing || this.mergeWriting || this.state.mergeLoading || this.state.phase === 'loading') { return; }
     const previousPhase = this.state.phase; const request = ++this.request; const generation = this.generation;
     const keep = this.state.dirty && !discard || this.operation !== null;
     this.state.phase = 'loading'; this.state.message = '正在读取长期记忆。'; this.cancelConfirmations(); this.publish();
@@ -270,5 +354,5 @@ export class LongTermMemoryController {
       if (generation === this.generation) { this.writing = false; if (!this.disposed) { this.publish(); } }
     }
   }
-  dispose(): void { this.disposed = true; this.generation++; this.request++; this.operation = null; }
+  dispose(): void { this.disposed = true; this.generation++; this.request++; this.mergeRequest++; this.operation = null; this.mergeOperation = null; }
 }

@@ -86,7 +86,7 @@ def test_context_schema_and_version_are_separate_from_lifecycle(scene):
                          ("memory_items", "evidence_chain_json")]:
         assert field in {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
     assert dict(connection.execute("SELECT component,version FROM memory_schema_versions")) == {
-        "long_term_memory": 2, "memory_context": 1}
+            "long_term_memory": 2, "memory_context": 1, "memory_consistency": 1}
     assert store.context_floor("missing") is None
     assert not connection.in_transaction
 

@@ -62,6 +62,18 @@ test('run detail metrics follow the current snapshot and remain absent on legacy
   assert.equal(page.runDiagnosticText(), '');
 });
 
+test('independent memory receipt is visible only in its own conversation and never substitutes the business answer', async () => {
+  const { page } = await harness();
+  assert.equal(typeof page.runMemoryText, 'function');
+  assert.equal(page.runMemoryText(), '');
+  const request = {run_id: oldId, session_id: page.sessionId, model: 'deepseek-flash', message: '记住目标并安排复习'};
+  page.runChanged({...page.runState, runId: oldId, memoryMessage: '本轮长期记忆：待确认 1 项。',
+    snapshot: runSnapshot(request, turn('这是应保留的学习安排'))});
+  assert.equal(page.runMemoryText(), '本轮长期记忆：待确认 1 项。');
+  assert.equal(page.messages.find(message => message.id === `run-${oldId}-assistant`).content, '这是应保留的学习安排');
+  page.sessionId = 'other-session'; assert.equal(page.runMemoryText(), '');
+});
+
 test('conversation confirmation from a long reply scrolls into view without switching, sending or replacing drafts', async () => {
   for (const entry of ['new', 'run', 'draft']) {
     const { page, calls, saves, drafts } = await harness();

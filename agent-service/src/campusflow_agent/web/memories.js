@@ -15,6 +15,14 @@
   const save = byId("memorySave");
   const cancel = byId("memoryCancel");
   const endpoint = "/api/v1/memories";
+  const mergeEndpoint = `${endpoint}/goal-merges`;
+  const mergeSection = document.createElement("section");
+  mergeSection.className = "memory-goal-merges";
+  const mergeLoad = document.createElement("button");
+  mergeLoad.id = "memoryGoalMergePreview"; mergeLoad.type = "button"; mergeLoad.className = "line-button";
+  mergeLoad.textContent = "核对重复目标";
+  const mergeList = document.createElement("div"); mergeList.id = "memoryGoalMerges";
+  mergeSection.append(mergeLoad, mergeList); list.after(mergeSection);
   const labels = {
     session_minutes: "单次学习时长", daily_minutes: "每日学习时长", preferred_period: "学习时段",
     response_style: "回复风格", long_term_goal: "长期目标", health: "健康相关",
@@ -34,6 +42,7 @@
   let controller = null;
   let editingId = null;
   let draftVersion = 0;
+  let goalPreview = null;
 
   const ownerKey = context => context.owner ? JSON.stringify([context.owner, context.server]) : "";
   const numeric = key => key === "session_minutes" || key === "daily_minutes";
@@ -110,6 +119,7 @@
     waiting = false;
     active = false;
     needsLoad = true;
+    goalPreview = null; mergeList.replaceChildren();
     report(pending ? "上次操作的结果尚未核对，返回后可继续核对。" : "");
     render();
   }
@@ -135,8 +145,72 @@
     retry.disabled = !active || waiting;
     fields.disabled = !active || !snapshot || needsLoad;
     save.disabled = locked;
+    mergeLoad.disabled = locked;
+    for (const button of mergeList.querySelectorAll("button,select")) button.disabled = locked;
     for (const button of list.querySelectorAll("button")) button.disabled = locked;
     panel.setAttribute("aria-busy", String(waiting));
+  }
+
+  function validGoalPreview(result) {
+    return result && Number.isSafeInteger(result.revision) && result.revision >= 0 && Array.isArray(result.groups) &&
+      result.groups.every(group => group && Array.isArray(group.memory_ids) && group.memory_ids.length >= 2 &&
+        group.memory_ids.every(id => typeof id === "string" && id.length > 0) && new Set(group.memory_ids).size === group.memory_ids.length &&
+        Array.isArray(group.items) && group.items.length === group.memory_ids.length &&
+        new Set(group.items.map(item => item.memory_id)).size === group.items.length &&
+        valid({enabled: true, revision: result.revision, items: group.items}) &&
+        group.items.every(item => item.key === "long_term_goal" && group.memory_ids.includes(item.memory_id)) &&
+        typeof group.canonical_value === "string" && typeof group.can_merge === "boolean" &&
+        (!group.can_merge || group.canonical_value.trim().length > 0) && typeof group.reason_code === "string");
+  }
+
+  function renderGoalPreview() {
+    mergeList.replaceChildren();
+    if (!goalPreview) return;
+    if (!goalPreview.groups.length) { mergeList.textContent = "当前没有需要核对的重复目标。"; return; }
+    const ticket = generation, preview = goalPreview;
+    for (const group of preview.groups) {
+      const card = document.createElement("article"); card.className = "memory-item";
+      const title = document.createElement("strong"); title.textContent = group.can_merge ? "可确认合并的相同目标" : "相关目标，仅核对";
+      const hint = document.createElement("p"); hint.textContent = group.can_merge ? `合并后目标：${group.canonical_value}` : "内容或适用范围可能不同，请逐条核对；不会自动合并。";
+      card.append(title, hint);
+      for (const item of group.items) {
+        const source = document.createElement("p"); source.className = "memory-source";
+        source.textContent = `${item.value}\n记忆 ID：${item.memory_id}\n来源：${item.origin === "manual" ? "手动保存" : item.source_session_id ?? "对话"}\n原文：${item.source_excerpt || "（手动保存）"}` +
+          `${item.review_at ? `\n复核期限：${item.review_at}` : ""}${item.expires_at ? `\n到期时间：${item.expires_at}` : ""}`;
+        card.append(source);
+      }
+      if (group.can_merge) {
+        const label = document.createElement("label"); label.textContent = "保留的记忆 ID ";
+        const keep = document.createElement("select"); keep.setAttribute("aria-label", "合并后保留的记忆ID");
+        for (const id of group.memory_ids) { const option = document.createElement("option"); option.value = id; option.textContent = id; keep.append(option); }
+        label.append(keep);
+        const button = document.createElement("button"); button.type = "button"; button.className = "line-button";
+        button.dataset.memoryGoalMerge = "true"; button.textContent = "确认合并这些相同目标…";
+        button.addEventListener("click", () => {
+          if (!current(ticket) || waiting || pending || needsLoad || goalPreview !== preview || !group.memory_ids.includes(keep.value)) return;
+          if (!window.confirm(`确认将这 ${group.memory_ids.length} 条相同目标合并？\n目标：${group.canonical_value}\n保留 ID：${keep.value}\n各条来源证据会保留。`)) return;
+          const body = {operation_id: client.uuid(), base_revision: preview.revision, memory_ids: [...group.memory_ids], keep_memory_id: keep.value};
+          pending = {payload: JSON.stringify(body), action: "goal-merge", baseRevision: preview.revision, draftVersion};
+          goalPreview = null; mergeList.replaceChildren(); void write();
+        });
+        const controls = document.createElement("div"); controls.className = "memories-controls"; controls.append(label, button); card.append(controls);
+      }
+      mergeList.append(card);
+    }
+  }
+
+  async function loadGoalPreview() {
+    if (!current(generation) || waiting || pending || needsLoad || !snapshot) return;
+    const ticket = generation, request = beginRequest(); waiting = true;
+    report("正在核对目标；不会自动合并。 "); render();
+    try {
+      const result = await client.api(mergeEndpoint, {cache: "no-store", signal: request.signal});
+      if (!current(ticket)) return;
+      if (!validGoalPreview(result) || result.revision < snapshot.revision) throw new Error("Invalid goal merge preview");
+      goalPreview = result; renderGoalPreview(); report("请核对各条目标与来源；仅相同目标可在确认后合并。 ");
+    } catch {
+      if (current(ticket)) { goalPreview = null; mergeList.replaceChildren(); report("目标核对预览读取失败，请刷新后重试。", true); }
+    } finally { request.clear(); if (current(ticket)) { waiting = false; controller = null; render(); } }
   }
 
   function renderList() {
@@ -219,6 +293,8 @@
 
   function reflectsOperation(result, operation) {
     const body = JSON.parse(operation.payload);
+    if (operation.action === "goal-merge") return result.items.some(item => item.memory_id === body.keep_memory_id) &&
+      body.memory_ids.every(id => id === body.keep_memory_id || !result.items.some(item => item.memory_id === id));
     if (body.action === "settings") return result.enabled === body.enabled;
     if (body.action === "clear") return result.items.length === 0;
     if (body.action === "delete") return !result.items.some(item => item.memory_id === body.memory_id);
@@ -242,6 +318,7 @@
       if (!valid(result)) throw new Error("Invalid memory snapshot");
       snapshot = result;
       needsLoad = false;
+      goalPreview = null; mergeList.replaceChildren();
       renderList();
       report(message || (pending ? "已刷新当前记忆，请核对上次操作的结果。" : "记忆已刷新。"));
     } catch {
@@ -262,7 +339,7 @@
     report("正在核对操作结果…");
     render();
     try {
-      const result = await client.api(`${endpoint}/operations`, {
+      const result = await client.api(operation.action === "goal-merge" ? mergeEndpoint : `${endpoint}/operations`, {
         method: "POST", headers: {"Content-Type": "application/json"},
         body: operation.payload, signal: request.signal,
       });
@@ -277,7 +354,7 @@
       const newerDraft = draftVersion !== operation.draftVersion;
       if (reflected && operation.action === "save" && !newerDraft) resetDraft();
       const messages = {save: "记忆已保存。", confirm: "已确认这条记忆。", review: "已复核这条记忆。", delete: "记忆已删除。",
-        clear: "记忆已清空。", settings: result.enabled ? "长期记忆已开启。" : "长期记忆已关闭。"};
+        clear: "记忆已清空。", settings: result.enabled ? "长期记忆已开启。" : "长期记忆已关闭。", "goal-merge": "相同目标已合并，各条来源证据已保留。"};
       report(!reflected ? "已显示服务器当前记忆。其他位置可能随后修改了内容，请核对；你的输入仍保留。"
         : messages[operation.action] + (operation.action === "save" && newerDraft ? "新的输入仍保留，尚未保存。" : ""));
     } catch (error) {
@@ -348,6 +425,7 @@
     if (current(generation) && !clear.disabled && window.confirm("清空全部已保存和待确认的记忆？长期记忆开关将保持当前状态。")) start("clear");
   });
   reload.addEventListener("click", () => void load());
+  mergeLoad.addEventListener("click", () => void loadGoalPreview());
   retry.addEventListener("click", () => void write());
   document.addEventListener("visibilitychange", sync);
   window.addEventListener("pagehide", invalidate);

@@ -1,5 +1,5 @@
 import { CampusFlowApi } from '../services/CampusFlowApi';
-import { MemoryItem } from '../model/MemoryModels';
+import { MemoryItem, MemoryGoalMergeGroup } from '../model/MemoryModels';
 import { LongTermMemoryController, MemoryState, MemoryDraft, MemoryIssue, defaultMemoryState, memoryKeyLabel, memoryDisplayValue, memoryLifecycleLabel } from '../utils/LongTermMemory';
 import { ThemePalette, themePalette } from '../theme/ThemePalette';
 import { FeedbackPanel } from './FeedbackPanel';
@@ -39,7 +39,7 @@ export struct LongTermMemoryPanel {
   }
   private activityChanged(): void { if (this.alive) { this.instance().setActive(this.active); } }
   private editable(): boolean { return this.controller !== null && this.controller.editable(); }
-  private busy(): boolean { return this.state.phase === 'loading' || this.state.phase === 'saving'; }
+  private busy(): boolean { return this.state.phase === 'loading' || this.state.phase === 'saving' || this.state.mergeLoading; }
   private items(): MemoryItem[] { return this.state.snapshot?.items ?? []; }
   private summary(): string {
     if (this.state.snapshot === null) { return '默认关闭，开启后可记住稳定的个人偏好'; }
@@ -54,6 +54,37 @@ export struct LongTermMemoryPanel {
     this.instance().edit(draft);
   }
   private choices(): string[] { return this.state.draft.key === 'preferred_period' ? ['morning', 'afternoon', 'evening'] : ['concise', 'detailed', 'examples_first']; }
+
+  @Builder
+  private GoalMergeCard(group: MemoryGoalMergeGroup) {
+    Column({ space: 10 }) {
+      Text(group.can_merge ? '可核对后合并' : '疑似相关，仅供核对').fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).width('100%')
+      Text(group.canonical_value).fontSize(this.palette.bodySize).fontColor(this.palette.ink).width('100%').wordBreak(WordBreak.BREAK_WORD)
+      ForEach(group.items, (item: MemoryItem) => {
+        Column({ space: 6 }) {
+          Text(item.value).fontSize(this.palette.bodySize).fontColor(this.palette.ink).width('100%').wordBreak(WordBreak.BREAK_WORD)
+          Text(`记录 ${item.memory_id} · ${memoryLifecycleLabel(item)}`).fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
+          Text(`来源：${item.origin === 'manual' ? '手动保存' : item.source_session_id ?? '原对话'}\n原文：${item.source_excerpt || '无对话原文'}`)
+            .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').wordBreak(WordBreak.BREAK_WORD)
+          if (item.review_at || item.expires_at) {
+            Text(`复核：${item.review_at ?? '未设置'} · 到期：${item.expires_at ?? '未设置'}`)
+              .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
+          }
+          if (group.can_merge) {
+            Button(`选择保留此记录${this.state.keepMemoryId === item.memory_id ? ' · 已选' : ''}`)
+              .constraintSize({ minHeight: 44 }).enabled(this.editable()).onClick(() => this.instance().askGoalMerge(group.memory_ids[0], item.memory_id))
+          }
+        }.width('100%').alignItems(HorizontalAlign.Start)
+      }, (item: MemoryItem) => item.memory_id)
+      if (group.can_merge && this.state.confirmMergeId === group.memory_ids[0]) {
+        Text(`确认将以上目标合并，并保留记录 ${this.state.keepMemoryId}？全部来源与有效约束由服务器保留。`)
+          .fontSize(this.palette.metaSize).fontColor(this.palette.warning).width('100%')
+        Button('确认合并这些目标').constraintSize({ minHeight: 44 }).enabled(this.editable()).onClick(() => this.instance().confirmGoalMerge())
+        Button('暂不合并').constraintSize({ minHeight: 44 }).onClick(() => this.instance().cancelGoalMerge())
+      }
+    }.width('100%').padding(this.palette.cardInset).alignItems(HorizontalAlign.Start)
+      .backgroundColor(this.palette.field).borderRadius(this.palette.controlRadius)
+  }
 
   @Builder
   private MemoryCard(item: MemoryItem) {
@@ -125,6 +156,16 @@ export struct LongTermMemoryPanel {
         .backgroundColor(this.palette.accentSoft).borderRadius(this.palette.controlRadius).enabled(!this.busy()).onClick(() => this.instance().load())
       MemoryChangesPanel({ baseUrl: this.baseUrl, token: this.token, userId: this.userId, active: this.active,
         refreshKey: `${this.state.snapshot?.revision ?? -1}`, onApplied: () => { this.instance().load(); this.onApplied(); } })
+      Button('核对重复目标').constraintSize({ minHeight: 44 }).enabled(this.editable()).onClick(() => this.instance().loadGoalMerges())
+      if (this.state.mergeMessage.length > 0) {
+        Text(this.state.mergeMessage).fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
+      }
+      if (this.state.mergeUnknown) {
+        Button('使用原合并操作重试核对').constraintSize({ minHeight: 44 }).enabled(!this.busy()).onClick(() => this.instance().retryGoalMerge())
+      }
+      if (this.state.goalMerges !== null) {
+        ForEach(this.state.goalMerges.groups, (group: MemoryGoalMergeGroup) => { this.GoalMergeCard(group) }, (group: MemoryGoalMergeGroup) => group.memory_ids.join('|'))
+      }
       if (this.state.snapshot !== null && this.items().length === 0) {
         Text('还没有长期记忆。可手动保存；开启后也可从后续对话中提炼。').fontSize(this.palette.bodySize).fontColor(this.palette.secondary).width('100%')
       }

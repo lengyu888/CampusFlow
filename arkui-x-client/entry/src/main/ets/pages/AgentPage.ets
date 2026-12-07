@@ -1358,6 +1358,9 @@ export struct AgentPage {
   private runDiagnosticText(): string {
     return runDiagnosticSummary(this.runState.snapshot?.diagnostics);
   }
+  private runMemoryText(): string {
+    return this.runState.snapshot?.session_id === this.sessionId ? this.runState.memoryMessage ?? '' : '';
+  }
 
   private async toggleRunRecords(): Promise<void> {
     this.scrollForNewMessage = false;
@@ -2502,6 +2505,9 @@ export struct AgentPage {
         Text(this.runState.message).fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
           .wordBreak(WordBreak.BREAK_WORD)
       }
+      if ((this.runState.memoryMessage ?? '').length > 0) {
+        Text(this.runState.memoryMessage ?? '').fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
+      }
       if (this.runState.snapshot !== null) {
         Text(`实际模型调用 ${this.runState.snapshot.model_calls} 次 · 工具调用 ${this.runState.snapshot.tool_calls} 次`)
           .fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
@@ -2886,7 +2892,15 @@ export struct AgentPage {
           }, (message: ConversationEntry) => `${message.id}-${message.revision ?? 0}`)
           MemoryChangesPanel({ baseUrl: this.baseUrl, token: this.token, userId: this.userId, sessionId: this.sessionId,
             active: this.voiceActive && !this.sessionLoading && !this.deletionBusy,
-            refreshKey: `${this.runState.runId}|${this.runState.snapshot?.status ?? this.runState.phase}|${this.contextRevision}` })
+            refreshKey: `${this.runState.runId}|${this.runState.snapshot?.status ?? this.runState.phase}|${this.contextRevision}|${this.runState.snapshot?.memory_receipt?.revision ?? -1}` })
+          if (this.runMemoryText().length > 0) {
+            Column({ space: 6 }) {
+              Text(this.runMemoryText()).fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').wordBreak(WordBreak.BREAK_WORD)
+              Button('核对本轮记忆结果', { type: ButtonType.Normal }).constraintSize({ minHeight: 44 })
+                .fontSize(this.palette.metaSize).fontColor(this.palette.accent).backgroundColor(Color.Transparent)
+                .enabled(!this.deletionBusy && !['creating', 'checking', 'cancelling'].includes(this.runState.phase)).onClick(() => this.refreshRun())
+            }.width('100%').alignItems(HorizontalAlign.Start)
+          }
           if (this.loading || this.showRunRecovery()) {
             Row({ space: 10 }) {
               if (this.loading) { LoadingProgress().width(18).height(18).color(this.palette.accent) }

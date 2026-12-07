@@ -5,7 +5,7 @@ import asyncio
 import re
 import time
 from datetime import date
-from typing import Protocol
+from typing import Protocol, get_args
 from uuid import NAMESPACE_URL, uuid5
 
 from .config import Settings
@@ -31,6 +31,7 @@ from .memory_conversation import (
     contextual_write,
     has_contextual_intent,
 )
+from .memory_goal_identity import canonical_goal_value
 from .memory_policy import (
     accepted_candidates,
     eligible_message,
@@ -38,9 +39,10 @@ from .memory_policy import (
     memory_scopes,
     valid_candidate_expiry,
 )
+from .memory_receipts import Action, MemoryWriteOutcome, record_inner, status_text
 from .memory_review import review_authorized
 from .memory_store import MemoryError, MemoryStore
-from .memory_types import MemoryCandidate, MemoryExtractionResultV2
+from .memory_types import MemoryCandidate, MemoryExtractionResultV2, MemoryKey
 
 
 class Extractor(Protocol):
@@ -179,9 +181,47 @@ class MemoryService:
         return {**self.store.snapshot(user_id).model_dump(mode="json"),
                 "usage_notice": MEMORY_USAGE_NOTICE}
 
-    def _rejected(self, user_id, action, message):
+    def reply_for_turn(self, user_id, turn_id, message, reply, *, pending_extraction=False):
+        """Replace only a pure memory-write verdict; preserve unrelated business answers."""
+        names = {trace.tool_name for trace in reply.tool_traces}
+        if (not names.intersection({"manage_memory", "resolve_memory_conflict"})
+                or names - {"query_memories", "manage_memory", "resolve_memory_conflict"}
+                or reply.pending_actions
+                or not self._pure_memory_statement(message)):
+            return reply.message
+        receipt = self.store.turn_receipt(user_id, turn_id)
+        if (pending_extraction and self.capture(user_id) is not None
+                and (eligible_message(message) or eligible_correction(message))):
+            receipt = receipt.model_copy(update={"state": "processing"})
+        return status_text(receipt)
+
+    @staticmethod
+    def _pure_memory_statement(message):
+        # Ambiguous or mixed requests keep their complete answer. The separate
+        # receipt still supplies the authoritative memory result.
+        if re.search(r"[?？]|怎么|如何|为什么|哪些|什么|区别|解释|介绍|分析|比较|推荐|鼓励|"
+                     r"给我|建议|(?:帮我|请|再).{0,8}(?:安排|规划|查询|查看|生成|制定)", message):
+            return False
+        clauses = [part.strip() for part in re.split(r"[，,。；;\n]", message) if part.strip()]
+        return bool(clauses) and all(re.fullmatch(
+            r"(?:(?:请|帮我)?(?:记住|保存|记录|忘记|遗忘|清空|删除|移除|复核|确认)|"
+            r"我|本人|接受|采用|保留|拒绝|同意|以后按|今后按).+", part) for part in clauses)
+
+    def _rejected(self, user_id, action, message, *, turn_id=None, session_id="", key=None,
+                  value=None, reason_code="POLICY_BLOCKED", final_for_turn=True):
+        if turn_id:
+            with self.store._transaction():
+                if self.store.prepare_turn_inner(user_id, turn_id) is not None:
+                    record_inner(self.store, user_id, turn_id, session_id,
+                        "attempt:" + self.store._digest(
+                            {"action": action, "key": key, "value": value}),
+                        MemoryWriteOutcome(key=key if key in get_args(MemoryKey) else None,
+                            state="blocked", reason_code=reason_code,
+                            action=action if action in get_args(Action) else "extract",
+                            attempt=True))
         return {"memory_operation": True, "status": "rejected", "action": action,
-                "message": message, "revision": self.store.snapshot(user_id).revision}
+                "message": message, "reason_code": reason_code, "final_for_turn": final_for_turn,
+                "revision": self.store.snapshot(user_id).revision}
 
     def agent_manage(self, user_id: str, *, session_id: str, message: str, turn_id: str,
                      action: str, key=None, value=None, memory_id=None, base_revision=None,
@@ -227,8 +267,14 @@ class MemoryService:
                                   context_proof=contextual[1])
             if candidate is None:
                 return self._rejected(user_id, action,
-                    "当前原话没有明确支持这项长期记忆，请说明本人稳定偏好。")
+                    "本次候选内容未得到原话支持，即时操作未执行；这不代表后台核验的最终结果。",
+                    turn_id=turn_id, session_id=session_id, key=key, value=value,
+                    reason_code="VALUE_NOT_SUPPORTED", final_for_turn=False)
             item, explicit_save = candidate
+            if item.key == "long_term_goal" and item.value in item.evidence:
+                item = item.model_copy(update={
+                    "value": canonical_goal_value(item.value, item.evidence)})
+                value = item.value
             command_text = "" if context else candidate_command_text(message, item)
             if (explicit_valid_until is not None
                     and explicit_valid_until != item.explicit_valid_until):
@@ -280,8 +326,15 @@ class MemoryService:
                 action=action, key=key, value=value, memory_id=memory_id,
                 base_revision=base_revision, request_payload=request_payload, **fields)
         except MemoryError as exc:
-            return {**self._rejected(user_id, action, exc.detail),
+            result = {**self._rejected(user_id, action, exc.detail),
                     "status": "conflict" if exc.status_code == 409 else "rejected"}
+        if result["status"] in {"conflict", "rejected"}:
+            code = "REVISION_CONFLICT" if result["status"] == "conflict" else "POLICY_BLOCKED"
+            result.update(reason_code=code, final_for_turn=True)
+            with self.store._transaction():
+                record_inner(self.store, user_id, turn_id, session_id,
+                    self.store._target(key, value) if key else "*",
+                    MemoryWriteOutcome(key=key, state="blocked", reason_code=code, action=action))
         return result
 
     def resolve_proposal(self, user_id, proposal_id, decision, operation_id, base_revision):
@@ -307,8 +360,9 @@ class MemoryService:
             return self._rejected(user_id, "resolve",
                 "当前原话或会话没有唯一可确认的记忆变更，请本人明确确认。")
         try:
-            resolved = self.resolve_proposal(user_id, proposal_id, decision, operation_id,
-                snapshot.revision if base_revision is None else base_revision)
+            resolved = self.store.resolve_proposal(user_id, proposal_id, decision, operation_id,
+                snapshot.revision if base_revision is None else base_revision,
+                turn_id=turn_id, session_id=session_id)
             return {"memory_operation": True, "status": "applied", "action": "resolve",
                     "message": "已接受记忆变更。" if decision == "accept" else "已保留原记忆。",
                     "revision": resolved.revision}

@@ -145,7 +145,14 @@ class RunService:
             raise RunError(409, "RUN_ID_REUSED", "运行标识已使用，请发起新的运行。")
 
     def _read(self, user_id: str, run_id: str) -> RunSnapshot:
-        return RunSnapshot.model_validate_json(self._row(user_id, run_id)["snapshot"])
+        value = RunSnapshot.model_validate_json(self._row(user_id, run_id)["snapshot"])
+        return self._memory_result(user_id, value)
+
+    def _memory_result(self, user_id, snapshot):
+        if self.memory_service is not None:
+            receipt = self.memory_service.store.turn_receipt(user_id, snapshot.run_id)
+            snapshot.memory_receipt = receipt if receipt.state != "unavailable" else None
+        return snapshot
 
     def _write(self, snapshot: RunSnapshot) -> None:
         self.connection.execute(
@@ -327,7 +334,8 @@ class RunService:
                 "SELECT snapshot FROM agent_runs WHERE user_id=? ORDER BY rowid DESC LIMIT ?",
                 (user_id, min(max(limit, 1), 50)),
             ).fetchall()
-            return [RunSnapshot.model_validate_json(row["snapshot"]) for row in rows]
+            return [self._memory_result(user_id, RunSnapshot.model_validate_json(row["snapshot"]))
+                    for row in rows]
 
     def events(self, user_id: str, run_id: str, after_seq: int) -> RunEventsPage:
         with self.store._lock, self.connection:
@@ -498,13 +506,18 @@ class RunService:
                     self.sessions.validate_inner(
                         user_id, snapshot.session_id, snapshot.input_context_revision, run_id
                     )
-                    snapshot.partial_answer = response.message
-                    self._append_history(user_id, snapshot, response)
                 if self.memory_service is not None:
                     self.memory_service.finish_run_inner(
                         user_id, run_id, snapshot.session_id, snapshot.message, snapshot.model,
                         response is not None and status == "succeeded",
                     )
+                    if response is not None:
+                        response.message = self.memory_service.reply_for_turn(
+                            user_id, run_id, snapshot.message, response)
+                    self._memory_result(user_id, snapshot)
+                if response is not None:
+                    snapshot.partial_answer = response.message
+                    self._append_history(user_id, snapshot, response)
                 self._event(snapshot, "status", {"status": status})
                 self.connection.commit()
             except BaseException:

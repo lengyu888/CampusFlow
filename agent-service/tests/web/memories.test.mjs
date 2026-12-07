@@ -68,6 +68,58 @@ function environment(responder = () => snapshot(), platform = 'web') {
     operations: () => calls.filter(call => call.method === 'POST')};
 }
 
+const mergePreview = (extra = {}) => ({revision: 3, groups: [{memory_ids: ['memory-one', 'memory-two'],
+  items: [item(), item({memory_id: 'memory-two', source_excerpt: '同一个目标的另一句原话', source_session_id: 'chat-two'})],
+  canonical_value: '完成毕业项目', can_merge: true, reason_code: 'same_goal', ...extra}]});
+
+test('goal merge preview shows every original source and only merges after explicit confirmation', async t => {
+  const f = environment(call => call.path.endsWith('/goal-merges') ? call.method === 'GET' ? mergePreview() :
+    snapshot({revision: 4, items: [item()]}) : snapshot({items: mergePreview().groups[0].items}));
+  t.after(() => f.window.close()); await settle();
+  assert.ok(f.find('memoryGoalMergePreview'), 'management should offer a goal duplication preview');
+  f.find('memoryGoalMergePreview').click(); await settle();
+  const preview = f.find('memoryGoalMerges');
+  assert.match(preview.textContent, /我计划完成毕业项目/);
+  assert.match(preview.textContent, /同一个目标的另一句原话/);
+  assert.match(preview.textContent, /chat-one/); assert.match(preview.textContent, /chat-two/);
+  assert.equal(f.operations().length, 0);
+  f.window.confirm = () => false;
+  preview.querySelector('[data-memory-goal-merge]').click(); await settle();
+  assert.equal(f.operations().length, 0, 'cancel must not merge');
+  f.window.confirm = () => true;
+  preview.querySelector('[data-memory-goal-merge]').click(); await settle();
+  assert.equal(f.operations().length, 1);
+  assert.equal(f.operations()[0].path, '/api/v1/memories/goal-merges');
+  assert.deepEqual({...f.operations()[0].body, operation_id: 'id'}, {operation_id: 'id', base_revision: 3,
+    memory_ids: ['memory-one', 'memory-two'], keep_memory_id: 'memory-one'});
+  assert.match(f.status(), /已合并/);
+});
+
+test('possible goal relations stay review only and never gain a merge action', async t => {
+  const f = environment(call => call.path.endsWith('/goal-merges') ? mergePreview({can_merge: false,
+    canonical_value: '', reason_code: 'possible'}) : snapshot());
+  t.after(() => f.window.close()); await settle();
+  assert.ok(f.find('memoryGoalMergePreview'));
+  f.find('memoryGoalMergePreview').click(); await settle();
+  assert.match(f.find('memoryGoalMerges').textContent, /仅核对|需要核对/);
+  assert.equal(f.find('memoryGoalMerges').querySelector('[data-memory-goal-merge]'), null);
+  assert.equal(f.operations().length, 0);
+});
+
+test('a goal preview cannot cross accounts or survive a revision conflict without a new confirmation', async t => {
+  const f = environment(call => call.path.endsWith('/goal-merges') ? call.method === 'POST' ? {errorStatus: 409} : mergePreview() : snapshot());
+  t.after(() => f.window.close()); await settle();
+  assert.ok(f.find('memoryGoalMergePreview'));
+  f.find('memoryGoalMergePreview').click(); await settle();
+  const old = f.find('memoryGoalMerges').querySelector('[data-memory-goal-merge]');
+  old.click(); await settle();
+  assert.equal(f.operations().length, 1);
+  old.click(); await settle(); assert.equal(f.operations().length, 1);
+  assert.match(f.status(), /刷新|更新/);
+  f.window.fixture.user('another'); await settle(); old.click(); await settle();
+  assert.equal(f.operations().length, 1);
+});
+
 for (const platform of ['web', 'windows']) {
   test(`${platform} settings expose memories and render hostile content as plain text`, async t => {
     const value = '<img src=x onerror=alert(1)>我的目标';

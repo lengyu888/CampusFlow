@@ -19,6 +19,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 from pydantic import ValidationError
 
 from . import memory_lifecycle as lifecycle
+from . import memory_receipts as receipts
 from .experience_store import (
     clear_digest as experience_clear_digest,
 )
@@ -36,6 +37,7 @@ from .experience_store import (
 )
 from .memory_commands import candidate_command_text, explicit_management, explicit_save_requested
 from .memory_conversation import MemoryConversation, validated_chain
+from .memory_goal_identity import canonical_goal_value, goal_relation
 from .memory_types import (
     MemoryCandidate,
     MemoryItem,
@@ -129,6 +131,7 @@ class MemoryStore:
                 if not {"created_at", "evidence_chain_json"} <= item_columns else [])
             self._migrate_context()
             self._migrate_lifecycle()
+            receipts.initialize_inner(self)
             for proposal in valid_legacy_proposals:
                 current = (self._item(proposal["user_id"], proposal["memory_id"])
                            if proposal["memory_id"] else None)
@@ -197,7 +200,8 @@ class MemoryStore:
                                             "AND name='memory_schema_versions'").fetchone()
         context_version = None
         if versions:
-            for component, maximum in (("long_term_memory", 2), ("memory_context", 1)):
+            for component, maximum in (("long_term_memory", 2), ("memory_context", 1),
+                                       ("memory_consistency", 1)):
                 row = self.connection.execute("SELECT version FROM memory_schema_versions "
                     "WHERE component=?", (component,)).fetchone()
                 if row and row[0] > maximum:
@@ -215,14 +219,18 @@ class MemoryStore:
             name not in context_columns[table] for table, name in (
             ("memory_items", "evidence_chain_json"), ("memory_jobs", "context_json"),
             ("memory_state", "context_after")))
-        if not columns or (required <= columns and not needs_context):
+        consistency = self.connection.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' "
+            "AND name='memory_turn_results'").fetchone()
+        if not columns or (required <= columns and not needs_context and consistency):
             return
         database = next((row[2] for row in self.connection.execute("PRAGMA database_list")
                          if row[1] == "main"), "")
         if not database:  # In-memory databases have no recovery file to preserve.
             return
         source = Path(database)
-        label = "memory-v1" if not required <= columns else "memory-context-v0"
+        label = ("memory-v1" if not required <= columns else
+                 "memory-context-v0" if needs_context else "memory-consistency-v0")
         backup_path = source.with_name(f"{source.stem}.{label}-backup-{uuid4().hex}.sqlite3")
         # A separate SQLite file is necessary: copying the main file alone can miss WAL data.
         with backup_path.open("xb"):
@@ -336,7 +344,14 @@ class MemoryStore:
 
     @staticmethod
     def _target(key, value=None) -> str:
-        return key + ":" + MemoryStore._digest(value) if key == "long_term_goal" else key
+        if key == "long_term_goal":
+            if isinstance(value, str) and value.strip():
+                value = canonical_goal_value(value, value)
+            return key + ":" + MemoryStore._digest(value)
+        return key
+
+    def turn_receipt(self, user_id, turn_id):
+        return receipts.query(self, user_id, turn_id)
 
     def _active(self, user_id, key):
         return self._execute("SELECT * FROM memory_items WHERE user_id=? AND key=? "
@@ -499,6 +514,9 @@ class MemoryStore:
                 if proposal_id:
                     reply["proposal_id"] = proposal_id
                 if status in {"applied", "pending", "unchanged"}:
+                    receipts.operation_inner(self, user_id, turn_id, session_id,
+                        self._target(key, value) if key else "*", action=action, key=key,
+                        value=value, state=status, proposal_id=proposal_id, memory_id=memory_id)
                     self.connection.execute("INSERT INTO memory_agent_operations VALUES(?,?,?,?)",
                         (user_id, operation_id, fingerprint, json.dumps(reply, ensure_ascii=False)))
                 return reply
@@ -556,6 +574,17 @@ class MemoryStore:
                 if key == "long_term_goal" and current is None:
                     current = self._execute("SELECT * FROM memory_items WHERE user_id=? AND key=? "
                         "AND value=? AND status='active'", (user_id, key, value)).fetchone()
+                    goals = self._execute("SELECT * FROM memory_items WHERE user_id=? AND key=? "
+                        "AND status='active'", (user_id, key)).fetchall()
+                    equivalents = [row for row in goals
+                                   if goal_relation(row["value"], value) == "same"]
+                    if current is None and len(equivalents) == 1:
+                        current = equivalents[0]
+                        value = current["value"]
+                    elif current is None and any(
+                            goal_relation(row["value"], value) != "different" for row in goals):
+                        requires_confirmation = True
+                        confirmation_reason = "可能与已有长期目标相关，请核对完整内容后确认。"
                 if (current is not None and current["value"] == value
                         and current["status"] == "active"):
                     expiry_change = (clear_expiry or (explicit_valid_until and
@@ -664,7 +693,8 @@ class MemoryStore:
                          evidence_chain_json=evidence_chain_json)
         return pending_id
 
-    def resolve_proposal(self, user_id, proposal_id, decision, operation_id, base_revision):
+    def resolve_proposal(self, user_id, proposal_id, decision, operation_id, base_revision,
+                         *, turn_id=None, session_id=""):
         if decision not in {"accept", "reject"}:
             raise MemoryError(422, "MEMORY_DECISION_INVALID", "请选择接受或保留原记忆。")
         fingerprint = self._digest({"proposal_id": proposal_id, "decision": decision,
@@ -716,6 +746,16 @@ class MemoryStore:
             self.connection.execute("DELETE FROM memory_proposals "
                                     "WHERE user_id=? AND proposal_id=?",
                                     (user_id, proposal_id))
+            receipts.resolve_inner(self, user_id, proposal, decision)
+            if turn_id:
+                self.prepare_turn_inner(user_id, turn_id)
+                action = (proposal["action"] if proposal["action"] in {"clear", "delete"}
+                          else "resolve")
+                receipts.operation_inner(self, user_id, turn_id, session_id,
+                    "resolve:" + proposal_id, action=action, key=proposal["key"],
+                    value=proposal["after_value"] if decision == "accept" else None,
+                    state="applied" if decision == "accept" else "unchanged",
+                    reason_code="APPLIED" if decision == "accept" else "CONFIRMATION_REJECTED")
             self._bump(user_id)
             self.connection.execute("INSERT INTO memory_operations VALUES(?,?,?)",
                                     (user_id, str(operation_id), fingerprint))
@@ -747,6 +787,15 @@ class MemoryStore:
         existing = memory_id and self._execute(
             "SELECT * FROM memory_items WHERE user_id=? AND memory_id=?",
             (user_id, memory_id)).fetchone()
+        if (existing and key == "long_term_goal" and origin == "auto"
+                and existing["origin"] == "auto" and not confirmed
+                and goal_relation(existing["value"], value) == "same"):
+            from .memory_goal_merge import retain_merged_goal_sources
+            provenance = retain_merged_goal_sources(
+                existing, excerpt, session_id, evidence_chain_json)
+            excerpt = provenance["source_excerpt"]
+            session_id = provenance["source_session_id"]
+            evidence_chain_json = provenance["evidence_chain_json"]
         if not existing and not self._has_capacity(user_id):
             raise MemoryError(409, "MEMORY_LIMIT_REACHED", "最多保存100条记忆，请先删除部分记忆。")
         memory_id = memory_id or str(uuid4())
@@ -1033,6 +1082,9 @@ class MemoryStore:
 
     def _apply_candidate(self, job, candidate: MemoryCandidate, *, evidence_chain=None) -> bool:
         user_id, key = job["user_id"], candidate.key
+        if key == "long_term_goal" and candidate.value in candidate.evidence:
+            candidate = candidate.model_copy(update={
+                "value": canonical_goal_value(candidate.value, candidate.evidence)})
         command_text = "" if evidence_chain else candidate_command_text(job["message"], candidate)
         target = self._target(key, candidate.value)
         turn = self._execute("SELECT handled FROM memory_turns WHERE seq=?",
@@ -1043,6 +1095,13 @@ class MemoryStore:
         rows = self._execute(
             "SELECT * FROM memory_items WHERE user_id=? AND key=?", (user_id, key)
         ).fetchall()
+        if key == "long_term_goal" and not any(row["value"] == candidate.value for row in rows):
+            equivalents = [row for row in rows if row["status"] == "active"
+                           and goal_relation(row["value"], candidate.value) == "same"]
+            if len(equivalents) == 1:
+                candidate = candidate.model_copy(update={"value": equivalents[0]["value"]})
+            elif any(goal_relation(row["value"], candidate.value) != "different" for row in rows):
+                candidate = candidate.model_copy(update={"requires_confirmation": True})
         try:
             self._validate_expiry(candidate.explicit_valid_until)
         except MemoryError:
@@ -1162,8 +1221,19 @@ class MemoryStore:
                             continue
                     elif context_proofs:
                         continue
-                    changed = self._apply_candidate(job, candidate,
-                                                    evidence_chain=evidence_chain) or changed
+                    if candidate.key == "long_term_goal" and candidate.value in candidate.evidence:
+                        candidate = candidate.model_copy(update={"value":
+                            canonical_goal_value(candidate.value, candidate.evidence)})
+                    identity = self._target(candidate.key, candidate.value)
+                    turn_id = job["source_id"].removeprefix("run:")
+                    if receipts.candidate_exists(self, job["user_id"], turn_id, identity):
+                        continue
+                    before = [dict(row) for row in self._execute(
+                        "SELECT * FROM memory_items WHERE user_id=? AND key=?",
+                        (job["user_id"], candidate.key)).fetchall()]
+                    applied = self._apply_candidate(job, candidate, evidence_chain=evidence_chain)
+                    receipts.extraction_inner(self, job, candidate, before, applied)
+                    changed = applied or changed
             if changed:
                 self.connection.execute(
                     "UPDATE memory_state SET revision=revision+1 WHERE user_id=?", (job["user_id"],)
@@ -1193,6 +1263,11 @@ class MemoryStore:
 
     def delete_session_inner(self, user_id: str, session_id: str) -> None:
         with self.lock:
+            self.connection.execute("DELETE FROM memory_turn_results "
+                                    "WHERE user_id=? AND session_id=?",
+                                    (user_id, session_id))
+            from .memory_goal_merge import forget_merged_goal_source_inner
+            merged_removed = forget_merged_goal_source_inner(self, user_id, session_id)
             delete_session_experiences(self.connection, user_id, session_id)
             self.connection.execute(
                 "INSERT OR IGNORE INTO memory_deleted_sessions VALUES (?,?)", (user_id, session_id)
@@ -1231,7 +1306,7 @@ class MemoryStore:
                 if isinstance(chain, dict) and chain.get("session_id") == session_id:
                     self.connection.execute("UPDATE memory_items SET evidence_chain_json=NULL "
                         "WHERE user_id=? AND memory_id=?", (user_id, row["memory_id"]))
-            if removed or proposals:
+            if removed or proposals or merged_removed:
                 self.connection.execute(
                     "UPDATE memory_state SET revision=revision+1 WHERE user_id=?", (user_id,)
                 )

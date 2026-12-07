@@ -319,6 +319,7 @@ function showOnly(view) {
   window.CampusFlowMemories?.sync();
   window.CampusFlowExperiences?.sync();
   window.CampusFlowMemoryProposals?.sync();
+  syncMemoryReceipts();
 }
 
 function setButtonBusy(button, busy, label) {
@@ -372,6 +373,7 @@ async function submitAuth(form, endpoint) {
 }
 
 async function logout() {
+  stopMemoryReceipts();
   window.CampusFlowMemories?.suspend();
   window.CampusFlowExperiences?.suspend();
   window.CampusFlowMemoryProposals?.suspend();
@@ -758,6 +760,7 @@ function switchAppTab(tab) {
   const changed = state.appTab !== tab;
   state.appTab = tab;
   window.CampusFlowMemoryProposals?.sync();
+  syncMemoryReceipts();
   syncCampusRouteMaps();
   syncCampusPlaceSelection();
   $$('[data-app-tab]').forEach((button) => {
@@ -1841,6 +1844,7 @@ function modelLabel(model = selectedModel()) {
 }
 
 function setSessionId() {
+  syncMemoryReceipts();
   window.CampusFlowMemoryProposals?.sync();
   elements.sessionId.textContent = state.sessionId;
   elements.sessionId.title = state.sessionId;
@@ -2540,6 +2544,157 @@ const desktopRunLabels = {
   cancelled: "已取消", budget_exceeded: "已达到本轮预算", interrupted: "已中断", timed_out: "已超时",
 };
 
+// Memory writes can finish after the chat. Query their receipt independently;
+// none of these recovery paths repeat the chat or a memory mutation.
+const memoryReceiptViews = new Set();
+const memoryReceiptCache = new Map();
+let memoryReceiptPageActive = true;
+
+function authoritativeMemoryReceipt(key, incoming) {
+  const previous = memoryReceiptCache.get(key);
+  if (previous && (incoming.turn_id !== previous.turn_id || incoming.revision < previous.revision ||
+      previous.state !== "processing" && incoming.state === "processing")) return previous;
+  memoryReceiptCache.set(key, incoming);
+  return incoming;
+}
+
+function validMemoryTurnReceipt(value) {
+  return value && typeof value === "object" && !Array.isArray(value) && typeof value.turn_id === "string" && value.turn_id.length > 0 &&
+    ["processing", "completed", "blocked", "failed", "unavailable"].includes(value.state) &&
+    Number.isSafeInteger(value.revision) && value.revision >= 0 && typeof value.updated_at === "string" && Number.isFinite(Date.parse(value.updated_at)) &&
+    Array.isArray(value.outcomes) && value.outcomes.every(item => item && typeof item === "object" &&
+      (item.key === null || typeof item.key === "string") && ["applied", "unchanged", "pending", "blocked", "failed"].includes(item.state) &&
+      typeof item.reason_code === "string" && item.reason_code.length > 0 && (item.attempt === undefined || typeof item.attempt === "boolean") &&
+      (item.action === undefined || ["create", "update", "delete", "clear", "review", "resolve", "extract"].includes(item.action)) &&
+      (item.memory_id === undefined || item.memory_id === null || typeof item.memory_id === "string") &&
+      (item.proposal_id === undefined || item.proposal_id === null || typeof item.proposal_id === "string"));
+}
+
+function memoryReceiptSummary(receipt) {
+  const labels = {unchanged: "无变化", pending: "待确认", blocked: "已阻断", failed: "未写入"};
+  const facts = receipt.outcomes.filter(item => !item.attempt);
+  const applied = new Map();
+  for (const item of facts.filter(item => item.state === "applied")) {
+    const label = ["create", "update", "extract"].includes(item.action) ? "已写入" :
+      ({delete: "已删除", clear: "已清空", review: "已复核"}[item.action] || "已处理");
+    applied.set(label, (applied.get(label) || 0) + 1);
+  }
+  const parts = [...applied].map(([label, count]) => `${label} ${count} 项`).concat(Object.entries(labels).flatMap(([state, label]) => {
+    const count = facts.filter(item => item.state === state).length;
+    return count ? [`${label} ${count} 项`] : [];
+  }));
+  const attempts = receipt.outcomes.filter(item => item.attempt && ["blocked", "failed"].includes(item.state)).length;
+  if (attempts) parts.push(`另有 ${attempts} 次写入尝试未被接受`);
+  const reasons = {VALUE_NOT_SUPPORTED: "候选改写不受对话原文支持", MEMORY_DISABLED: "长期记忆已关闭", SOURCE_DELETED: "来源会话已删除",
+    REVISION_CONFLICT: "记忆版本已变化", STALE_TURN: "较新的目标或操作已生效", EXTRACTION_FAILED: "后台核验未完成",
+    RELATED_GOAL_REVIEW: "相关目标需要核对", EXPIRY_NOT_SUPPORTED: "期限不受原文支持", SUPERSEDED: "已被较新操作替代",
+    SOURCE_UNSAFE: "来源不符合保存条件", POLICY_BLOCKED: "本次内容不允许保存", CONFIRMATION_REJECTED: "已保留原记忆"};
+  const explained = new Set();
+  for (const item of receipt.outcomes) if (reasons[item.reason_code]) explained.add(reasons[item.reason_code]);
+  parts.push(...explained);
+  const hasApplied = facts.some(item => item.state === "applied");
+  const phase = hasApplied && ["blocked", "failed"].includes(receipt.state) ? "已结束" :
+    {processing: "处理中", completed: "已结束", blocked: "已阻断", failed: "处理失败", unavailable: "暂不可查询"}[receipt.state];
+  return `本轮长期记忆：${phase}${parts.length ? `；${parts.join("；")}` : receipt.state === "completed" ? "，没有新增记忆" : ""}。`;
+}
+
+function memoryReceiptCurrent(view) {
+  return memoryReceiptPageActive && view.host.isConnected && view.context.owner === state.user?.user_id &&
+    view.server === `${location.origin}${location.pathname}` && !document.hidden && (view.dialog ? view.dialog.open :
+      view.context.sessionId === state.sessionId && !elements.appView.hidden && state.appTab === "agent");
+}
+
+function pauseMemoryReceipt(view) {
+  if (view.timer !== null) clearTimeout(view.timer);
+  if (view.deadline !== null) clearTimeout(view.deadline);
+  view.timer = null; view.deadline = null;
+  view.controller?.abort(); view.controller = null; view.ticket++;
+  view.startedAt = 0; view.reads = 0;
+  view.query.disabled = true;
+}
+
+function stopMemoryReceipts() { for (const view of memoryReceiptViews) pauseMemoryReceipt(view); }
+
+function syncMemoryReceipts() {
+  const owner = state.user?.user_id, server = `${location.origin}${location.pathname}`;
+  for (const key of memoryReceiptCache.keys()) {
+    const [cachedOwner, cachedServer] = JSON.parse(key);
+    if (cachedOwner !== owner || cachedServer !== server) memoryReceiptCache.delete(key);
+  }
+  for (const view of memoryReceiptViews) {
+    if (view.context.owner !== owner || view.server !== server) {
+      pauseMemoryReceipt(view); view.host.remove(); memoryReceiptViews.delete(view); continue;
+    }
+    if (!view.host.isConnected) { pauseMemoryReceipt(view); memoryReceiptViews.delete(view); continue; }
+    if (!memoryReceiptCurrent(view)) { pauseMemoryReceipt(view); continue; }
+    view.query.disabled = Boolean(view.controller);
+    if (view.receipt.state === "processing" && view.timer === null && !view.controller && !view.exhausted) scheduleMemoryReceipt(view);
+  }
+}
+
+function scheduleMemoryReceipt(view) {
+  if (!memoryReceiptCurrent(view) || view.exhausted || view.receipt.state !== "processing") return;
+  if (!view.startedAt) {
+    view.startedAt = Date.now();
+    view.deadline = setTimeout(() => {
+      pauseMemoryReceipt(view); view.exhausted = true;
+      if (memoryReceiptCurrent(view)) { view.query.disabled = false; view.status.textContent = "本轮长期记忆仍在处理中，自动查询已暂停，可查询原运行的结果。"; }
+    }, 15000);
+  }
+  view.timer = setTimeout(() => { view.timer = null; void queryMemoryReceipt(view); }, 750);
+}
+
+async function queryMemoryReceipt(view, explicit = false) {
+  if (!memoryReceiptCurrent(view) || view.controller) return;
+  if (!explicit && (view.reads >= 20 || Date.now() - view.startedAt >= 15000)) return;
+  const ticket = ++view.ticket, controller = new AbortController();
+  view.controller = controller; view.query.disabled = true;
+  if (!explicit) view.reads++;
+  const timeout = setTimeout(() => controller.abort(), explicit ? 10000 : Math.max(1, Math.min(5000, 15000 - (Date.now() - view.startedAt))));
+  try {
+    const result = await api(`/api/v1/agent-runs/${encodeURIComponent(view.runId)}/memory`, {cache: "no-store", signal: controller.signal});
+    if (!memoryReceiptCurrent(view) || ticket !== view.ticket) return;
+    if (!validMemoryTurnReceipt(result) || result.turn_id !== view.receipt.turn_id || result.revision < view.receipt.revision) throw new Error("Invalid memory receipt");
+    view.receipt = authoritativeMemoryReceipt(view.key, result); view.status.textContent = memoryReceiptSummary(view.receipt);
+    if (view.receipt.state !== "processing") { view.exhausted = true; window.CampusFlowMemoryProposals?.refresh(); }
+    else if (view.reads >= 20 || Date.now() - view.startedAt >= 15000 || explicit && view.exhausted) {
+      view.exhausted = true; view.status.textContent += " 仍在处理中，可稍后查询原运行的结果。";
+    }
+  } catch {
+    if (memoryReceiptCurrent(view) && ticket === view.ticket) {
+      view.exhausted = true; view.status.textContent = "本轮长期记忆结果尚未核对，请查询原运行；聊天结果仍保留。";
+    }
+  } finally {
+    clearTimeout(timeout);
+    if (ticket === view.ticket) {
+      view.controller = null; view.query.disabled = !memoryReceiptCurrent(view);
+      if (view.exhausted || view.receipt.state !== "processing") {
+        if (view.deadline !== null) clearTimeout(view.deadline); view.deadline = null;
+      } else scheduleMemoryReceipt(view);
+    }
+  }
+}
+
+function appendMemoryReceipt(snapshot, context, reply, dialog = null) {
+  if (!validMemoryTurnReceipt(snapshot.memory_receipt) || !reply || ["queued", "running"].includes(snapshot.status)) return;
+  const host = document.createElement("section"); host.className = "chat-memory-receipt"; host.dataset.memoryReceipt = snapshot.run_id;
+  const server = `${location.origin}${location.pathname}`, key = JSON.stringify([context.owner, server, snapshot.run_id]);
+  const receipt = authoritativeMemoryReceipt(key, snapshot.memory_receipt);
+  const status = document.createElement("p"); status.setAttribute("role", "status"); status.textContent = memoryReceiptSummary(receipt);
+  const query = document.createElement("button"); query.type = "button"; query.className = "line-button";
+  query.dataset.memoryReceiptQuery = "true"; query.textContent = "查询本轮记忆结果";
+  host.append(status, query); (reply.querySelector(".bubble") || reply).append(host);
+  const view = {host, status, query, runId: snapshot.run_id, context: {...context}, server, key,
+    receipt, reads: 0, startedAt: 0, timer: null, deadline: null, controller: null, ticket: 0, exhausted: false, dialog};
+  query.addEventListener("click", () => { if (memoryReceiptCurrent(view)) void queryMemoryReceipt(view, true); });
+  memoryReceiptViews.add(view); syncMemoryReceipts();
+}
+
+document.addEventListener("visibilitychange", syncMemoryReceipts);
+window.addEventListener("pagehide", () => { memoryReceiptPageActive = false; stopMemoryReceipts(); });
+window.addEventListener("pageshow", () => { memoryReceiptPageActive = true; syncMemoryReceipts(); });
+$("#windowsRunsDialog")?.addEventListener("close", syncMemoryReceipts);
+
 function desktopRunFailureMessage(snapshot) {
   return snapshot.error_code === "RUN_CONTEXT_LIMIT"
     ? "本轮资料与工具处理容量不足，暂时无法继续。请先核对已有提案，再缩小日期范围或分步安排。"
@@ -2620,13 +2775,15 @@ async function startDesktopRun(request, context, loading) {
 function renderDesktopRun(snapshot, context) {
   if (!isCurrentReplyContext(context)) return;
   if (snapshot.status === "succeeded" && snapshot.result) {
-    renderChatResponse(snapshot.result, context);
+    const reply = renderChatResponse(snapshot.result, context);
+    appendMemoryReceipt(snapshot, context, reply);
     return;
   }
   window.CampusFlowMemoryProposals?.refresh();
   const status = desktopRunLabels[snapshot.status] || "运行未完成";
   const failure = desktopRunFailureMessage(snapshot);
   const reply = appendMessage("assistant", snapshot.partial_answer || failure || status);
+  appendMemoryReceipt(snapshot, context, reply);
   const detail = document.createElement("p");
   detail.className = "wf-alert";
   detail.textContent = failure ? `${status} · ${failure}` : status;
@@ -2680,15 +2837,21 @@ async function openDesktopRuns() {
           if (latest.status === "succeeded") {
             dialog.close();
             await openSession(item.session_id);
+            if (owner === state.user?.user_id && state.sessionId === item.session_id) {
+              appendMemoryReceipt(latest, {owner, sessionId: item.session_id}, elements.messages.querySelector("article.message.assistant:last-child"));
+            }
           } else {
             detail.textContent = [desktopRunLabels[latest.status], latest.partial_answer, desktopRunFailureMessage(latest),
               runDiagnosticSummary(latest.diagnostics)].filter(Boolean).join(" · ");
+            copy.querySelector("[data-memory-receipt]")?.remove();
+            appendMemoryReceipt(latest, {owner, sessionId: item.session_id}, copy, dialog);
           }
         } catch (error) { if (dialog.open) showToast(error.message, "error"); }
         finally { open.disabled = false; }
       });
       row.append(copy, open);
       list.append(row);
+      appendMemoryReceipt(item, {owner, sessionId: item.session_id}, copy, dialog);
     });
   } catch (error) { if (dialog.open && owner === state.user?.user_id) list.textContent = error.message; }
 }
@@ -2762,6 +2925,7 @@ function renderChatResponse(payload, context) {
     .map((trace) => trace.result);
   appendReplyDetails(response, context, traces.map((trace) => trace?.display), routes);
   scrollMessages();
+  return response;
 }
 
 function resizeComposer() {

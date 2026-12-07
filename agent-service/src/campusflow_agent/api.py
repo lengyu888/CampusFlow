@@ -73,6 +73,7 @@ from .knowledge import (
 from .learning_preferences import register_learning_preferences
 from .memory_api import register_memories
 from .memory_extractor import LangMemExtractor
+from .memory_receipts import MemoryTurnReceipt
 from .memory_service import MemoryService
 from .memory_store import MemoryStore
 from .memory_tools import CURRENT_MEMORY_TURN, MemoryTurn
@@ -1611,6 +1612,12 @@ def create_app(
     async def get_agent_run(run_id: UUID, user: CurrentUser) -> RunSnapshot:
         return run_service.get(user.user_id, str(run_id))
 
+    @app.get("/api/v1/agent-runs/{run_id}/memory", response_model=MemoryTurnReceipt)
+    async def agent_run_memory(run_id: UUID, user: CurrentUser) -> MemoryTurnReceipt:
+        # Validate ownership even for legacy runs which have no receipt.
+        run_service.get(user.user_id, str(run_id))
+        return memory_store.turn_receipt(user.user_id, str(run_id))
+
     @app.get("/api/v1/agent-runs/{run_id}/events", response_model=RunEventsPage)
     async def agent_run_events(
         run_id: UUID,
@@ -1651,6 +1658,8 @@ def create_app(
             )
             for trace in reply.tool_traces:
                 trace.display = present_tool_trace(trace, reply.pending_actions)
+            reply.message = memory_service.reply_for_turn(
+                user.user_id, memory_source, request.message, reply, pending_extraction=True)
             run_service.sessions.append_checked(
                 frozen, request.message, reply.message, request.model,
                 [trace.display for trace in reply.tool_traces if trace.display is not None],

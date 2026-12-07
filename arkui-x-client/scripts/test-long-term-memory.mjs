@@ -18,6 +18,8 @@ function setup(hooks = {}) {
   const calls = [], states = []; let latest = hooks.initial ?? snapshot(), ids = 0;
   const gateway = {
     async memories() { calls.push(['get']); return hooks.get ? hooks.get() : latest; },
+    async memoryGoalMerges() { calls.push(['merge-preview']); return hooks.preview ? hooks.preview() : mergePreview(); },
+    async mergeMemoryGoals(payload) { calls.push(['merge', structuredClone(payload)]); return hooks.merge ? hooks.merge(payload) : snapshot({revision: 4, items: [goal('g1')]}); },
     async operateMemory(payload) {
       calls.push(['write', structuredClone(payload)]);
       if (hooks.write) return hooks.write(payload);
@@ -37,6 +39,48 @@ function setup(hooks = {}) {
   return { c, calls, states, gateway, ids: () => ids, setLatest: value => latest = value };
 }
 const draft = (key = 'long_term_goal', value = '学好数据结构', memoryId = '') => ({ memoryId, key, value });
+const goal = (id, extra = {}) => item({memory_id: id, key: 'long_term_goal', value: '2027年考上浙江大学', source_excerpt: `${id}完整原文`, ...extra});
+const mergePreview = (extra = {}) => ({revision: 3, groups: [{memory_ids: ['g1', 'g2'], items: [goal('g1'), goal('g2')], canonical_value: '2027年考上浙江大学', can_merge: true, reason_code: 'SAME_GOAL'}], ...extra});
+
+test('goal merge preview retains every source and sends nothing until an explicit second confirmation', async () => {
+  const f = setup({initial: snapshot({revision: 3, items: [goal('g1'), goal('g2')]})}); await tick();
+  assert.equal(typeof f.c.loadGoalMerges, 'function', 'the real controller exposes safe goal preview');
+  await f.c.loadGoalMerges();
+  assert.equal(f.calls.filter(call => call[0] === 'merge').length, 0);
+  assert.deepEqual(f.c.snapshot().goalMerges.groups[0].items.map(value => value.source_excerpt), ['g1完整原文', 'g2完整原文']);
+  f.c.askGoalMerge('g1', 'g2'); assert.equal(f.c.snapshot().confirmMergeId, 'g1');
+  assert.equal(f.calls.filter(call => call[0] === 'merge').length, 0);
+  await f.c.confirmGoalMerge();
+  assert.deepEqual(f.calls.at(-1), ['merge', {operation_id: uuid, base_revision: 3, memory_ids: ['g1', 'g2'], keep_memory_id: 'g2'}]);
+  assert.equal(f.c.snapshot().snapshot.items[0].memory_id, 'g1');
+  assert.equal(f.c.snapshot().goalMerges, null);
+});
+
+test('possible goals and malformed or stale previews never enable merging', async () => {
+  for (const preview of [mergePreview({groups: [{...mergePreview().groups[0], can_merge: false}]}),
+    mergePreview({revision: 2}), mergePreview({groups: [{...mergePreview().groups[0], memory_ids: ['g1', 'g1']}]}),
+    mergePreview({groups: [{...mergePreview().groups[0], items: [goal('other'), goal('g2')]}]})]) {
+    const f = setup({initial: snapshot({revision: 3}), preview: () => preview}); await tick();
+    assert.equal(typeof f.c.loadGoalMerges, 'function', 'the real controller exposes safe goal preview');
+    await f.c.loadGoalMerges(); f.c.askGoalMerge('g1', 'g1'); await f.c.confirmGoalMerge();
+    assert.equal(f.calls.filter(call => call[0] === 'merge').length, 0);
+  }
+});
+
+test('scope changes discard late previews and hidden merge results; unknown merges retain the original operation', async () => {
+  const late = deferred(); const f = setup({initial: snapshot({revision: 3}), preview: () => late.promise}); await tick();
+  assert.equal(typeof f.c.loadGoalMerges, 'function', 'the real controller exposes safe goal preview');
+  const loading = f.c.loadGoalMerges(); f.c.configure('server|other', f.gateway); late.resolve(mergePreview()); await loading;
+  assert.equal(f.c.snapshot().goalMerges, null);
+  let attempts = 0; const g = setup({initial: snapshot({revision: 3}), merge: () => { if (++attempts === 1) throw Error('transport'); return snapshot({revision: 4, items: [goal('g1')]}); }});
+  await tick(); await g.c.loadGoalMerges(); g.c.askGoalMerge('g1', 'g1'); await g.c.confirmGoalMerge();
+  assert.equal(g.c.snapshot().mergeUnknown, true); assert.equal(g.c.editable(), false);
+  g.c.setActive(false); g.c.setActive(true); await tick();
+  assert.equal(g.calls.filter(call => call[0] === 'merge').length, 1);
+  await g.c.retryGoalMerge();
+  assert.deepEqual(g.calls.filter(call => call[0] === 'merge')[1], g.calls.filter(call => call[0] === 'merge')[0]);
+  assert.equal(g.ids(), 1); assert.equal(g.c.snapshot().mergeUnknown, false);
+});
 
 test('lifecycle metadata survives copies and only accepted due records can be reviewed', async () => {
   assert.equal(api.memoryLifecycleLabel(item({lifecycle_status: 'needs_review'})), '待复核');

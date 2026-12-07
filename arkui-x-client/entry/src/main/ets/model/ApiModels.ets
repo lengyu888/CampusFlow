@@ -1,3 +1,5 @@
+import { MemoryTurnReceipt } from './MemoryModels';
+
 export interface DataEvidence {
   source_id: string;
   label: string;
@@ -332,6 +334,7 @@ export interface RunPhaseDiagnostic {
 }
 
 export interface RunSnapshot {
+  memory_receipt?: MemoryTurnReceipt | null;
   phase?: string | null;
   diagnostics?: RunPhaseDiagnostic[];
   // Server-owned proposals prepared before an incomplete response; never an execution receipt.

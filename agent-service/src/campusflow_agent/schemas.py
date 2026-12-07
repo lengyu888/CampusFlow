@@ -20,6 +20,8 @@ from pydantic import (
     model_validator,
 )
 
+from .memory_receipts import MemoryTurnReceipt
+
 
 class ChatRequest(BaseModel):
     session_id: str = Field(min_length=1, max_length=128, examples=["session-001"])
@@ -273,6 +275,7 @@ class RunSnapshot(BaseModel):
     tool_calls: int = 0
     phase: Literal["refreshing", "reading", "planning", "proposal", "finished"] | None = None
     diagnostics: list[RunPhaseDiagnostic] = Field(default_factory=list, max_length=16)
+    memory_receipt: MemoryTurnReceipt | None = None
     result: ChatResponse | None = None
     error_code: str | None = None
     error_message: str | None = None

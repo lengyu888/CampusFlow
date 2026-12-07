@@ -174,6 +174,10 @@ def build_memory_tools(service: MemoryService) -> list:
         """按用户当前原话新增、纠正、修改或遗忘长期记忆，返回真实操作回执。
 
         先query_memories取得版本/目标；create/update提供key及字符串value。
+        long_term_goal的value只能取本人原话，不得增添“准备”“已确认”等描述。
+        rejected只针对本次候选；VALUE_NOT_SUPPORTED说明候选缺少原话支持，并非目标不稳定。
+        final_for_turn=false时不能断言整轮最终未写入，后台核验结果另行展示。
+        unchanged表示没有新增，不必重复创建相同目标；并非所有记忆都需要再次确认。
         只能依据本人明确稳定偏好或管理要求；临时、引用、第三方内容不能写入。
         删除须明确遗忘意图，多个可能目标先澄清；clear仅生成待本人确认预览。
         pending尚未生效；applied才可说已完成。不得修改手动学习设置或计划。
