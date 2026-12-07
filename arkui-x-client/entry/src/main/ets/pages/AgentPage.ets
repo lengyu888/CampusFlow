@@ -16,7 +16,7 @@ import { validModelCatalog, modelUnavailableReason, modelLabel } from '../utils/
 import { AppIcon } from '../components/AppIcon';
 import { TaskScheduleDetails } from '../components/TaskScheduleDetails';
 import { formatPlanDateTime } from '../utils/PlanPresentation';
-import { CampusFlowRequestError, displayToolTraces, mergeActions, restoreDraft, localRequestFailure } from '../utils/AgentFeedback';
+import { CampusFlowRequestError, displayToolTraces, mergeActions, restoreDraft, localRequestFailure, runDiagnosticSummary } from '../utils/AgentFeedback';
 import common from '@ohos.app.ability.common';
 import { PlatformVoiceDriver } from '../services/PlatformVoiceDriver';
 import { VoiceInteraction, VoiceState, VoiceCapabilities } from '../utils/VoiceInteraction';
@@ -1355,6 +1355,10 @@ export struct AgentPage {
       !['creating', 'cancelling'].includes(this.runState.phase);
   }
 
+  private runDiagnosticText(): string {
+    return runDiagnosticSummary(this.runState.snapshot?.diagnostics);
+  }
+
   private async toggleRunRecords(): Promise<void> {
     this.scrollForNewMessage = false;
     this.runRecordsExpanded = !this.runRecordsExpanded;
@@ -2501,6 +2505,10 @@ export struct AgentPage {
       if (this.runState.snapshot !== null) {
         Text(`实际模型调用 ${this.runState.snapshot.model_calls} 次 · 工具调用 ${this.runState.snapshot.tool_calls} 次`)
           .fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
+        if (this.runDiagnosticText().length > 0) {
+          Text(this.runDiagnosticText()).fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
+            .wordBreak(WordBreak.BREAK_WORD)
+        }
         if (this.restoredRunIds.includes(this.runState.runId)) {
           Text(this.runState.snapshot.session_id === this.sessionId ? '已回到这次运行所属的会话，后续输入沿用该会话。' : '这是恢复查看的运行，后续输入仍属于当前会话。')
             .fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')

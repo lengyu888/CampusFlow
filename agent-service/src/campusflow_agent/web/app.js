@@ -2540,6 +2540,37 @@ const desktopRunLabels = {
   cancelled: "已取消", budget_exceeded: "已达到本轮预算", interrupted: "已中断", timed_out: "已超时",
 };
 
+function desktopRunFailureMessage(snapshot) {
+  return snapshot.error_code === "RUN_CONTEXT_LIMIT"
+    ? "本轮资料与工具处理容量不足，暂时无法继续。请先核对已有提案，再缩小日期范围或分步安排。"
+    : snapshot.error_message || "";
+}
+
+function runDiagnosticSummary(diagnostics) {
+  if (!Array.isArray(diagnostics)) return "";
+  const phases = { refreshing: "更新资料", reading: "读取资料", planning: "分析", proposal: "生成提案", finished: "运行结束" };
+  const checkpoints = { before_model: "模型请求前", before_tools: "工具批次前", before_tool: "工具调用前", context_limit: "容量检查" };
+  const counter = value => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  for (let index = diagnostics.length - 1; index >= 0; index--) {
+    const item = diagnostics[index];
+    if (!item || typeof item !== "object" || Array.isArray(item) || !Object.hasOwn(phases, item.phase) ||
+        !counter(item.context_chars) || item.context_chars === 0) continue;
+    const parts = [phases[item.phase]];
+    if (Object.hasOwn(checkpoints, item.checkpoint)) parts.push(checkpoints[item.checkpoint]);
+    const limit = counter(item.limit_chars) && item.limit_chars > 0 ? ` / ${item.limit_chars}` : "";
+    parts.push(`上下文 ${item.context_chars}${limit} 字`);
+    for (const [key, label] of [["system_chars", "系统"], ["schema_chars", "工具定义"], ["history_chars", "历史"],
+      ["data_chars", "资料"], ["tool_result_chars", "工具结果"], ["argument_chars", "参数"], ["reasoning_chars", "推理"]]) {
+      if (counter(item[key]) && item[key] > 0) parts.push(`${label} ${item[key]}`);
+    }
+    if (counter(item.before_context_chars) && item.before_context_chars > 0 && counter(item.after_context_chars)) {
+      parts.push(`处理前后 ${item.before_context_chars} → ${item.after_context_chars} 字`);
+    }
+    return parts.join(" · ");
+  }
+  return "";
+}
+
 async function startDesktopRun(request, context, loading) {
   const runId = desktopOperationId();
   const label = loading.querySelector(".bubble");
@@ -2594,11 +2625,19 @@ function renderDesktopRun(snapshot, context) {
   }
   window.CampusFlowMemoryProposals?.refresh();
   const status = desktopRunLabels[snapshot.status] || "运行未完成";
-  const reply = appendMessage("assistant", snapshot.partial_answer || snapshot.error_message || status);
+  const failure = desktopRunFailureMessage(snapshot);
+  const reply = appendMessage("assistant", snapshot.partial_answer || failure || status);
   const detail = document.createElement("p");
   detail.className = "wf-alert";
-  detail.textContent = snapshot.error_message ? `${status} · ${snapshot.error_message}` : status;
+  detail.textContent = failure ? `${status} · ${failure}` : status;
   reply.querySelector(".bubble").append(detail);
+  const diagnostics = runDiagnosticSummary(snapshot.diagnostics);
+  if (diagnostics) {
+    const metrics = document.createElement("p");
+    metrics.className = "run-diagnostics";
+    metrics.textContent = diagnostics;
+    reply.querySelector(".bubble").append(metrics);
+  }
   if (!Array.isArray(snapshot.prepared_actions)) return;
   snapshot.prepared_actions.forEach(async (action) => {
     try {
@@ -2627,7 +2666,7 @@ async function openDesktopRuns() {
       const title = document.createElement("strong");
       const detail = document.createElement("small");
       title.textContent = item.message.slice(0, 64);
-      detail.textContent = desktopRunLabels[item.status] || item.status;
+      detail.textContent = [desktopRunLabels[item.status] || "运行未完成", runDiagnosticSummary(item.diagnostics)].filter(Boolean).join(" · ");
       copy.append(title, detail);
       const open = document.createElement("button");
       open.type = "button";
@@ -2642,7 +2681,8 @@ async function openDesktopRuns() {
             dialog.close();
             await openSession(item.session_id);
           } else {
-            detail.textContent = [desktopRunLabels[latest.status], latest.partial_answer || latest.error_message].filter(Boolean).join(" · ");
+            detail.textContent = [desktopRunLabels[latest.status], latest.partial_answer, desktopRunFailureMessage(latest),
+              runDiagnosticSummary(latest.diagnostics)].filter(Boolean).join(" · ");
           }
         } catch (error) { if (dialog.open) showToast(error.message, "error"); }
         finally { open.disabled = false; }

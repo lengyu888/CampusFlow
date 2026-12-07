@@ -55,7 +55,7 @@ BUDGET_FAILURES = {
     ),
     "context": (
         "RUN_CONTEXT_LIMIT",
-        "对话与资料总量达到本轮上限，已保留片段。请缩小范围或新建对话。",
+        "本轮资料与工具处理内容达到容量上限。请核对已有记录与提案，再缩小查询或规划范围。",
     ),
     "output": (
         "RUN_OUTPUT_LIMIT",

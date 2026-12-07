@@ -247,6 +247,12 @@ class RunPhaseDiagnostic(BaseModel):
     answer_chars: int = Field(default=0, ge=0, le=200000)
     argument_chars: int = Field(default=0, ge=0, le=200000)
     requested_calls: int = Field(default=0, ge=0, le=50)
+    checkpoint: Literal["", "before_model", "before_tools", "before_tool", "context_limit"] = ""
+    limit_chars: int = Field(default=0, ge=0, le=200000)
+    history_chars: int = Field(default=0, ge=0, le=200000)
+    tool_result_chars: int = Field(default=0, ge=0, le=200000)
+    before_context_chars: int = Field(default=0, ge=0, le=200000)
+    after_context_chars: int = Field(default=0, ge=0, le=200000)
 
 
 class RunSnapshot(BaseModel):

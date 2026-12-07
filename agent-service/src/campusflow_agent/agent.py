@@ -665,6 +665,28 @@ class AgentService:
         traces: list[ToolTrace] = []
         pending: list[PendingAction] = []
         budget = CURRENT_RUN_BUDGET.get()
+        context_metrics: dict[str, int] = {}
+
+        async def context_stop_receipt() -> None:
+            """Keep the context failure terminal; never replay an unfinished tool batch."""
+            nonlocal output_count
+            text = "本轮资料与工具处理内容达到容量上限，已停止继续执行。"
+            if pending:
+                text += f"已保留 {len(pending)} 份待确认提案，尚未写入正式规划，请核对确认卡片。"
+            else:
+                text += "尚未生成提案，未写入正式规划。"
+            room = self.settings.agent_max_output_chars - output_count
+            if len(text) > room:
+                return  # Preserve existing fragments and the original context error.
+            for trace in traces:
+                if trace.display:
+                    line = "\n" + trace.display.label + "：" + trace.display.summary
+                    if len(text) + len(line) <= room:
+                        text += line
+            check_cancelled()
+            await emit("answer_reset", {})
+            await emit("answer_delta", {"text": text})
+            output_count += len(text)
 
         async def finish_with_receipts() -> AgentReply:
             check_cancelled()
@@ -694,9 +716,22 @@ class AgentService:
                 "优先完成有依据的答复。\n\n" + system["content"],
             }
             projected = project_read_context(
-                current_system, turn, schemas, self.settings.agent_max_context_chars, traces
+                current_system, turn, schemas, self.settings.agent_max_context_chars, traces,
+                measurements=context_metrics,
             )
-            return self._runtime_context(current_system, history, projected, schemas)
+            return measured_context(current_system, projected, schemas)
+
+        def measured_context(current_system, projected, current_schemas):
+            context_metrics["history_chars"] = 0
+            context = self._runtime_context(current_system, history, projected, current_schemas)
+            included = sum(len(self._runtime_json(item)) + 1 for pair in history for item in pair)
+            context_metrics["history_chars"] = min(included, 200000)
+            context_metrics["before_context_chars"] = min(
+                context_metrics["before_context_chars"] + included, 200000)
+            size = len(self._runtime_json({"messages": context, "tools": current_schemas}))
+            context_metrics["context_chars"] = min(size, 200000)
+            context_metrics["after_context_chars"] = min(size, 200000)
+            return context
 
         def can_summarize_reads() -> bool:
             if not traces or any(
@@ -724,9 +759,31 @@ class AgentService:
             summary_turn = [{key: value for key, value in item.items()
                              if key != "reasoning_content"} for item in turn]
             projected = project_read_context(
-                summary_system, summary_turn, [], self.settings.agent_max_context_chars, traces
+                summary_system, summary_turn, [], self.settings.agent_max_context_chars, traces,
+                measurements=context_metrics,
             )
-            return self._runtime_context(summary_system, history, projected, [])
+            return measured_context(summary_system, projected, [])
+
+        async def checked_context(checkpoint: str, *, summary: bool = False) -> list[dict]:
+            context_metrics.clear()
+            try:
+                return summary_context() if summary else current_context()
+            except AgentBudgetExceeded as error:
+                if error.reason == "context":
+                    await emit("phase", {
+                        "phase": "planning", "checkpoint": checkpoint,
+                        "limit_chars": self.settings.agent_max_context_chars,
+                        **context_metrics,
+                    })
+                raise
+
+        async def context_or_stop(checkpoint: str, *, summary: bool = False) -> list[dict]:
+            try:
+                return await checked_context(checkpoint, summary=summary)
+            except AgentBudgetExceeded as error:
+                if error.reason == "context":
+                    await context_stop_receipt()
+                raise
 
         used_call_ids: set[str] = set()
         tool_count = 0
@@ -747,15 +804,17 @@ class AgentService:
                 if final_summary:
                     if budget.final_remaining <= 0:
                         return await finish_with_receipts()
-                    context = summary_context()
+                    context = await context_or_stop("before_model", summary=True)
                 else:
                     try:
-                        context = current_context()
+                        context = await checked_context("before_model")
                     except AgentBudgetExceeded as error:
                         if error.reason != "context" or not can_summarize_reads():
+                            if error.reason == "context":
+                                await context_stop_receipt()
                             raise
                         final_summary = True
-                        context = summary_context()
+                        context = await context_or_stop("before_model", summary=True)
                 await emit("model_start", {"count": model_count})
                 await emit("answer_reset", {})
                 check_cancelled()
@@ -897,14 +956,14 @@ class AgentService:
                     assistant["reasoning_content"] = reasoning
                 turn.append(assistant)
                 # Include generated arguments/private protocol context before any side effect.
-                current_context()
+                await context_or_stop("before_tools")
                 if budget.work_remaining <= 0:
                     return await finish_with_receipts()
                 await self._prefetch_hduhelp(batch, tool_map)
                 for call in batch:
                     # The previous tool result consumes context too. Do not start another
                     # side effect if the current exchange already exceeds the input budget.
-                    current_context()
+                    await context_or_stop("before_tool")
                     if budget.work_remaining <= 0:
                         return await finish_with_receipts()
                     tool_count += 1
