@@ -25,6 +25,7 @@ from openai import (
 
 from .agent import AgentBudgetExceeded, AgentConfigurationError, AgentService
 from .config import Settings
+from .memory_tools import memory_turn_context
 from .model_catalog import ModelCatalog
 from .run_budget import CURRENT_RUN_BUDGET, RunBudget
 from .schemas import (
@@ -98,6 +99,7 @@ class RunService:
         self.owner = uuid4().hex
         self.tasks: dict[str, asyncio.Task] = {}
         self.closed = False
+        self.memory_service = None
         with store._lock, self.connection:
             self.connection.executescript("""
                 CREATE TABLE IF NOT EXISTS agent_runs (
@@ -281,6 +283,11 @@ class RunService:
                     ),
                 )
                 self._event(snapshot, "status", {"status": "queued"})
+                if self.memory_service is not None:
+                    self.memory_service.prepare_run_inner(user_id, snapshot.run_id)
+                    self.memory_service.prepare_context_inner(
+                        user_id, snapshot.run_id, snapshot.session_id, snapshot.message,
+                        context.messages, context.context_revision)
                 self.connection.commit()
             except BaseException as exc:
                 self.connection.rollback()
@@ -450,6 +457,7 @@ class RunService:
         self.sessions.append_pair_inner(
             user_id, snapshot.session_id, snapshot.message, response.message, snapshot.model,
             [trace.display for trace in response.tool_traces if trace.display is not None],
+            user_created_at=snapshot.created_at,
         )
 
     def _finish(
@@ -492,6 +500,11 @@ class RunService:
                     )
                     snapshot.partial_answer = response.message
                     self._append_history(user_id, snapshot, response)
+                if self.memory_service is not None:
+                    self.memory_service.finish_run_inner(
+                        user_id, run_id, snapshot.session_id, snapshot.message, snapshot.model,
+                        response is not None and status == "succeeded",
+                    )
                 self._event(snapshot, "status", {"status": status})
                 self.connection.commit()
             except BaseException:
@@ -516,16 +529,19 @@ class RunService:
                 self.settings.agent_final_response_reserve_seconds))
             try:
                 async with asyncio.timeout(self.settings.agent_timeout_seconds):
-                    reply = await self.agent.run(
-                        user_id=user_id,
-                        session_id=snapshot.session_id,
-                        api_key=api_key,
-                        model_name=snapshot.model,
-                        message=snapshot.message,
-                        frozen_history=context.messages,
-                        emit=lambda kind, data: self._emit(user_id, run_id, kind, data),
-                        check_cancelled=lambda: self._check_cancelled(user_id, run_id),
-                    )
+                    with memory_turn_context(
+                        user_id, snapshot.session_id, snapshot.message, run_id
+                    ):
+                        reply = await self.agent.run(
+                            user_id=user_id,
+                            session_id=snapshot.session_id,
+                            api_key=api_key,
+                            model_name=snapshot.model,
+                            message=snapshot.message,
+                            frozen_history=context.messages,
+                            emit=lambda kind, data: self._emit(user_id, run_id, kind, data),
+                            check_cancelled=lambda: self._check_cancelled(user_id, run_id),
+                        )
             finally:
                 CURRENT_RUN_BUDGET.reset(budget_token)
             self._check_cancelled(user_id, run_id)
@@ -642,6 +658,8 @@ class RunService:
             context = self.sessions.snapshot_inner(user_id, session_id)
             if not rows and context.summary is None:
                 raise KeyError("session_not_found")
+            if self.memory_service is not None:
+                self.memory_service.delete_session_inner(user_id, session_id)
             self.connection.execute(
                 "INSERT OR IGNORE INTO agent_run_tombstones SELECT run_id,user_id FROM agent_runs "
                 "WHERE user_id=? AND session_id=?",

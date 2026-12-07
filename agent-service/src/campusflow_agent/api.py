@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from datetime import date as Date
 from pathlib import Path
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
@@ -48,6 +48,8 @@ from .campus_services import (
 )
 from .config import Settings, get_settings
 from .evidence import campus_supported
+from .experience_api import register_experiences
+from .experience_service import ExperienceService
 from .focus_schemas import (
     FocusActive,
     FocusDetail,
@@ -69,6 +71,11 @@ from .knowledge import (
     KnowledgeService,
 )
 from .learning_preferences import register_learning_preferences
+from .memory_api import register_memories
+from .memory_extractor import LangMemExtractor
+from .memory_service import MemoryService
+from .memory_store import MemoryStore
+from .memory_tools import CURRENT_MEMORY_TURN, MemoryTurn
 from .model_catalog import ModelCatalog
 from .replanning import ReplanError, ReplanningService
 from .review_schemas import ReviewSnapshot
@@ -328,13 +335,33 @@ def create_app(
     schedule_subscription_service = schedule_subscription_service or ScheduleSubscriptionService()
 
     run_service = RunService(store, agent_service, settings)
+    memory_store = MemoryStore(run_service.connection, store._lock)
+
+    def memory_credential(user_id: str, _model: str) -> str:
+        encrypted = account_store.get_api_key_encrypted(user_id)
+        if not encrypted:
+            raise AgentConfigurationError("请先在用户设置中配置模型凭据。", "MODEL_KEY_REQUIRED")
+        return api_key_vault.decrypt(encrypted)
+
+    memory_service = MemoryService(
+        memory_store, settings, LangMemExtractor(settings, memory_credential),
+    )
+    experience_service = ExperienceService(
+        memory_store, focus_service, feature_enabled=settings.agent_memory_enabled,
+    )
+    memory_service.experiences = experience_service
+    run_service.memory_service = memory_service
+    if isinstance(agent_service, AgentService):
+        agent_service.long_term_memory = memory_service
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        memory_service.start()
         try:
             yield
         finally:
             await run_service.shutdown()
+            await memory_service.shutdown()
             if isinstance(hduhelp_service, HDUHelpService):
                 await hduhelp_service.aclose()
 
@@ -345,6 +372,8 @@ def create_app(
         lifespan=lifespan,
     )
     app.state.run_service = run_service
+    app.state.memory_service = memory_service
+    app.state.experience_service = experience_service
 
     @app.exception_handler(BaiduMapsError)
     async def baidu_maps_error_handler(request: Request, exc: BaiduMapsError) -> JSONResponse:
@@ -385,6 +414,13 @@ def create_app(
 
     @app.exception_handler(RequestValidationError)
     async def request_error_handler(request: Request, exc: RequestValidationError):
+        if request.url.path.startswith("/api/v1/experiences"):
+            return JSONResponse(
+                status_code=422,
+                content={"code": "EXPERIENCE_INVALID",
+                         "detail": "规划经验参数无效，请刷新后重试。"},
+                headers={"Cache-Control": "no-store"},
+            )
         if request.url.path.endswith("/api/v1/me/baidu-maps"):
             return JSONResponse(
                 status_code=422,
@@ -470,6 +506,9 @@ def create_app(
     app.state.account_store = account_store
     app.state.model_catalog = model_catalog
     register_learning_preferences(app, account_store, _require_user)
+    memory_service.preferences = app.state.learning_preferences
+    register_memories(app, memory_store, _require_user, memory_service)
+    register_experiences(app, experience_service, _require_user)
     app.state.agent_service = agent_service
     app.state.vision_service = vision_service
     app.state.api_key_vault = api_key_vault
@@ -1586,11 +1625,21 @@ def create_app(
 
     @app.post("/api/v1/chat", response_model=ChatResponse)
     async def chat(request: ChatRequest, user: CurrentUser) -> ChatResponse:
+        input_started_at = datetime.now(UTC)
         if not user.onboarding_complete:
             raise HTTPException(status_code=403, detail="请先完成首次配置。")
         load_user_context(user)
+        memory_source = "chat:" + str(uuid4())
+        memory_token = CURRENT_MEMORY_TURN.set(MemoryTurn(
+            user.user_id, request.session_id, request.message, memory_source))
+        memory_prepared = False
         try:
             frozen = run_service.prepare_session(user.user_id, request)
+            memory_service.prepare_turn(user.user_id, memory_source)
+            memory_prepared = True
+            memory_service.prepare_context(
+                user.user_id, memory_source, request.session_id, request.message,
+                frozen.messages, frozen.context_revision)
             reply = await agent_service.chat(
                 user_id=user.user_id,
                 session_id=request.session_id,
@@ -1605,6 +1654,11 @@ def create_app(
             run_service.sessions.append_checked(
                 frozen, request.message, reply.message, request.model,
                 [trace.display for trace in reply.tool_traces if trace.display is not None],
+                on_append=lambda: memory_service.finish_run_inner(
+                    user.user_id, memory_source, request.session_id, request.message,
+                    request.model, True,
+                ),
+                user_created_at=input_started_at,
             )
         except SessionError:
             raise
@@ -1632,6 +1686,12 @@ def create_app(
             raise
         except Exception as exc:
             raise _deepseek_exception(exc) from exc
+        finally:
+            CURRENT_MEMORY_TURN.reset(memory_token)
+            if memory_prepared:
+                with memory_service.store.lock, memory_service.store.connection:
+                    memory_service.finish_run_inner(user.user_id, memory_source,
+                        request.session_id, request.message, request.model, False)
 
         return ChatResponse(
             session_id=request.session_id,

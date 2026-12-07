@@ -622,11 +622,12 @@ class CampusStore:
         model_name: str | None = None,
         *,
         tools: list[ToolDisplaySummary] | None = None,
+        created_at: datetime | None = None,
     ) -> None:
         message = HistoryMessage(
             role=role,
             content=content,
-            created_at=datetime.now(UTC),
+            created_at=created_at if created_at is not None else datetime.now(UTC),
             tools=tools if role == "assistant" else None,
         )
         if self._connection is not None:

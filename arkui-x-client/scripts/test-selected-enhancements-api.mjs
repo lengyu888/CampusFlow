@@ -7,7 +7,7 @@ const strip=source=>source.replace(/^import [\s\S]*? from '[^']+';\r?\n/gm,'');
 const feedback=await import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(strip(read('utils/AgentFeedback')))).toString('base64')}`);
 const make=new Function('http',...Object.keys(feedback),stripTypeScriptTypes(strip(read('services/CampusFlowApi'))).replace('export class CampusFlowApi','class CampusFlowApi')+'\nreturn CampusFlowApi;');
 function fixture(response={responseCode:200,result:'{}'}){
- const calls=[];let destroyed=0;const http={RequestMethod:{GET:'GET',PUT:'PUT',DELETE:'DELETE'},HttpDataType:{STRING:'STRING'},createHttp:()=>({async request(url,options){calls.push({url,options});return response;},destroy(){destroyed++;}})};
+ const calls=[];let destroyed=0;const http={RequestMethod:{GET:'GET',POST:'POST',PUT:'PUT',DELETE:'DELETE'},HttpDataType:{STRING:'STRING'},createHttp:()=>({async request(url,options){calls.push({url,options});return response;},destroy(){destroyed++;}})};
  const Api=make(http,...Object.values(feedback));return{api:new Api('https://fixture.invalid/','test-token'),calls,closed:()=>destroyed};
 }
 test('models/preferences/knowledge use scoped authenticated routes and exact CAS bodies with escaped query/id',async()=>{
@@ -30,4 +30,13 @@ test('new error codes remain safely typed and none of these endpoints expose raw
  for(const call of [a=>a.models(),a=>a.learningPreferences(),a=>a.searchKnowledge('query'),a=>a.knowledgeSource('id'),a=>a.knowledgeCatalog()]){
  await assert.rejects(call(fixture({responseCode:500,result:'raw internal stack'}).api),e=>e.code==='HTTP_ERROR'&&!e.message.includes('raw'));
  }
+});
+
+test('memory proposal decisions use escaped authenticated route and retain exact versioned request body',async()=>{
+ const f=fixture(),payload={operation_id:'11111111-1111-4111-8111-111111111111',base_revision:12,decision:'reject'};
+ await f.api.resolveMemoryProposal('proposal/a?b',payload);
+ assert.equal(f.calls[0].url,'https://fixture.invalid/api/v1/memories/proposals/proposal%2Fa%3Fb/resolve');
+ assert.equal(f.calls[0].options.method,'POST');
+ assert.deepEqual(JSON.parse(f.calls[0].options.extraData),payload);
+ assert.equal(f.calls[0].options.header.Authorization,'Bearer test-token');assert.equal(f.closed(),1);
 });

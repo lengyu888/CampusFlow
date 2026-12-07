@@ -27,6 +27,7 @@ import { conversationTitle, proposalOverview, proposalSources, validSessionConte
 import { AgentProposalSummary } from '../components/AgentProposalSummary';
 import { CourseReviewPanel } from '../components/CourseReviewPanel';
 import { courseCandidates, validCourseAcknowledgements } from '../utils/CourseReview';
+import { MemoryChangesPanel } from '../components/MemoryChangesPanel';
 
 interface ConversationEntry {
   id: string;
@@ -2875,6 +2876,9 @@ export struct AgentPage {
                 this.rememberMessageAnchor(message.id, Number(newArea.position.y));
               })
           }, (message: ConversationEntry) => `${message.id}-${message.revision ?? 0}`)
+          MemoryChangesPanel({ baseUrl: this.baseUrl, token: this.token, userId: this.userId, sessionId: this.sessionId,
+            active: this.voiceActive && !this.sessionLoading && !this.deletionBusy,
+            refreshKey: `${this.runState.runId}|${this.runState.snapshot?.status ?? this.runState.phase}|${this.contextRevision}` })
           if (this.loading || this.showRunRecovery()) {
             Row({ space: 10 }) {
               if (this.loading) { LoadingProgress().width(18).height(18).color(this.palette.accent) }

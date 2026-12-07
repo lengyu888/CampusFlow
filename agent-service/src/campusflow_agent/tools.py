@@ -42,6 +42,7 @@ from .store import CampusStore
 from .timetable_service import TimetableService
 
 if TYPE_CHECKING:
+    from .memory_service import MemoryService
     from .weather import WeatherService
 
 CURRENT_USER_ID: ContextVar[str] = ContextVar("campusflow_user_id", default="demo-student")
@@ -88,6 +89,7 @@ def build_tools(
     weather_service: WeatherService | None = None,
     knowledge_service: KnowledgeService | None = None,
     refresh_coordinator=None,
+    memory_service: MemoryService | None = None,
 ) -> list[BaseTool]:
     knowledge = knowledge_service or KnowledgeService()
     def profile():
@@ -754,6 +756,9 @@ def build_tools(
                 return refreshed
 
             adapter.coroutine = wrap(adapter.func, adapter.name)
+    if memory_service is not None:
+        from .memory_tools import build_memory_tools
+        available.extend(build_memory_tools(memory_service))
     if allowed_tool_names is None:
         return available
     return [item for item in available if item.name in allowed_tool_names]

@@ -200,14 +200,16 @@ class SessionService:
     def append_pair_inner(
         self, user_id: str, session_id: str, message: str, answer: str, model: str,
         tools: list[ToolDisplaySummary] | None = None,
+        *, user_created_at: datetime | None = None,
     ) -> None:
         self.check_alive_inner(user_id, session_id)
         now = datetime.now(UTC).isoformat()
+        input_time = user_created_at.isoformat() if user_created_at is not None else now
         reply = HistoryMessage(role="assistant", content=answer, created_at=now, tools=tools)
         if self.store._connection is None:
             self.store._history.setdefault((user_id, session_id), []).extend(
                 [
-                    HistoryMessage(role="user", content=message, created_at=now),
+                    HistoryMessage(role="user", content=message, created_at=input_time),
                     reply,
                 ]
             )
@@ -217,13 +219,14 @@ class SessionService:
             "created_at,updated_at) VALUES(?,?,?,?,?,?,?) "
             "ON CONFLICT(user_id,session_id) DO UPDATE SET model_name=excluded.model_name,"
             "last_message=excluded.last_message,updated_at=excluded.updated_at,status='active'",
-            (user_id, session_id, self.store._session_title(message), model, answer, now, now),
+            (user_id, session_id, self.store._session_title(message), model, answer,
+             input_time, now),
         )
         self.connection.executemany(
             "INSERT INTO conversation_messages("
             "user_id,session_id,role,content,created_at,tool_summaries_json) VALUES(?,?,?,?,?,?)",
             [
-                (user_id, session_id, "user", message, now, None),
+                (user_id, session_id, "user", message, input_time, None),
                 (user_id, session_id, "assistant", answer, now, reply.tool_summaries_json()),
             ],
         )
@@ -231,11 +234,25 @@ class SessionService:
     def append_checked(
         self, frozen: FrozenSession, message: str, answer: str, model: str,
         tools: list[ToolDisplaySummary] | None = None,
+        on_append=None,
+        *, user_created_at: datetime | None = None,
     ) -> None:
-        with self.store._lock, self.connection:
-            self.connection.execute("BEGIN IMMEDIATE")
-            self.validate_inner(frozen.user_id, frozen.session_id, frozen.context_revision)
-            self.append_pair_inner(frozen.user_id, frozen.session_id, message, answer, model, tools)
+        with self.store._lock:
+            identity = (frozen.user_id, frozen.session_id)
+            before = list(self.store._history.get(identity, []))
+            try:
+                with self.connection:
+                    self.connection.execute("BEGIN IMMEDIATE")
+                    self.validate_inner(frozen.user_id, frozen.session_id, frozen.context_revision)
+                    self.append_pair_inner(
+                        frozen.user_id, frozen.session_id, message, answer, model, tools,
+                        user_created_at=user_created_at)
+                    if on_append is not None:
+                        on_append()
+            except BaseException:
+                if self.store._connection is None:
+                    self.store._history[identity] = before
+                raise
 
     def delete_inner(self, user_id: str, session_id: str) -> None:
         self.connection.execute(

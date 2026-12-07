@@ -1,0 +1,221 @@
+import './helpers/theme-fixture.mjs';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { stripThemeTypeScriptTypes as stripTypes } from './helpers/theme-fixture.mjs';
+import { test } from 'node:test';
+
+const read = name => readFileSync(new URL(`../entry/src/main/ets/utils/${name}.ets`, import.meta.url), 'utf8').replace(/^import [^\n]+;\r?\n/gm, '');
+const feedback = await import(`data:text/javascript;base64,${Buffer.from(stripTypes(read('AgentFeedback'))).toString('base64')}`);
+const names = ['LongTermMemoryController', 'defaultMemoryState', 'validMemorySnapshot', 'memoryDraftIssues', 'memoryOperationId', 'memoryKeyLabel', 'memoryDisplayValue', 'memoryLifecycleLabel'];
+const api = new Function('CampusFlowRequestError', stripTypes(read('LongTermMemory')).replace(/^export /gm, '') + `\nreturn {${names.join(',')}};`)(feedback.CampusFlowRequestError);
+const stamp = '2026-11-29T08:00:00Z';
+const item = (extra = {}) => ({ memory_id: 'm1', key: 'session_minutes', value: '50', status: 'active', source_excerpt: '我通常学50分钟', source_session_id: 'session1', origin: 'auto', updated_at: stamp, ...extra });
+const snapshot = (extra = {}) => ({ enabled: false, revision: 0, items: [], ...extra });
+const uuid = '11111111-1111-4111-8111-111111111111';
+const tick = () => new Promise(resolve => setImmediate(resolve));
+const deferred = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
+function setup(hooks = {}) {
+  const calls = [], states = []; let latest = hooks.initial ?? snapshot(), ids = 0;
+  const gateway = {
+    async memories() { calls.push(['get']); return hooks.get ? hooks.get() : latest; },
+    async operateMemory(payload) {
+      calls.push(['write', structuredClone(payload)]);
+      if (hooks.write) return hooks.write(payload);
+      let items = latest.items.map(value => ({ ...value }));
+      if (payload.action === 'save') {
+        items = items.filter(value => value.memory_id !== payload.memory_id);
+        items.push(item({ memory_id: payload.memory_id ?? 'manual1', key: payload.key, value: payload.value, origin: 'manual', source_session_id: null, source_excerpt: '', status: 'active' }));
+      } else if (payload.action === 'confirm') items = items.map(value => value.memory_id === payload.memory_id ? { ...value, status: 'active' } : value);
+      else if (payload.action === 'delete') items = items.filter(value => value.memory_id !== payload.memory_id);
+      else if (payload.action === 'clear') items = [];
+      latest = snapshot({ enabled: payload.action === 'settings' ? payload.enabled : latest.enabled, revision: payload.base_revision + 1, items });
+      return latest;
+    }
+  };
+  const c = new api.LongTermMemoryController(gateway, state => states.push(state), () => { ids++; return uuid; });
+  c.configure('server|a', gateway); c.setActive(true);
+  return { c, calls, states, gateway, ids: () => ids, setLatest: value => latest = value };
+}
+const draft = (key = 'long_term_goal', value = '学好数据结构', memoryId = '') => ({ memoryId, key, value });
+
+test('lifecycle metadata survives copies and only accepted due records can be reviewed', async () => {
+  assert.equal(api.memoryLifecycleLabel(item({lifecycle_status: 'needs_review'})), '待复核');
+  assert.equal(api.memoryLifecycleLabel(item({lifecycle_status: 'expired'})), '已过期');
+  assert.equal(api.validMemorySnapshot(snapshot({items: [item({lifecycle_status: 'forever'})]})), false);
+  assert.equal(api.validMemorySnapshot(snapshot({items: [item({expires_at: 'invalid-date'})]})), false);
+  const f = setup({initial: snapshot({items: [item({approval_status: 'accepted', lifecycle_status: 'needs_review'})]}),
+    write: payload => snapshot({revision: 1, items: [item({approval_status: 'accepted', lifecycle_status: 'active'})]})});
+  await tick();
+  assert.equal(f.c.snapshot().snapshot.items[0].lifecycle_status, 'needs_review');
+  await f.c.review('m1');
+  assert.deepEqual(f.calls.at(-1)[1], {operation_id: uuid, base_revision: 0, action: 'review', memory_id: 'm1'});
+  const expired = setup({initial: snapshot({items: [item({approval_status: 'accepted', lifecycle_status: 'expired'})]})});
+  await tick(); await expired.c.review('m1'); assert.equal(expired.ids(), 0);
+});
+
+test('memory data rejects malformed controlled values and unsafe snapshots before display', () => {
+  assert.equal(api.validMemorySnapshot(snapshot({ items: [item()] })), true);
+  for (const value of [null, undefined, snapshot({ enabled: 'false' }), snapshot({ revision: -1 }), snapshot({ items: null }), snapshot({ items: [null] }),
+    snapshot({ items: [item({ value: 50 })] }), snapshot({ items: [item({ key: 'arbitrary' })] }), snapshot({ items: [item({ status: 'hidden' })] }),
+    snapshot({ items: [item({ updated_at: 'bad' })] }), snapshot({ items: [item({ source_session_id: 1 })] }), snapshot({ items: [item(), item()] })]) {
+    assert.equal(api.validMemorySnapshot(value), false);
+  }
+  for (const value of [draft('session_minutes', ''), draft('session_minutes', '1.5'), draft('daily_minutes', '1441'), draft('preferred_period', 'night'),
+    draft('response_style', 'secret'), draft('health', 'x'.repeat(241)), draft('long_term_goal', '  '), draft('unknown', 'x')]) assert.ok(api.memoryDraftIssues(value).length > 0);
+  for (const value of [draft('session_minutes', '1'), draft('daily_minutes', '1440'), draft('preferred_period', 'evening'), draft('response_style', 'examples_first'), draft('health', '过敏')]) assert.equal(api.memoryDraftIssues(value).length, 0);
+  assert.match(api.memoryOperationId(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+});
+
+test('settings and manual save use independent typed operations without implicit enabling', async () => {
+  const f = setup(); await tick(); assert.equal(f.c.snapshot().snapshot.enabled, false);
+  f.c.edit(draft('session_minutes', '60')); await f.c.save();
+  assert.deepEqual(f.calls.at(-1), ['write', { operation_id: uuid, base_revision: 0, action: 'save', key: 'session_minutes', value: '60' }]);
+  assert.equal(f.c.snapshot().snapshot.enabled, false); assert.equal(f.c.snapshot().dirty, false);
+  await f.c.setEnabled(true);
+  assert.deepEqual(f.calls.at(-1), ['write', { operation_id: uuid, base_revision: 1, action: 'settings', enabled: true }]);
+  assert.equal(f.c.snapshot().snapshot.enabled, true);
+});
+
+test('duration memory contract rejects numeric JSON and noncanonical strings before a write', async () => {
+  for (const value of [50, '050', '0', '1441', '50.0']) {
+    assert.equal(api.validMemorySnapshot(snapshot({ items: [item({ value })] })), false);
+  }
+  const f = setup(); await tick(); f.c.edit(draft('session_minutes', '050')); await f.c.save();
+  assert.equal(f.ids(), 0); assert.equal(f.c.snapshot().issues.length, 1);
+});
+
+test('invalid draft remains editable without a request and editing includes only the selected memory', async () => {
+  const f = setup({ initial: snapshot({ items: [item()] }) }); await tick();
+  f.c.edit(draft('daily_minutes', '1441')); await f.c.save(); assert.equal(f.ids(), 0); assert.equal(f.c.snapshot().issues.length, 1);
+  f.c.startEdit('m1'); assert.deepEqual(f.c.snapshot().draft, { memoryId: 'm1', key: 'session_minutes', value: '50' });
+  f.c.edit(draft('daily_minutes', '120', 'm1')); await f.c.save();
+  assert.deepEqual(f.calls.at(-1)[1], { operation_id: uuid, base_revision: 0, action: 'save', memory_id: 'm1', key: 'daily_minutes', value: '120' });
+  assert.equal(f.c.snapshot().snapshot.items[0].origin, 'manual');
+});
+
+test('pending confirmation, confirmed deletion and clear preserve enabled settings', async () => {
+  const f = setup({ initial: snapshot({ enabled: true, items: [item({ status: 'pending', key: 'health', value: '花粉过敏' })] }) }); await tick();
+  await f.c.confirm('missing'); assert.equal(f.ids(), 0); await f.c.confirm('m1');
+  assert.deepEqual(f.calls.at(-1)[1], { operation_id: uuid, base_revision: 0, action: 'confirm', memory_id: 'm1' });
+  assert.equal(f.c.snapshot().snapshot.items[0].status, 'active');
+  await f.c.delete(); assert.equal(f.ids(), 1); f.c.askDelete('m1'); await f.c.delete(); assert.equal(f.c.snapshot().snapshot.items.length, 0);
+  await f.c.clear(); assert.equal(f.ids(), 2); f.c.askClear(); await f.c.clear(); assert.equal(f.c.snapshot().snapshot.enabled, true);
+  assert.deepEqual(f.calls.at(-1)[1], { operation_id: uuid, base_revision: 2, action: 'clear' });
+});
+
+test('refresh keeps a dirty draft and cancels obsolete delete/clear confirmations', async () => {
+  const f = setup({ initial: snapshot({ items: [item()] }) }); await tick(); f.c.edit(draft()); f.c.askDelete('m1'); f.c.askClear();
+  f.setLatest(snapshot({ revision: 2, enabled: true })); await f.c.load();
+  assert.equal(f.c.snapshot().draft.value, '学好数据结构'); assert.equal(f.c.snapshot().dirty, true);
+  assert.equal(f.c.snapshot().confirmClear, false); assert.equal(f.c.snapshot().confirmDeleteId, '');
+  f.gateway.memories = async () => { throw Error('private transport'); }; await f.c.load(true); assert.equal(f.c.snapshot().draft.value, '学好数据结构');
+  assert.doesNotMatch(f.c.snapshot().message, /private/);
+  f.gateway.memories = async () => snapshot({ revision: 3 }); await f.c.load(true); assert.equal(f.c.snapshot().dirty, false);
+});
+
+test('unknown writes retain the exact operation, block new writes and retry with the same UUID and payload', async () => {
+  let attempts = 0;
+  const f = setup({ write: payload => { if (++attempts === 1) throw Error('private transport'); return snapshot({ revision: 1, items: [item({ key: payload.key, value: payload.value, origin: 'manual', source_session_id: null, source_excerpt: '' })] }); } });
+  await tick(); f.c.edit(draft()); await f.c.save(); assert.equal(f.c.snapshot().phase, 'unknown'); assert.equal(f.c.snapshot().canRetry, true);
+  f.c.edit(draft('health', 'new')); await f.c.setEnabled(true); f.c.askClear(); await f.c.clear(); await f.c.save(); assert.equal(f.ids(), 1);
+  await f.c.load(); assert.equal(f.c.snapshot().phase, 'unknown'); await f.c.retry();
+  const writes = f.calls.filter(call => call[0] === 'write'); assert.deepEqual(writes[1], writes[0]); assert.equal(f.ids(), 1); assert.equal(f.c.snapshot().phase, 'applied');
+});
+
+test('double submission sends one operation and defensive copies isolate retained payload and published state', async () => {
+  const pending = deferred(); const f = setup({ initial: snapshot({ items: [item()] }), write: payload => { payload.value = 'injected'; payload.operation_id = 'bad'; return pending.promise; } });
+  await tick(); const published = f.c.snapshot(); published.snapshot.items[0].value = '999'; assert.equal(f.c.snapshot().snapshot.items[0].value, '50');
+  f.c.edit(draft()); const saving = f.c.save(); await f.c.save(); assert.equal(f.ids(), 1); assert.equal(f.calls.filter(call => call[0] === 'write').length, 1);
+  pending.reject(Error('offline')); await saving; f.gateway.operateMemory = async payload => { f.calls.push(['retry', payload]); return snapshot({ revision: 1, items: [item({ key: 'long_term_goal', value: '学好数据结构' })] }); };
+  await f.c.retry(); assert.equal(f.calls.at(-1)[1].operation_id, uuid); assert.equal(f.calls.at(-1)[1].value, '学好数据结构');
+  const copied = f.c.snapshot(); copied.draft.value = 'injected'; copied.snapshot.items.length = 0; assert.equal(f.c.snapshot().snapshot.items.length, 1);
+});
+
+test('version conflicts require a successful refresh and preserve the draft across failed refreshes', async () => {
+  const f = setup({ write: () => { throw new feedback.CampusFlowRequestError(409, 'HTTP_ERROR', 'private server detail'); } }); await tick(); f.c.edit(draft()); await f.c.save();
+  assert.equal(f.c.snapshot().phase, 'stale'); assert.equal(f.c.editable(), false); assert.doesNotMatch(f.c.snapshot().message, /private/);
+  f.gateway.memories = async () => { throw Error('offline'); }; await f.c.load(); assert.equal(f.c.snapshot().phase, 'stale'); await f.c.save(); assert.equal(f.ids(), 1);
+  f.gateway.memories = async () => snapshot({ revision: 7 }); await f.c.load(); assert.equal(f.c.snapshot().draft.value, '学好数据结构'); assert.equal(f.c.editable(), true);
+  await f.c.save(); assert.equal(f.calls.filter(call => call[0] === 'write').at(-1)[1].base_revision, 7);
+});
+
+test('hiding an interrupted refresh cannot bypass a revision conflict', async () => {
+  const f = setup({ write: () => { throw new feedback.CampusFlowRequestError(409, 'HTTP_ERROR', 'conflict'); } });
+  await tick(); f.c.edit(draft()); await f.c.save();
+  const waiting = deferred(); f.gateway.memories = () => waiting.promise; const loading = f.c.load();
+  f.c.setActive(false); f.c.setActive(true); assert.equal(f.c.editable(), false); await f.c.save(); assert.equal(f.ids(), 1);
+  waiting.resolve(snapshot({ revision: 2 })); await loading; assert.equal(f.c.editable(), false);
+  f.gateway.memories = async () => snapshot({ revision: 3 }); await f.c.load(); assert.equal(f.c.editable(), true);
+});
+
+test('replaying an unknown operation never replaces a newer refreshed revision with an old receipt', async () => {
+  let attempts = 0;
+  const f = setup({ write: () => { if (++attempts === 1) throw Error('offline'); return snapshot({ revision: 1 }); } });
+  await tick(); f.c.edit(draft()); await f.c.save(); f.setLatest(snapshot({ revision: 5 })); await f.c.load(); await f.c.retry();
+  assert.equal(f.c.snapshot().snapshot.revision, 5); assert.equal(f.c.snapshot().phase, 'unknown'); assert.equal(f.c.snapshot().canRetry, true);
+});
+
+test('malformed or nonadvancing write receipts remain unknown while explicit rejections permit correction', async () => {
+  for (const receipt of [null, snapshot(), snapshot({ revision: 1, items: [item({ value: 'bad' })] })]) {
+    const f = setup({ write: () => receipt }); await tick(); f.c.edit(draft()); await f.c.save(); assert.equal(f.c.snapshot().phase, 'unknown'); assert.equal(f.c.snapshot().canRetry, true);
+  }
+  const f = setup({ write: () => { throw new feedback.CampusFlowRequestError(422, 'HTTP_ERROR', 'private server detail'); } }); await tick(); f.c.edit(draft()); await f.c.save();
+  assert.equal(f.c.snapshot().phase, 'error'); assert.equal(f.c.editable(), true); assert.equal(f.c.snapshot().draft.value, '学好数据结构'); assert.doesNotMatch(f.c.snapshot().message, /private/);
+});
+
+test('a newer replay receipt displays current values without claiming that the older intent is current', async () => {
+  const f = setup({ write: () => snapshot({ revision: 8, items: [item({ key: 'long_term_goal', value: '新的目标' })] }) }); await tick(); f.c.edit(draft()); await f.c.save();
+  assert.equal(f.c.snapshot().snapshot.items[0].value, '新的目标'); assert.equal(f.c.snapshot().draft.value, '学好数据结构'); assert.equal(f.c.snapshot().dirty, true);
+  assert.match(f.c.snapshot().message, /其他修改/);
+});
+
+test('hiding a pending write preserves unknown intent and never accepts its late response as success', async () => {
+  const pending = deferred(), f = setup({ write: () => pending.promise }); await tick(); f.c.edit(draft()); const saving = f.c.save();
+  f.c.setActive(false); f.c.setActive(true); assert.equal(f.c.snapshot().phase, 'unknown'); assert.equal(f.c.snapshot().canRetry, false);
+  pending.resolve(snapshot({ revision: 1, items: [item()] })); await saving;
+  assert.equal(f.c.snapshot().phase, 'unknown'); assert.equal(f.c.snapshot().canRetry, true); assert.equal(f.c.snapshot().snapshot.revision, 0);
+});
+
+test('identity and server changes reset drafts and discard old read/write responses', async () => {
+  const pending = deferred(), f = setup({ write: () => pending.promise }); await tick(); f.c.edit(draft()); const saving = f.c.save();
+  const other = { memories: async () => snapshot({ revision: 3 }), operateMemory: async () => snapshot({ revision: 4 }) };
+  f.c.configure('other-server|b', other); await tick(); pending.resolve(snapshot({ revision: 9, items: [item()] })); await saving;
+  assert.equal(f.c.snapshot().snapshot.revision, 3); assert.equal(f.c.snapshot().dirty, false); assert.equal(f.c.snapshot().canRetry, false);
+  const waiting = deferred(); f.c.configure('third-server|b', { ...other, memories: () => waiting.promise }); f.c.setActive(false); waiting.resolve(snapshot({ revision: 99 })); await tick();
+  assert.equal(f.c.snapshot().snapshot, null); f.c.setActive(true); await tick(); assert.equal(f.c.snapshot().snapshot.revision, 99);
+});
+
+test('same active configuration does not invalidate an in-flight read and disposal silences completion', async () => {
+  const waiting = deferred(), f = setup({ get: () => waiting.promise }); f.c.setActive(true); waiting.resolve(snapshot({ revision: 2 })); await tick(); assert.equal(f.c.snapshot().snapshot.revision, 2);
+  const next = deferred(); f.gateway.memories = () => next.promise; const loading = f.c.load(); const count = f.states.length; f.c.dispose(); next.resolve(snapshot({ revision: 3 })); await loading;
+  assert.equal(f.states.length, count); assert.equal(f.c.editable(), false);
+});
+
+// Run the component's lifecycle and form handlers with its real controller;
+// only the HTTP boundary is replaced, without a native rendering dependency.
+const panelSource = readFileSync(new URL('../entry/src/main/ets/components/LongTermMemoryPanel.ets', import.meta.url), 'utf8');
+const panelCode = panelSource.slice(0, panelSource.indexOf('\n  @Builder')).replace(/^import [^\n]+;\r?\n/gm, '')
+  .replace(/^@Component\r?\n/gm, '').replace(/@(State|Prop)\s+|@Watch\('[^']+'\)\s*/g, '')
+  .replace('export struct LongTermMemoryPanel', 'class LongTermMemoryPanel') + '\n}';
+function panelFixture() {
+  const calls = []; let latest = snapshot();
+  class Gateway {
+    async memories() { return latest; }
+    async operateMemory(payload) { calls.push(payload); latest = snapshot({ enabled: payload.action === 'settings' ? payload.enabled : latest.enabled, revision: latest.revision + 1 }); return latest; }
+  }
+  const Panel = new Function('CampusFlowApi', ...Object.keys(api), stripTypes(panelCode) + '\nreturn LongTermMemoryPanel;')(Gateway, ...Object.values(api));
+  const page = new Panel(); page.baseUrl = 'server'; page.token = 'token'; page.userId = 'a'; page.aboutToAppear();
+  return { page, calls };
+}
+test('memory panel preserves raw drafts and routes immediate toggle through the validated controller', async () => {
+  const f = panelFixture(); await tick(); f.page.editField('key', 'daily_minutes'); f.page.editField('value', '');
+  await f.page.instance().save(); assert.equal(f.calls.length, 0); assert.ok(f.page.state.issues.length > 0);
+  f.page.editField('value', '120'); f.page.active = false; f.page.activityChanged(); f.page.active = true; f.page.activityChanged();
+  assert.equal(f.page.state.draft.value, '120'); await f.page.instance().setEnabled(true); assert.equal(f.calls[0].action, 'settings'); assert.equal(f.page.state.snapshot.enabled, true);
+  assert.equal(f.page.state.draft.value, '120'); f.page.aboutToDisappear(); assert.equal(f.page.controller, null);
+});
+test('memory panel resets private draft for account changes and silences disposed callbacks', async () => {
+  const f = panelFixture(); await tick(); f.page.editField('key', 'health'); f.page.editField('value', '敏感草稿');
+  f.page.userId = 'b'; f.page.token = 'other'; f.page.connectionChanged(); await tick(); assert.equal(f.page.state.draft.value, ''); assert.equal(f.page.state.dirty, false);
+  f.page.aboutToDisappear(); assert.equal(f.page.alive, false);
+});

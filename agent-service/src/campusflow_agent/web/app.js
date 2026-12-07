@@ -256,17 +256,42 @@ async function responseError(response) {
 }
 
 async function api(path, options = {}) {
-  const response = await fetch(path, options);
-  if (!response.ok) {
-    const payload = windowsClient() ? await response.clone().json().catch(() => null) : null;
-    const error = new Error(await responseError(response));
-    error.status = response.status;
-    if (payload) error.code = payload.detail?.code ?? payload.code;
-    throw error;
+  const memoryRequest = path === "/api/v1/memories" || options.method === "POST" && path.startsWith("/api/v1/memories/");
+  const experiencePanel = memoryRequest ? window.CampusFlowExperiences : null;
+  const memoryRequestToken = experiencePanel?.memoryChanging();
+  try {
+    const response = await fetch(path, options);
+    if (!response.ok) {
+      const payload = windowsClient() ? await response.clone().json().catch(() => null) : null;
+      const error = new Error(await responseError(response));
+      error.status = response.status;
+      if (payload) error.code = payload.detail?.code ?? payload.code;
+      throw error;
+    }
+    if (response.status === 204) return null;
+    return await response.json();
+  } finally {
+    experiencePanel?.memoryChanged(memoryRequestToken);
   }
-  if (response.status === 204) return null;
-  return response.json();
 }
+
+window.CampusFlowMemoriesClient = {
+  api,
+  uuid: desktopOperationId,
+  context: () => ({
+    owner: state.user?.user_id ?? null,
+    server: `${globalThis.location.origin}${globalThis.location.pathname}`,
+    visible: Boolean(state.user) && !document.hidden && !elements.settingsView.hidden && state.settingsTab === "memories",
+  }),
+  proposalContext: () => ({
+    owner: state.user?.user_id ?? null,
+    server: `${globalThis.location.origin}${globalThis.location.pathname}`,
+    sessionId: state.sessionId,
+    mode: !elements.settingsView.hidden && state.settingsTab === "memories" ? "manager"
+      : !elements.appView.hidden && state.appTab === "agent" ? "chat" : "",
+    visible: Boolean(state.user) && !document.hidden,
+  }),
+};
 
 function showToast(message, kind = "info") {
   elements.toast.textContent = message;
@@ -291,6 +316,9 @@ function showOnly(view) {
   syncCampusRouteMaps();
   syncCampusPlaceSelection();
   syncBaiduMapSettings();
+  window.CampusFlowMemories?.sync();
+  window.CampusFlowExperiences?.sync();
+  window.CampusFlowMemoryProposals?.sync();
 }
 
 function setButtonBusy(button, busy, label) {
@@ -344,6 +372,9 @@ async function submitAuth(form, endpoint) {
 }
 
 async function logout() {
+  window.CampusFlowMemories?.suspend();
+  window.CampusFlowExperiences?.suspend();
+  window.CampusFlowMemoryProposals?.suspend();
   try {
     await api("/api/v1/auth/logout", { method: "POST" });
   } catch {
@@ -726,6 +757,7 @@ function switchAppTab(tab) {
   if (tab !== "agent") closeReplyDetails();
   const changed = state.appTab !== tab;
   state.appTab = tab;
+  window.CampusFlowMemoryProposals?.sync();
   syncCampusRouteMaps();
   syncCampusPlaceSelection();
   $$('[data-app-tab]').forEach((button) => {
@@ -1809,6 +1841,7 @@ function modelLabel(model = selectedModel()) {
 }
 
 function setSessionId() {
+  window.CampusFlowMemoryProposals?.sync();
   elements.sessionId.textContent = state.sessionId;
   elements.sessionId.title = state.sessionId;
   renderActiveSessionTitle();
@@ -2559,6 +2592,7 @@ function renderDesktopRun(snapshot, context) {
     renderChatResponse(snapshot.result, context);
     return;
   }
+  window.CampusFlowMemoryProposals?.refresh();
   const status = desktopRunLabels[snapshot.status] || "运行未完成";
   const reply = appendMessage("assistant", snapshot.partial_answer || snapshot.error_message || status);
   const detail = document.createElement("p");
@@ -2641,6 +2675,7 @@ async function sendMessage(message) {
   });
   const loading = appendMessage("assistant", "", { loading: true });
   let remember = false;
+  let memoryResultRendered = false;
   try {
     const request = { session_id: routeContext.sessionId, model: selectedModel(), message };
     const desktop = Boolean(window.CampusFlowWindows);
@@ -2655,6 +2690,7 @@ async function sendMessage(message) {
       renderDesktopRun(payload, routeContext);
       remember = payload.status === "succeeded";
     } else renderChatResponse(payload, routeContext);
+    memoryResultRendered = true;
     setServiceState(true, "Agent 服务在线");
   } catch (error) {
     loading.remove();
@@ -2673,10 +2709,12 @@ async function sendMessage(message) {
     if (isCurrentReplyContext(routeContext)) elements.messageInput.value = "";
     resizeComposer();
     if (isCurrentReplyContext(routeContext) && state.appTab === "agent") elements.messageInput.focus();
+    if (!memoryResultRendered && isCurrentReplyContext(routeContext)) window.CampusFlowMemoryProposals?.refresh();
   }
 }
 
 function renderChatResponse(payload, context) {
+  if (!context || isCurrentReplyContext(context)) window.CampusFlowMemoryProposals?.refresh();
   const response = appendMessage("assistant", payload.message);
   payload.pending_actions?.forEach((action) => renderPendingAction(action, response));
   const traces = Array.isArray(payload.tool_traces) ? payload.tool_traces : [];
@@ -3184,6 +3222,9 @@ function switchSettingsTab(tab) {
   });
   syncCampusPlaceSelection();
   syncBaiduMapSettings();
+  window.CampusFlowMemories?.sync();
+  window.CampusFlowExperiences?.sync();
+  window.CampusFlowMemoryProposals?.sync();
   if (tab === "data") loadSettingsContext();
   if (tab === "admin") loadAdminUsers();
 }

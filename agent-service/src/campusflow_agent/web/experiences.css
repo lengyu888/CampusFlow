@@ -1,0 +1,10 @@
+.experiences-panel h3 { margin: 22px 0 12px; font-size: 15px; }
+#experiencesStatus { min-height: 24px; }
+#experiencesStatus[data-error="true"] { color: var(--cf-danger, #b84545); }
+#experienceFeedbackFields { display: grid; gap: 10px; min-width: 0; padding: 16px; margin: 20px 0; border: 1px solid var(--cf-line, #dce4df); border-radius: 12px; }
+#experienceFeedbackFields legend, #experienceFeedbackFields label { font-size: 13px; font-weight: 700; }
+#experienceFeedbackFields select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: 10px 12px; border: 1px solid var(--cf-line, #dce4df); border-radius: 10px; background: var(--cf-bg, #fafbf9); color: inherit; font: inherit; }
+#experienceSourceHint { margin: 0; }
+.experience-summary, .experience-evidence { white-space: pre-wrap; overflow-wrap: anywhere; }
+.experience-evidence { padding-left: 20px; font-size: 13px; line-height: 1.8; }
+.experience-counts { font-variant-numeric: tabular-nums; }
