@@ -161,6 +161,7 @@ from .skills import SkillStore
 from .store import CampusStore
 from .timetable_service import TimetableError, TimetableService
 from .tool_presentation import present_tool_trace
+from .toolkit import register_toolkit
 from .vision import ImageValidationError, VisionService
 from .weather import WeatherService
 
@@ -470,6 +471,7 @@ def create_app(
     app.state.account_store = account_store
     app.state.model_catalog = model_catalog
     register_learning_preferences(app, account_store, _require_user)
+    register_toolkit(app, account_store, _require_user)
     app.state.agent_service = agent_service
     app.state.vision_service = vision_service
     app.state.api_key_vault = api_key_vault
@@ -627,7 +629,8 @@ def create_app(
 
     @app.get("/", include_in_schema=False)
     async def frontend() -> FileResponse:
-        return FileResponse(web_dir / "index.html")
+        # Revalidate the shell on every visit so versioned asset links take effect after updates.
+        return FileResponse(web_dir / "index.html", headers={"Cache-Control": "no-cache"})
 
     @app.get("/health", response_model=HealthResponse)
     async def health() -> HealthResponse:

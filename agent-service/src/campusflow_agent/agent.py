@@ -39,6 +39,7 @@ from .legacy_receipts import (
 from .model_catalog import AgentConfigurationError as AgentConfigurationError
 from .model_catalog import ModelCatalog
 from .planning_workflow import planning_window, run_staged_plan
+from .recall import RecallStore
 from .route_presentation import route_failure, route_model_receipt
 from .run_budget import CURRENT_RUN_BUDGET, RunBudget
 from .runtime_read_context import READ_TOOLS, project_read_context, read_result_content
@@ -46,6 +47,7 @@ from .schemas import CampusRoute, HistoryMessage, PendingAction, ToolTrace
 from .skills import SkillStore
 from .store import CampusStore
 from .tool_presentation import present_tool_trace
+from .toolkit import ToolkitStore
 from .tools import CURRENT_USER_ID, build_tools
 
 if TYPE_CHECKING:
@@ -141,6 +143,8 @@ class AgentService:
         self.learning_preferences = (
             LearningPreferenceStore(account_store) if account_store else None
         )
+        self.toolkit = ToolkitStore(account_store) if account_store else None
+        self.recall = RecallStore(account_store) if account_store else None
         self.store = store
         self.skill_store = skill_store
         self.account_store = account_store
@@ -189,7 +193,11 @@ class AgentService:
             context = self.learning_preferences.prompt_context(user_id)
         except KeyError:
             return base
-        return base + ("\n\n" + context if context else "")
+        prompt = base + ("\n\n" + context if context else "")
+        toolkit = self.toolkit.prompt_context(user_id) if self.toolkit else ""
+        recall = self.recall.prompt_context(user_id) if self.recall else ""
+        extra = "\n".join(part for part in (toolkit, recall) if part)
+        return prompt + ("\n\n" + extra if extra else "")
 
     def _build_graph(
         self, *, api_key: str, model_name: str, user_id: str,
