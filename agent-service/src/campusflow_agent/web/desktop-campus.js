@@ -2,7 +2,7 @@
   "use strict";
 
   const root = document.getElementById("windowsCampusRoot");
-  if (document.documentElement.dataset.platform !== "windows" || !root) return;
+  if (!root) return;
   const surface = root.closest("[data-app-surface]");
   const appView = document.getElementById("appView");
   const windows = () => window.CampusFlowWindows;
@@ -73,10 +73,14 @@
       error.status === 404 && error.message === "Not Found" ? "此服务器未提供该项服务。" :
       error.message === "Failed to fetch" ? "服务暂时无法连接，请稍后再试。" :
       error.message || "读取失败，请稍后再试。";
-    target.replaceChildren(statusText(message, true), button("重试", retry));
-    if (message.includes("请先连接 HDUHelp") || message.includes("重新连接") || message.includes("核对 HDUHelp 授权")) {
-      target.append(button("管理校园连接", manage));
-    }
+    const needsConnection = message.includes("请先连接 HDUHelp") || message.includes("重新连接") || message.includes("核对 HDUHelp 授权");
+    const notice = node("div", undefined, `win-campus-notice${needsConnection ? " is-connect" : ""}`);
+    const actions = node("div", undefined, "win-campus-notice-actions");
+    // A missing connection is a setup step, not a failure: show one way forward.
+    if (needsConnection) actions.append(button("连接 HDUHelp", manage, "primary-action"));
+    else actions.append(button("重试", retry));
+    notice.append(statusText(needsConnection ? `${message.replace(/。$/, "")}，连接后即可查询本人校园数据。` : message, !needsConnection), actions);
+    target.replaceChildren(notice);
   }
 
   function addSource(target, data, retry) {

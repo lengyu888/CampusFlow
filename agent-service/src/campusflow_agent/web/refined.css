@@ -82,7 +82,7 @@
   color: inherit;
 }
 
-:root[data-theme="ios-blue"] .gate-highlights span {
+:root[data-theme="night-ink"] .gate-highlights span {
   border-color: rgb(255 255 255 / 16%);
   background: rgb(255 255 255 / 10%);
 }
@@ -336,8 +336,8 @@
 
 .theme-quick-toggle .icon-sun { display: none; }
 .theme-quick-toggle .icon-moon { display: block; }
-:root[data-theme="ios-blue"] .theme-quick-toggle .icon-sun { display: block; }
-:root[data-theme="ios-blue"] .theme-quick-toggle .icon-moon { display: none; }
+:root[data-theme="night-ink"] .theme-quick-toggle .icon-sun { display: block; }
+:root[data-theme="night-ink"] .theme-quick-toggle .icon-moon { display: none; }
 
 .system-state[hidden] { display: none !important; }
 .system-state.offline {
@@ -388,7 +388,7 @@
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 50%), var(--cf-shadow-sm);
 }
 
-:root[data-theme="ios-blue"] .today-hero {
+:root[data-theme="night-ink"] .today-hero {
   border-color: rgb(255 255 255 / 10%);
   box-shadow: inset 0 1px 0 rgb(255 255 255 / 12%), var(--cf-shadow-sm);
 }
@@ -411,7 +411,7 @@
   opacity: 1;
 }
 
-:root[data-theme="ios-blue"] .today-hero #todayDate,
+:root[data-theme="night-ink"] .today-hero #todayDate,
 .today-hero[data-period="dusk"] #todayDate,
 .today-hero[data-period="night"] #todayDate {
   background: rgb(255 255 255 / 14%);

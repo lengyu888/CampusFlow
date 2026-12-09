@@ -13,7 +13,8 @@ const files = [
   'desktop-workflow.css', 'desktop-workflow.js', 'desktop-timetable.css', 'desktop-timetable.js', 'desktop-planning.js',
   'desktop-voice.css', 'desktop-voice.js',
   'desktop-logo.svg', 'desktop-preferences.js', 'gsap.min.js', 'interface.css',
-  'markdown.css', 'markdown.js', 'motion.js', 'native.css', 'polish.css', 'redesign.css',
+  'markdown.css', 'markdown.js', 'motion.js', 'native.css', 'polish.css', 'redesign.css', 'refined.css',
+  'studio.css', 'toolkit.js',
   'styles.css', 'theme.js', 'themes.css', 'vendor/marked-18.1.1.umd.js',
   'vendor/purify-3.4.17.min.js',
 ];

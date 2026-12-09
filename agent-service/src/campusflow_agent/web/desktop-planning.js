@@ -1,4 +1,6 @@
 (() => {
+  // The conflict and replanning workbench stays a Windows desktop panel; Web keeps the plan page lean.
+  if (document.documentElement.dataset.platform !== "windows") return;
   const app = window.CampusFlowWindows;
   const root = document.getElementById("windowsPlanningRoot");
   if (!app || !root) return;

@@ -1,6 +1,6 @@
-/* One component tree, two complete semantic palettes. Loaded before polish.css and refined.css.
-   paper-green = 清新 (light, porcelain & deep teal)   ios-blue = 高级 (dark, graphite & champagne)
-   The keys are unchanged so saved preferences keep working. */
+/* One component tree, base semantic palettes. Loaded before polish.css and refined.css;
+   studio.css (loaded last) sets the final paper-green / ios-blue / night-ink values that match
+   the ArkUI-X client. ios-blue and paper-green inherit the light block below, night-ink the dark one. */
 :root, :root[data-theme="paper-green"] {
   color-scheme: light;
   --cf-bg: #f6f8f7; --cf-surface: #ffffff; --cf-surface-soft: #f2f5f4;
@@ -37,7 +37,7 @@
   --blue: var(--cf-accent); --blue-soft: var(--cf-accent-soft); --blue-deep: var(--cf-accent-strong);
   --green: var(--cf-success); --orange: var(--cf-warning); --muted: var(--cf-muted);
 }
-:root[data-theme="ios-blue"] {
+:root[data-theme="night-ink"] {
   color-scheme: dark;
   --cf-bg: #0c0f14; --cf-surface: #151b24; --cf-surface-soft: #1c2330;
   --cf-surface-strong: #2b3445; --cf-field: #10151d;

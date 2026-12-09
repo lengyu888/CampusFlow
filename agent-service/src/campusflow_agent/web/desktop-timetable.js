@@ -1,5 +1,4 @@
 (() => {
-  if (document.documentElement.dataset.platform !== 'windows') return;
   const root = document.querySelector('#windowsTimetableRoot');
   if (!root) return;
 

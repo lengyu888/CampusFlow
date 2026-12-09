@@ -71,7 +71,7 @@
     <section class="wf-card"><div class="wf-controls"><label>范围<select class="wf-input" data-review-period><option value="day">一天</option><option value="week">一周</option></select></label>
     <label>日期<input class="wf-input" type="date" data-review-date></label></div><p data-review-window></p><div class="wf-stat-grid" data-review-totals></div></section>
     <p class="wf-status" data-review-status role="status"></p><section class="wf-card"><h2>统计明细</h2><div class="wf-list" data-review-details></div></section>
-    <section class="wf-card"><h2>回顾笔记</h2><textarea class="wf-input wf-note" maxlength="1500" aria-label="回顾笔记" placeholder="记下今天的收获，仅保存在这台电脑。" data-review-note></textarea><div data-review-save></div></section></div>`;
+    <section class="wf-card"><h2>回顾笔记</h2><textarea class="wf-input wf-note" maxlength="1500" aria-label="回顾笔记" placeholder="记下今天的收获，仅保存在当前设备。" data-review-note></textarea><div data-review-save></div></section></div>`;
 
   const f = (name) => focus.querySelector(`[data-focus-${name}]`);
   const r = (name) => review.querySelector(`[data-review-${name}]`);
@@ -702,7 +702,7 @@
   r("save").append(button("保存笔记", () => {
     if (!userId() || !reviewDate) return;
     localStorage.setItem(key(`review-${reviewPeriod}-${reviewDate}`), JSON.stringify(r("note").value));
-    app.toast("笔记已保存到这台电脑。");
+    app.toast("笔记已保存在当前设备。");
   }, true));
   document.addEventListener("campusflow:desktop-view", (event) => {
     tab = event.detail.tab;

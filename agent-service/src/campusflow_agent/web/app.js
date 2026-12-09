@@ -410,7 +410,7 @@ async function logout() {
   elements.registerForm.reset();
   switchAuth("login");
   showOnly("auth");
-  if (windowsClient()) document.dispatchEvent(new CustomEvent("campusflow:desktop-view", { detail: { tab: "logout", userId: null } }));
+  document.dispatchEvent(new CustomEvent("campusflow:desktop-view", { detail: { tab: "logout", userId: null } }));
 }
 
 function showOnboarding() {
@@ -825,6 +825,10 @@ function showApp() {
   showOnly("app");
   elements.userName.textContent = state.user.display_name;
   elements.userInitial.textContent = state.user.display_name.slice(0, 1).toUpperCase();
+  const moreName = $("#moreName");
+  const moreInitial = $("#moreInitial");
+  if (moreName) moreName.textContent = state.user.display_name;
+  if (moreInitial) moreInitial.textContent = state.user.display_name.slice(0, 1).toUpperCase();
   if (elements.userCampusLabel) {
     elements.userCampusLabel.textContent = state.user.campus || state.user.school || "";
   }
@@ -867,12 +871,10 @@ function switchAppTab(tab) {
   }
   syncTodayClock();
   if (tab === "today") loadTodayDashboard();
-  if (tab === "plans" || (tab === "today" && windowsClient())) loadPlans();
+  if (tab === "plans" || tab === "today") loadPlans();
   if (tab === "skills") loadSkills();
   if (tab === "agent") elements.messageInput.focus();
-  if (windowsClient()) {
-    document.dispatchEvent(new CustomEvent("campusflow:desktop-view", { detail: { tab, userId: state.user?.user_id ?? null } }));
-  }
+  document.dispatchEvent(new CustomEvent("campusflow:desktop-view", { detail: { tab, userId: state.user?.user_id ?? null } }));
 }
 
 function fillComposerPrompt(prompt) {
@@ -1174,7 +1176,7 @@ let planningLoadVersion = 0;
 async function loadPlans() {
   const owner = state.user;
   const version = ++planningLoadVersion;
-  const todayTasks = windowsClient() ? $("#windowsTodayTaskList") : null;
+  const todayTasks = $("#windowsTodayTaskList");
   if (todayTasks && state.appTab === "today") todayTasks.textContent = "正在读取待办…";
   elements.planList.innerHTML = '<div class="plan-empty">正在读取执行计划…</div>';
   elements.planGoals.innerHTML = '<div class="goal-empty">正在载入目标…</div>';
@@ -3192,7 +3194,6 @@ function openSettings(tab = "profile") {
 }
 
 function initializeDesktopNavigation() {
-  if (!windowsClient()) return;
   const dialog = $("#desktopCommandDialog");
   if (!dialog) return;
   const trigger = $("#desktopCommandTrigger");
@@ -3220,7 +3221,7 @@ function initializeDesktopNavigation() {
 
   function navigate(destination) {
     if (dialog.open) dialog.close();
-    if (destination === "campus-data" || (destination === "campus" && !windowsClient())) openSettings("data");
+    if (destination === "campus-data") openSettings("data");
     else if (destination === "settings") openSettings();
     else if (destination === "history") openHistory();
     else if (elements.appView.hidden) { state.appTab = destination; showApp(); }
@@ -3246,7 +3247,8 @@ function initializeDesktopNavigation() {
   $$('[data-desktop-destination]').forEach((button) => {
     button.addEventListener("click", () => navigate(button.dataset.desktopDestination));
   });
-  if (windowsClient()) window.CampusFlowWindows = {
+  // Shared page bridge for the timetable, focus, review, campus and toolkit modules on every platform.
+  window.CampusFlowWindows = window.CampusFlowApp = {
     api, toast: showToast, open: navigate, user: () => state.user, uuid: desktopOperationId,
     campusPlaceError: campusPlaceFailureMessage,
     focusTasks: () => state.planning?.tasks ?? [],
@@ -4278,6 +4280,11 @@ $$('[data-route-origin][data-route-destination]').forEach((button) => button.add
 }));
 elements.newSessionButton.addEventListener("click", resetSession);
 $$('[data-app-tab]').forEach((button) => button.addEventListener("click", () => switchAppTab(button.dataset.appTab)));
+$$('[data-more-tab]').forEach((button) => button.addEventListener("click", () => switchAppTab(button.dataset.moreTab)));
+if (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)) {
+  const commandKey = $("#desktopCommandKey");
+  if (commandKey) commandKey.textContent = "⌘ K";
+}
 $$('[data-app-action="settings"]').forEach((button) => button.addEventListener("click", () => openSettings()));
 $$('[data-open-agent]').forEach((button) => button.addEventListener("click", () => openAgentWithPrompt(button.dataset.prompt)));
 

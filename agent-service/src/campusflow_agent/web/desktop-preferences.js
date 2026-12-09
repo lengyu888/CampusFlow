@@ -1,6 +1,4 @@
 (() => {
-  if (document.documentElement.dataset.platform !== "windows") return;
-
   const client = window.CampusFlowWindows;
   const panel = document.getElementById("windowsPreferences");
   const form = document.getElementById("windowsPreferencesForm");

@@ -6,12 +6,12 @@
     <meta name="description" content="CampusFlow 大学规划与执行 Agent" />
     <title>行简 · CampusFlow</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230f766e'/%3E%3Cg fill='%23fff'%3E%3Crect x='8' y='7' width='4.2' height='18' rx='2.1'/%3E%3Crect x='13.9' y='7' width='4.2' height='11.8' rx='2.1'/%3E%3Crect x='19.8' y='13.2' width='4.2' height='11.8' rx='2.1'/%3E%3C/g%3E%3C/svg%3E" />
-    <script src="/static/theme.js?v=3"></script>
+    <script src="/static/theme.js?v=4"></script>
     <link rel="stylesheet" href="/static/styles.css" />
     <link rel="stylesheet" href="/static/native.css?v=6" />
     <link rel="stylesheet" href="/static/redesign.css?v=5" />
     <link rel="stylesheet" href="/static/markdown.css?v=1" />
-    <link rel="stylesheet" href="/static/themes.css?v=6" />
+    <link rel="stylesheet" href="/static/themes.css?v=7" />
     <link rel="stylesheet" href="/static/interface.css?v=3" />
     <link rel="stylesheet" href="/static/polish.css?v=3" />
     <link rel="stylesheet" href="/static/desktop.css?v=5" />
@@ -19,7 +19,8 @@
     <link rel="stylesheet" href="/static/desktop-campus.css?v=3" />
     <link rel="stylesheet" href="/static/desktop-timetable.css?v=1" />
     <link rel="stylesheet" href="/static/desktop-voice.css?v=1" />
-    <link rel="stylesheet" href="/static/refined.css?v=6" />
+    <link rel="stylesheet" href="/static/refined.css?v=7" />
+    <link rel="stylesheet" href="/static/studio.css?v=5" />
   </head>
   <body>
     <div class="grain" aria-hidden="true"></div>
@@ -36,11 +37,11 @@
         </div>
         <div class="gate-copy">
           <h1>课表、计划<br />和校园日常</h1>
-          <p>一功能一页面，专注今天的安排与清晰执行。</p>
+          <p>课表、待办、专注和校园服务，都在一个地方。</p>
           <div class="gate-highlights" aria-hidden="true">
             <span>一周彩色课表</span>
-            <span>提案确认安全写入</span>
-            <span>杭电校园数据互联</span>
+            <span>倒数日与习惯打卡</span>
+            <span>学分加权 GPA</span>
           </div>
         </div>
       </div>
@@ -173,27 +174,30 @@
     <div class="app-shell" id="appView" hidden>
       <aside class="app-side">
         <a class="brand" href="/" aria-label="CampusFlow 首页"><span class="brand-mark">CF</span><span><strong>行简</strong><small>CampusFlow</small></span></a>
-        <button class="desktop-command-trigger windows-only" id="desktopCommandTrigger" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K"><span>查找功能</span><kbd aria-hidden="true">Ctrl K</kbd></button>
+        <button class="desktop-command-trigger" id="desktopCommandTrigger" type="button" aria-haspopup="dialog" aria-keyshortcuts="Control+K"><span>查找功能</span><kbd aria-hidden="true" id="desktopCommandKey">Ctrl K</kbd></button>
         <nav class="app-nav" aria-label="主导航">
-          <button class="active" type="button" data-app-tab="today"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17M8 14.5h3.5"/></svg></i><span>今日</span></button>
-          <button type="button" data-app-tab="agent"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M20 11.8a8 8 0 0 1-11.7 7.1L4 20l1.1-4.2A8 8 0 1 1 20 11.8Z"/><path d="M12 8.3l.95 2.55 2.55.95-2.55.95L12 15.3l-.95-2.55-2.55-.95 2.55-.95z"/></svg></i><span>助手</span></button>
-          <button type="button" data-app-tab="plans"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 6.5 5.5 8 8 5.5M4 12.5 5.5 14 8 11.5M4 18.5 5.5 20 8 17.5M11.5 7H20M11.5 13H20M11.5 19H20"/></svg></i><span>计划</span></button>
-          <button type="button" class="windows-only" data-app-tab="timetable"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M10 10v10M9 3v4M15 3v4"/></svg></i><span>课表</span></button>
-          <button type="button" class="windows-only" data-app-tab="focus"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 3h6"/></svg></i><span>专注</span></button>
-          <button type="button" class="windows-only" data-app-tab="review"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 15v-2M12 15V9M15 15v-4"/></svg></i><span>回顾</span></button>
-          <button type="button" class="windows-only" data-app-tab="campus"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3.5 9 12 4l8.5 5M5 10v8m14-8v8M3 20h18M9 12v5m6-5v5"/></svg></i><span>校园服务</span></button>
+          <p class="nav-group" aria-hidden="true">日常</p>
+          <button class="active" type="button" data-app-tab="today" data-nav-primary><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M8 3v4M16 3v4M3.5 10h17M8 14.5h3.5"/></svg></i><span>今日</span></button>
+          <button type="button" data-app-tab="agent" data-nav-primary><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M20 11.8a8 8 0 0 1-11.7 7.1L4 20l1.1-4.2A8 8 0 1 1 20 11.8Z"/><path d="M12 8.3l.95 2.55 2.55.95-2.55.95L12 15.3l-.95-2.55-2.55-.95 2.55-.95z"/></svg></i><span>助手</span></button>
+          <button type="button" data-app-tab="timetable" data-nav-primary><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M10 10v10M9 3v4M15 3v4"/></svg></i><span>课表</span></button>
+          <button type="button" data-app-tab="plans" data-nav-primary><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M4 6.5 5.5 8 8 5.5M4 12.5 5.5 14 8 11.5M4 18.5 5.5 20 8 17.5M11.5 7H20M11.5 13H20M11.5 19H20"/></svg></i><span>计划</span></button>
+          <p class="nav-group" aria-hidden="true">学习</p>
+          <button type="button" data-app-tab="focus"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 3h6"/></svg></i><span>专注</span></button>
+          <button type="button" data-app-tab="review"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 15v-2M12 15V9M15 15v-4"/></svg></i><span>回顾</span></button>
+          <button type="button" data-app-tab="countdown"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 8 4.5 8 9s-8 3.5-8 8M16 3.5c0 4.5-8 4.5-8 9"/><path d="M10 17.5h4"/></svg></i><span>倒数日</span></button>
+          <button type="button" data-app-tab="habits"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><path d="m14 17 2 2 4-4.5"/></svg></i><span>习惯</span></button>
+          <button type="button" data-app-tab="grades"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 3.5 21 8l-9 4.5L3 8z"/><path d="M7 10.2V15c0 1.6 2.2 3 5 3s5-1.4 5-3v-4.8M21 8v5.5"/></svg></i><span>成绩</span></button>
+          <p class="nav-group" aria-hidden="true">校园</p>
+          <button type="button" data-app-tab="campus"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3.5 9 12 4l8.5 5M5 10v8m14-8v8M3 20h18M9 12v5m6-5v5"/></svg></i><span>校园服务</span></button>
           <button type="button" data-app-tab="skills"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/><path d="M16.5 4.5v6M13.5 7.5h6"/></svg></i><span>能力</span></button>
           <button type="button" data-app-action="settings"><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></i><span>我的</span></button>
+          <button class="nav-more" type="button" data-app-tab="more" data-nav-primary><i aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><circle cx="6" cy="6" r="1.8"/><circle cx="12" cy="6" r="1.8"/><circle cx="18" cy="6" r="1.8"/><circle cx="6" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="18" cy="12" r="1.8"/><circle cx="6" cy="18" r="1.8"/><circle cx="12" cy="18" r="1.8"/><circle cx="18" cy="18" r="1.8"/></svg></i><span>更多</span></button>
         </nav>
         <div class="side-foot">
           <div class="system-state" id="systemState" hidden><span class="pulse"></span><span>服务连接异常</span></div>
           <div class="side-account" aria-label="当前账户">
             <span class="side-avatar" id="userInitial">U</span>
             <div class="side-account-meta"><b id="userName">User</b><small id="userCampusLabel"></small></div>
-            <button class="theme-quick-toggle" id="sidebarThemeToggle" type="button" aria-label="切换浅色或深色外观" title="切换外观配色">
-              <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7"/></svg>
-              <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.2 14.8A8.2 8.2 0 0 1 9.2 3.8a8.5 8.5 0 1 0 11 11Z"/></svg>
-            </button>
           </div>
         </div>
       </aside>
@@ -215,7 +219,7 @@
                 <div class="week-strip" id="weekStrip" role="group" aria-label="选择本周日期"></div>
                 <div class="today-course-list" id="todayCourseList"></div>
               </section>
-              <section class="wf-card windows-only" id="windowsTodayTasks" aria-labelledby="windowsTodayTasksTitle"><h2 id="windowsTodayTasksTitle">今日待办</h2><div class="wf-list" id="windowsTodayTaskList" aria-live="polite"></div></section>
+              <section class="wf-card today-tasks" id="windowsTodayTasks" aria-labelledby="windowsTodayTasksTitle"><h2 id="windowsTodayTasksTitle">今日待办</h2><div class="wf-list" id="windowsTodayTaskList" aria-live="polite"></div></section>
               <details class="wf-card wf-details windows-only" id="windowsStudyWindow">
                 <summary>找一段学习时间</summary>
                 <div class="wf-controls"><label>课表与待办前后预留<select class="wf-input" id="windowsStudyBuffer"><option value="0">不预留</option><option value="5">5 分钟</option><option value="10">10 分钟</option><option value="15">15 分钟</option></select></label></div>
@@ -230,6 +234,8 @@
                 <p id="nextCourseMeta">适合安排一段完整的自主学习时间。</p>
                 <b class="next-countdown" id="nextCountdown"></b>
               </section>
+              <section class="dashboard-card tk-today-countdown" id="todayCountdownCard" hidden></section>
+              <section class="dashboard-card tk-today-habits" id="todayHabitsCard" hidden></section>
               <section class="dashboard-card suggestion-strip">
                 <span>今日提示</span>
                 <p id="todaySuggestion">正在读取课表…</p>
@@ -353,10 +359,29 @@
           </section>
         </section>
 
-        <section class="app-surface windows-only" data-app-surface="timetable" hidden><div id="windowsTimetableRoot"></div></section>
-        <section class="app-surface windows-only" data-app-surface="focus" hidden><div id="windowsFocusRoot"></div></section>
-        <section class="app-surface windows-only" data-app-surface="review" hidden><div id="windowsReviewRoot"></div></section>
-        <section class="app-surface windows-only" data-app-surface="campus" hidden><div id="windowsCampusRoot"></div></section>
+        <section class="app-surface" data-app-surface="timetable" hidden><div id="windowsTimetableRoot"></div></section>
+        <section class="app-surface" data-app-surface="focus" hidden><div id="windowsFocusRoot"></div></section>
+        <section class="app-surface" data-app-surface="review" hidden><div id="windowsReviewRoot"></div></section>
+        <section class="app-surface" data-app-surface="campus" hidden><div id="windowsCampusRoot"></div></section>
+
+        <section class="app-surface" data-app-surface="countdown" hidden><div id="countdownRoot" class="tk-root"></div></section>
+        <section class="app-surface" data-app-surface="habits" hidden><div id="habitsRoot" class="tk-root"></div></section>
+        <section class="app-surface" data-app-surface="grades" hidden><div id="gradesRoot" class="tk-root"></div></section>
+        <section class="app-surface more-surface" data-app-surface="more" hidden>
+          <div class="surface-heading"><h1>更多</h1></div>
+          <button class="more-account" type="button" data-app-action="settings"><span class="side-avatar" id="moreInitial">U</span><span><b id="moreName">User</b><small>账号、外观与校园数据</small></span></button>
+          <div class="more-group"><h2>学习</h2><div class="more-grid">
+            <button type="button" data-more-tab="focus"><span data-hue="2"><svg viewBox="0 0 24 24" focusable="false"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 3h6"/></svg></span><b>专注</b><small>为待办计时</small></button>
+            <button type="button" data-more-tab="review"><span data-hue="5"><svg viewBox="0 0 24 24" focusable="false"><rect x="5" y="4" width="14" height="16" rx="2"/><path d="M9 15v-2M12 15V9M15 15v-4"/></svg></span><b>回顾</b><small>每日与每周复盘</small></button>
+            <button type="button" data-more-tab="countdown"><span data-hue="3"><svg viewBox="0 0 24 24" focusable="false"><path d="M7 3.5h10M7 20.5h10M8 3.5c0 4.5 8 4.5 8 9s-8 3.5-8 8M16 3.5c0 4.5-8 4.5-8 9"/><path d="M10 17.5h4"/></svg></span><b>倒数日</b><small>考试与截止日</small></button>
+            <button type="button" data-more-tab="habits"><span data-hue="1"><svg viewBox="0 0 24 24" focusable="false"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><path d="m14 17 2 2 4-4.5"/></svg></span><b>习惯</b><small>每天打卡</small></button>
+            <button type="button" data-more-tab="grades"><span data-hue="4"><svg viewBox="0 0 24 24" focusable="false"><path d="M12 3.5 21 8l-9 4.5L3 8z"/><path d="M7 10.2V15c0 1.6 2.2 3 5 3s5-1.4 5-3v-4.8M21 8v5.5"/></svg></span><b>成绩</b><small>学分加权 GPA</small></button>
+          </div></div>
+          <div class="more-group"><h2>校园</h2><div class="more-grid">
+            <button type="button" data-more-tab="campus"><span data-hue="6"><svg viewBox="0 0 24 24" focusable="false"><path d="M3.5 9 12 4l8.5 5M5 10v8m14-8v8M3 20h18M9 12v5m6-5v5"/></svg></span><b>校园服务</b><small>教室、电费、导航</small></button>
+            <button type="button" data-more-tab="skills"><span data-hue="2"><svg viewBox="0 0 24 24" focusable="false"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/><path d="M16.5 4.5v6M13.5 7.5h6"/></svg></span><b>能力</b><small>助手可用的技能</small></button>
+          </div></div>
+        </section>
 
         <section class="app-surface settings-view" id="settingsView" hidden>
           <header class="settings-head-card">
@@ -368,7 +393,7 @@
               <nav class="settings-nav" aria-label="设置分区">
                 <button class="active" type="button" data-settings-tab="profile">个人设置</button>
                 <button type="button" data-settings-tab="data">校园数据</button>
-                <button class="windows-only" type="button" data-settings-tab="learning">学习偏好</button>
+                <button type="button" data-settings-tab="learning">学习偏好</button>
                 <button id="adminTabButton" type="button" data-settings-tab="admin" hidden>用户管理</button>
               </nav>
               <button class="line-button danger" id="settingsLogoutButton" type="button">退出登录</button>
@@ -378,10 +403,11 @@
           <div class="settings-canvas">
             <div class="settings-panel" data-settings-panel="profile">
               <section class="theme-settings" aria-labelledby="themeHeading">
-                <h2 id="themeHeading">外观配色</h2>
-                <div class="theme-choices" role="group" aria-label="选择配色风格">
-                  <button type="button" class="theme-choice" data-theme-choice="paper-green" aria-pressed="true"><span class="theme-sample theme-sample-green" aria-hidden="true"><i></i><i></i><u></u></span><strong>清新</strong><small>瓷白与墨青 · 明亮通透</small></button>
-                  <button type="button" class="theme-choice" data-theme-choice="ios-blue" aria-pressed="false"><span class="theme-sample theme-sample-blue" aria-hidden="true"><i></i><i></i><u></u></span><strong>高级</strong><small>石墨与香槟金 · 夜间护眼</small></button>
+                <h2 id="themeHeading">外观主题</h2>
+                <div class="theme-segments" role="group" aria-label="选择外观主题">
+                  <button type="button" data-theme-choice="ios-blue" aria-pressed="true"><i aria-hidden="true"></i>清透蓝</button>
+                  <button type="button" data-theme-choice="paper-green" aria-pressed="false"><i aria-hidden="true"></i>纸页绿</button>
+                  <button type="button" data-theme-choice="night-ink" aria-pressed="false"><i aria-hidden="true"></i>夜幕黑</button>
                 </div>
                 <p id="themeStatus" role="status" aria-live="polite"></p>
               </section>
@@ -420,8 +446,8 @@
               </details>
             </div>
 
-            <div class="settings-panel windows-only" data-settings-panel="learning" id="windowsPreferences" hidden>
-              <p class="windows-preferences-lead">与手机端同步，供助手制定后续计划时参考。</p>
+            <div class="settings-panel" data-settings-panel="learning" id="windowsPreferences" hidden>
+              <p class="windows-preferences-lead">与手机、电脑端同步，助手制定计划时会参考。</p>
               <form id="windowsPreferencesForm">
                 <fieldset class="wf-card" disabled>
                   <legend>学习节奏</legend>
@@ -615,13 +641,17 @@
           <button type="button" data-desktop-destination="today" data-search-terms="首页 今天 今日课程"><span>今日</span><small>课表与接下来的安排</small></button>
           <button type="button" data-desktop-destination="agent" data-search-terms="聊天 对话 AI"><span>助手</span><small>询问课程或制定计划</small></button>
           <button type="button" data-desktop-destination="plans" data-search-terms="待办 任务 日程"><span>计划</span><small>待办与目标计划</small></button>
-          <button type="button" data-desktop-destination="campus" data-search-terms="课表 地图 订阅 杭电 HDUHelp"><span>校园数据</span><small>课表订阅、档案和地点</small></button>
+          <button type="button" data-desktop-destination="campus" data-search-terms="空闲教室 电费 图书馆 校园卡 导航 天气 办事"><span>校园服务</span><small>空闲教室、电费、导航与办事指南</small></button>
+          <button type="button" data-desktop-destination="campus-data" data-search-terms="课表 地图 订阅 杭电 HDUHelp"><span>校园数据</span><small>课表订阅、档案和地点</small></button>
           <button type="button" data-desktop-destination="history" data-search-terms="聊天 记录"><span>历史会话</span><small>查找与继续已有对话</small></button>
           <button type="button" data-desktop-destination="skills" data-search-terms="技能 工具 skill"><span>能力管理</span><small>浏览已安装的能力与权限</small></button>
           <button type="button" data-desktop-destination="settings" data-search-terms="我的 主题 外观 账户 密钥"><span>个人设置</span><small>账号、主题和服务配置</small></button>
-          <button type="button" class="windows-only" data-desktop-destination="timetable" data-search-terms="课程 日历 课程表"><span>课表</span><small>查看课程日历与编辑课程</small></button>
-          <button type="button" class="windows-only" data-desktop-destination="focus" data-search-terms="计时 番茄钟"><span>专注</span><small>为一项待办计时</small></button>
-          <button type="button" class="windows-only" data-desktop-destination="review" data-search-terms="复盘 统计 笔记"><span>回顾</span><small>查看每天或每周的完成记录</small></button>
+          <button type="button" data-desktop-destination="timetable" data-search-terms="课程 日历 课程表"><span>课表</span><small>查看课程日历与编辑课程</small></button>
+          <button type="button" data-desktop-destination="focus" data-search-terms="计时 番茄钟"><span>专注</span><small>为一项待办计时</small></button>
+          <button type="button" data-desktop-destination="review" data-search-terms="复盘 统计 笔记"><span>回顾</span><small>查看每天或每周的完成记录</small></button>
+          <button type="button" data-desktop-destination="countdown" data-search-terms="倒计时 考试 截止 ddl 纪念日"><span>倒数日</span><small>考试、截止日与重要日子</small></button>
+          <button type="button" data-desktop-destination="habits" data-search-terms="打卡 习惯 坚持 连续"><span>习惯</span><small>每日打卡与连续天数</small></button>
+          <button type="button" data-desktop-destination="grades" data-search-terms="成绩 绩点 gpa 学分"><span>成绩</span><small>学分加权 GPA 与目标测算</small></button>
           <p id="desktopCommandEmpty" role="status" hidden>没有匹配的功能。</p>
         </div>
       </dialog>
@@ -641,12 +671,13 @@
     <script src="/static/vendor/marked-18.1.1.umd.js" defer></script>
     <script src="/static/vendor/purify-3.4.17.min.js" defer></script>
     <script src="/static/markdown.js?v=2" defer></script>
-    <script src="/static/app.js?v=26" defer></script>
-    <script src="/static/desktop-workflow.js?v=2" defer></script>
-    <script src="/static/desktop-campus.js?v=3" defer></script>
-    <script src="/static/desktop-timetable.js?v=1" defer></script>
-    <script src="/static/desktop-planning.js?v=1" defer></script>
-    <script src="/static/desktop-preferences.js?v=1" defer></script>
+    <script src="/static/app.js?v=27" defer></script>
+    <script src="/static/desktop-workflow.js?v=3" defer></script>
+    <script src="/static/desktop-campus.js?v=4" defer></script>
+    <script src="/static/desktop-timetable.js?v=2" defer></script>
+    <script src="/static/desktop-planning.js?v=2" defer></script>
+    <script src="/static/desktop-preferences.js?v=2" defer></script>
+    <script src="/static/toolkit.js?v=4" defer></script>
     <script src="/static/desktop-voice.js?v=1" defer></script>
     <script src="/static/motion.js?v=2" defer></script>
   </body>
