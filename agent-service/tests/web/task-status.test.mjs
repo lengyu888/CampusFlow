@@ -32,6 +32,7 @@ function environment(responder) {
   const start = app.includes('function taskStatusKey(') ? app.indexOf('function taskStatusKey(') : app.indexOf('async function setTaskCompleted(');
   dom.window.eval(`const state = { user: {user_id: 'owner'} }; const api = window.fixtureApi;
     const showToast = window.fixtureToast; function taskTimeLabel() { return '原时间'; }
+    function windowsPlanVisible() { return false; }
     let loaded = 0; async function loadPlans() { loaded++; }
     ${app.slice(start, app.indexOf('async function removeTask('))}
     window.runToggle = (completed = false) => setTaskCompleted(window.fixtureTask, completed, document.getElementById('toggle'));
@@ -40,6 +41,28 @@ function environment(responder) {
   return { dom, calls, toasts, window: dom.window, document: dom.window.document };
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+test('Windows task labels follow campus time, scheduled duration and saved completion', () => {
+  const start = app.indexOf('function windowsPlanDate(');
+  const clock = app.indexOf('const campusClockFormatter');
+  const dom = new JSDOM('', { runScripts: 'outside-only' });
+  dom.window.eval(`${app.slice(clock, app.indexOf('function dateFromKey(', clock))}
+    ${app.slice(start, app.indexOf('function updateWindowsPlanStatus(', start))}
+    window.labelAt = (row, instant) => {
+      const now = new Date(instant);
+      return windowsPlanStatus(row, now, readCampusClock(now).date);
+    };`);
+  const now = '2026-12-05T16:10:00Z';
+  const pending = { status: 'pending' };
+  const label = row => dom.window.labelAt({ ...pending, ...row }, now);
+  assert.equal(label({start_at: '2026-12-05T23:50:00', end_at: '2026-12-06T00:20:00'}), 'active');
+  assert.equal(label({start_at: '2026-12-05T16:30:00Z'}), 'due');
+  assert.equal(label({start_at: '2026-12-06T00:05:00+08:00'}), 'overdue');
+  assert.equal(label({start_at: '2026-12-07T00:10:00+08:00'}), 'upcoming');
+  assert.equal(label({}), 'no-date');
+  assert.equal(label({status: 'completed', start_at: '2026-12-05T23:00:00'}), 'completed');
+  dom.window.close();
+});
 
 test('restore starts V2 preview with current version and original completion receipt; no mutation until explicit confirm', async () => {
   const fixture = environment(() => operation());

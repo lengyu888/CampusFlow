@@ -93,7 +93,7 @@ function openLauncher() {
 }
 
 async function installBundledFrontend(contents, origin) {
-  const assets = await loadAssets(assetFolder);
+  const assets = await loadAssets(assetFolder, app.getVersion());
   const debuggerClient = contents.debugger;
   debuggerClient.attach('1.3');
   debuggerClient.on('message', (_event, method, params) => {

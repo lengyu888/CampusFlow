@@ -13,8 +13,11 @@
     ...["7", "8", "9", "10", "11", "12"].map(id => [id, id + "教"])];
   const periods = [["", "当前时段"], ["1,2", "第 1–2 节"], ["3,4,5", "第 3–5 节"],
     ["6,7,8,9", "第 6–9 节"], ["10,11,12,13", "第 10–13 节"]];
-  const services = [["classrooms", "空闲教室"], ["electricity", "寝室电费"], ["library", "图书馆"],
-    ["card", "校园卡"], ["route", "校园导航"], ["weather", "今日天气"], ["knowledge", "办事指南"]];
+  const services = [
+    ["classrooms", "空闲教室", "study"], ["electricity", "寝室电费", "account"],
+    ["library", "图书馆", "study"], ["card", "校园卡", "account"],
+    ["route", "校园导航", "campus"], ["weather", "今日天气", "campus"], ["knowledge", "办事指南", "guide"],
+  ];
   const dateFormat = new Intl.DateTimeFormat("zh-CN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Shanghai" });
   const dateKey = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit" });
   let active = "classrooms";
@@ -34,6 +37,10 @@
     element.type = "button";
     element.addEventListener("click", onClick);
     return element;
+  }
+
+  function fadeSelection(panel, id) {
+    windows()?.playMotion?.(panel, id, [{ opacity: 0.82 }, { opacity: 1 }], 150);
   }
 
   function section(title, controls) {
@@ -743,21 +750,58 @@
   }
 
   function weather(host, signal) {
-    const card = section("今日天气", button("刷新预报", load));
+    const card = section("今日天气", button("刷新预报", retry));
     const results = node("div", undefined, "win-campus-results");
-    let expirationTimer;
-    signal.addEventListener("abort", () => clearTimeout(expirationTimer), { once: true });
+    const owner = scope;
+    const initialRetryDelay = 60_000;
+    let retryDelay = initialRetryDelay;
+    let refreshAt = Infinity;
+    let timer;
+    let requestedDate = "";
+    document.addEventListener("visibilitychange", armRefresh, { signal });
+    signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
     card.append(results);
     host.append(card);
 
+    function armRefresh() {
+      clearTimeout(timer);
+      if (signal.aborted || document.hidden || !Number.isFinite(refreshAt)) return;
+      timer = setTimeout(load, Math.max(0, refreshAt - Date.now()));
+    }
+
+    function scheduleRetry() {
+      refreshAt = Date.now() + retryDelay;
+      retryDelay = Math.min(300_000, retryDelay * 2);
+      armRefresh();
+    }
+
+    function retry() {
+      retryDelay = initialRetryDelay;
+      load();
+    }
+
     function load() {
-      if (results.getAttribute("aria-busy") === "true") return;
-      clearTimeout(expirationTimer);
-      const date = dateKey.format();
-      void run(signal, results, () => windows().api(`/api/v1/weather?${new URLSearchParams({ date })}`, { signal, cache: "no-store" }), data => {
-        if (data?.date !== date || typeof data.available !== "boolean") {
-          throw new Error("预报日期无法核对，请刷新后重试。");
+      if (signal.aborted || key() !== owner || !results.isConnected || results.getAttribute("aria-busy") === "true") return;
+      clearTimeout(timer);
+      refreshAt = Infinity;
+      const date = dateKey.format(Date.now());
+      if (date !== requestedDate) {
+        requestedDate = date;
+        retryDelay = initialRetryDelay;
+      }
+      const nextDay = Date.parse(`${date}T00:00:00+08:00`) + 86_400_000;
+      void run(signal, results, async () => {
+        try {
+          const data = await windows().api(`/api/v1/weather?${new URLSearchParams({ date })}`, { signal, cache: "no-store" });
+          if (data?.date !== date || typeof data.available !== "boolean") {
+            throw new Error("预报日期无法核对，请刷新后重试。");
+          }
+          return data;
+        } catch (error) {
+          if (error?.status !== 401 && error?.status !== 403) scheduleRetry();
+          throw error;
         }
+      }, data => {
         const evidence = Array.isArray(data.evidence) ? data.evidence.filter(item => typeof item?.label === "string") : [];
         const now = Date.now();
         const fresh = evidence.find(item => {
@@ -768,25 +812,33 @@
         const expiration = fresh && formatDate(fresh.expires_at);
         const location = [data.location_label, date].filter(Boolean).join(" · ");
         results.replaceChildren();
-        if (data.available && fresh && dateKey.format() === date && typeof data.condition === "string" && data.condition.trim()) {
+        if (data.available && fresh && now < nextDay && typeof data.condition === "string" && data.condition.trim()) {
           const temperature = [data.temperature_min_c, data.temperature_max_c].map(value => Number.isFinite(value) ? `${value} °C` : "—").join(" 至 ");
           const rain = Number.isFinite(data.precipitation_probability) ? `${data.precipitation_probability}%` : "未知";
           const forecast = node("div", undefined, "win-campus-metric");
           forecast.append(node("p", location), node("strong", data.condition), node("p", `${temperature} · 降水概率 ${rain}`));
           const validity = statusText(`预报有效至 ${expiration}（北京时间）`);
           results.append(forecast, validity);
-          expirationTimer = setTimeout(() => {
-            forecast.replaceWith(statusText(location));
-            validity.textContent = "暂无当前有效预报，请刷新后核对。";
-          }, Math.min(Date.parse(fresh.expires_at) - now, 2_147_483_647));
+          retryDelay = initialRetryDelay;
+          refreshAt = Math.min(Date.parse(fresh.expires_at), nextDay);
+          armRefresh();
         } else {
           const failed = evidence.some(item => item.status === "error");
           const stale = evidence.some(item => item.status === "stale") || data.available;
           const message = failed ? "预报读取失败，请稍后刷新。" : stale ? "暂无当前有效预报，请刷新后核对。" : "暂无可用预报。";
           results.append(statusText(message, failed), statusText(location));
+          if (now >= nextDay) {
+            refreshAt = now;
+            armRefresh();
+          } else if (!failed && !stale && evidence.some(item => item.status === "missing")) {
+            refreshAt = nextDay;
+            armRefresh();
+          } else {
+            scheduleRetry();
+          }
         }
         addSource(results, { evidence });
-      }, load);
+      }, retry);
     }
 
     load();
@@ -794,82 +846,242 @@
 
   function knowledge(host, signal) {
     const card = section("校园办事指南");
-    const form = node("form", undefined, "win-campus-filters");
-    const label = node("label", "查询公开资料");
+    card.classList.add("win-knowledge");
+    card.firstElementChild.classList.add("win-knowledge-heading");
+    const form = node("form", undefined, "win-knowledge-search");
+    const label = node("label", "搜索校园资料", "win-knowledge-query");
     const query = node("input");
     query.type = "search";
-    query.required = true;
-    query.placeholder = "例如：校外怎样访问图书馆数据库？";
-    const submit = node("button", "查询", "primary-action");
+    query.placeholder = "例如：校外访问图书馆数据库";
+    const submit = node("button", "搜索", "primary-action");
     submit.type = "submit";
-    const results = node("div", undefined, "win-campus-results");
-    const owner = scope;
-    let revision = 0;
-    let sourceController;
-    const current = (attempt) => !signal.aborted && card.isConnected && key() === owner && revision === attempt;
-    const topic = (title, excerpt) => {
-      const block = node("div", undefined, "win-campus-knowledge-topic");
-      block.append(node("h3", title), node("p", excerpt));
-      return block;
-    };
-
-    async function readSource(item, target, control, attempt) {
-      sourceController?.abort();
-      const controller = new AbortController();
-      sourceController = controller;
-      const pending = AbortSignal.any([signal, controller.signal]);
-      target.replaceChildren(statusText("正在读取出处…"));
-      try {
-        const detail = await windows().api(`/api/v1/knowledge/sources/${encodeURIComponent(item.source_id)}`, { signal: pending });
-        if (!current(attempt) || pending.aborted) return;
-        if (detail?.source_id !== item.source_id || typeof detail.excerpt !== "string") throw new Error("Invalid source");
-        target.replaceChildren(topic(detail.section, detail.excerpt), statusText(`资料范围 · ${detail.school} ${detail.campus} · ${detail.reviewed_at} 核对`));
-        if (window.campusFlowDesktop?.openKnowledgeSource && typeof detail.url === "string") {
-          const link = button("在浏览器打开官方原文", async () => {
-            const opened = await window.campusFlowDesktop.openKnowledgeSource(detail.url).catch(() => false);
-            if (!opened && current(attempt) && link.isConnected) windows().toast("无法打开该资料链接。", "error");
-          });
-          target.append(link);
-        }
-      } catch {
-        if (current(attempt) && !pending.aborted) target.replaceChildren(statusText("出处暂未读取，请稍后重试。", true));
-      } finally { control.disabled = false; }
-    }
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const value = query.value.trim();
-      const attempt = ++revision;
-      sourceController?.abort();
-      if (!value || [...value].length > 200) { results.replaceChildren(statusText("请输入 1–200 字的问题。", true)); return; }
-      submit.disabled = true;
-      results.replaceChildren(statusText("正在查询…"));
-      try {
-        const data = await windows().api(`/api/v1/knowledge/search?${new URLSearchParams({ q: value })}`, { signal });
-        if (!current(attempt)) return;
-        if (!["found", "missing", "unsupported"].includes(data?.status) || !Array.isArray(data.hits) ||
-            data.hits.length > 3 || data.hits.some(item => !/^hdu-[a-z0-9-]{1,80}$/.test(item?.source_id ?? ""))) throw new Error("Invalid results");
-        if (data.status !== "found" || !data.hits.length) { results.replaceChildren(statusText(data.message)); return; }
-        results.replaceChildren(...data.hits.map(item => {
-          const group = node("article", undefined, "win-campus-group");
-          const detail = node("div", undefined, "win-campus-knowledge-detail");
-          const control = button("查看摘录与出处", () => {
-            control.disabled = true;
-            void readSource(item, detail, control, attempt);
-          });
-          group.append(topic(item.title, item.summary), control, detail);
-          return group;
-        }));
-      } catch { if (current(attempt)) results.replaceChildren(statusText("暂时无法查询校园资料，请检查连接后重试。", true)); }
-      finally { if (current(attempt)) submit.disabled = false; }
-    });
     label.append(query);
     form.append(label, submit);
-    card.append(form, statusText("资料收录杭电下沙校区部分官方指南。实时信息请查看对应校园服务。"), results);
+
+    const toolbar = node("div", undefined, "win-knowledge-toolbar");
+    const scopeLabel = node("div", undefined, "win-knowledge-scope");
+    const mode = node("span", "资料目录", "win-knowledge-mode");
+    const context = node("p");
+    context.setAttribute("role", "status");
+    scopeLabel.append(mode, context);
+    const catalogAction = node("button", "刷新目录", "line-button");
+    catalogAction.type = "button";
+    toolbar.append(scopeLabel, catalogAction);
+
+    const layout = node("div", undefined, "win-knowledge-layout");
+    const catalogPanel = node("aside", undefined, "win-knowledge-catalog");
+    const categories = node("nav", undefined, "win-knowledge-categories");
+    categories.setAttribute("aria-label", "资料分类");
+    const list = node("div", undefined, "win-knowledge-list");
+    list.setAttribute("role", "group");
+    list.setAttribute("aria-label", "资料列表");
+    const detail = node("article", undefined, "win-knowledge-detail");
+    detail.setAttribute("aria-label", "资料详情");
+    catalogPanel.append(categories, list);
+    layout.append(catalogPanel, detail);
+    card.append(form, toolbar, layout);
     host.append(card);
+
+    const currentScope = () => {
+      const user = windows()?.user();
+      return JSON.stringify([key(), user?.school, user?.campus]);
+    };
+    const owner = currentScope();
+    const current = () => !signal.aborted && card.isConnected && currentScope() === owner;
+    const sourceId = value => /^hdu-[a-z0-9-]{1,80}$/.test(value ?? "");
+    const validItem = item => sourceId(item?.source_id) && typeof item.title === "string" && item.title.trim();
+    const officialSource = value => typeof value === "string" && value.length <= 400 &&
+      !/[\s\\?#@]/u.test(value) &&
+      /^https:\/\/(?:tsg|nicin|xxgk|jwc|computer)\.hdu\.edu\.cn(?:\/|$)/.test(value);
+    const openableSource = value => officialSource(value) && /^https:\/\/(?:tsg|nicin|xxgk)\./.test(value) &&
+      typeof window.campusFlowDesktop?.openKnowledgeSource === "function";
+    let catalog;
+    let activeCategory = "";
+    let listingRequest;
+    let detailRequest;
+    let selectedItem;
+
+    async function read(controller, path, renderData, renderError) {
+      const pending = AbortSignal.any([signal, controller.signal]);
+      try {
+        const data = await windows().api(path, { signal: pending, cache: "no-store" });
+        if (current() && !pending.aborted) renderData(data);
+      } catch (error) {
+        if (current() && !pending.aborted) renderError(error);
+      }
+    }
+
+    function setListing(isCatalog, message) {
+      listingRequest?.abort();
+      listingRequest = new AbortController();
+      mode.textContent = isCatalog ? "资料目录" : "搜索结果";
+      context.textContent = message;
+      catalogAction.textContent = isCatalog ? "刷新目录" : "返回目录";
+      catalogAction.onclick = isCatalog ? () => loadCatalog(true) : () => loadCatalog();
+      categories.hidden = !isCatalog;
+      categories.replaceChildren();
+      list.replaceChildren();
+      clearDetail();
+    }
+
+    function clearDetail() {
+      detailRequest?.abort();
+      selectedItem = undefined;
+      detail.replaceChildren();
+    }
+
+    function docs(items, emptyMessage, showSummary = false) {
+      clearDetail();
+      list.scrollTop = 0;
+      if (!items.length) {
+        list.replaceChildren(statusText(emptyMessage));
+        return;
+      }
+      detail.append(statusText("选择一份资料，查看要点与出处。"));
+      list.replaceChildren(...items.map(item => {
+        const control = button(undefined, () => openDetail(item, control), "win-knowledge-item");
+        control.setAttribute("aria-pressed", "false");
+        const subheading = showSummary && typeof item.summary === "string" ? item.summary : item.section;
+        control.append(node("span", item.title, "win-knowledge-item-title"),
+          node("span", subheading, "win-knowledge-item-meta"));
+        return control;
+      }));
+    }
+
+    function renderCatalog() {
+      if (catalog.status === "unsupported") {
+        context.textContent = "此校区暂无已核对的资料";
+        docs([], "请选择学校官方渠道查询。");
+        return;
+      }
+      const total = catalog.groups.reduce((count, group) => count + group.sources.length, 0);
+      context.textContent = `${catalog.groups.length} 个分类 · ${total} 份资料`;
+      const group = catalog.groups.find(item => item.category_id === activeCategory) ?? catalog.groups[0];
+      activeCategory = group?.category_id ?? "";
+      categories.replaceChildren(...catalog.groups.map(category => {
+        const control = button(undefined, () => {
+          if (!current()) return;
+          const changed = activeCategory !== category.category_id;
+          activeCategory = category.category_id;
+          categories.querySelector('[aria-pressed="true"]')?.setAttribute("aria-pressed", "false");
+          control.setAttribute("aria-pressed", "true");
+          docs(category.sources, "此分类暂无资料。");
+          if (changed) fadeSelection(list, "campus-category");
+        }, "win-knowledge-category");
+        control.setAttribute("aria-pressed", String(category.category_id === activeCategory));
+        control.append(node("span", category.title), node("span", category.sources.length, "win-knowledge-category-count"));
+        return control;
+      }));
+      docs(group?.sources ?? [], "当前目录没有已收录的资料。");
+    }
+
+    function loadCatalog(refresh = false) {
+      if (!current()) return;
+      setListing(true, "");
+      if (catalog && !refresh) { renderCatalog(); return; }
+      list.append(statusText("正在读取目录…"));
+      void read(listingRequest, "/api/v1/knowledge/catalog", data => {
+        if (!["available", "unsupported"].includes(data?.status) || !Array.isArray(data.groups) ||
+            (data.status === "unsupported" && data.groups.length) ||
+            data.groups.some(group => !/^[a-z][a-z0-9-]{0,39}$/.test(group?.category_id ?? "") ||
+              typeof group.title !== "string" || !Array.isArray(group.sources) ||
+              group.sources.some(item => !validItem(item)))) throw new Error("Invalid catalog");
+        catalog = data;
+        renderCatalog();
+      }, error => {
+        const message = error?.status === 404 ? "当前服务暂未提供资料目录，可使用搜索。" :
+          "暂时无法读取资料目录。";
+        list.replaceChildren(statusText(message, true), button("重试读取目录", () => loadCatalog(true)));
+      });
+    }
+
+    function search(value) {
+      if (!current()) return;
+      const validQuery = value.length > 0 && value.length <= 400 && [...value].length <= 200;
+      setListing(false, validQuery ? `查询“${value}”` : "");
+      if (!validQuery) {
+        list.append(statusText("请输入 1–200 字的关键词或问题。", true));
+        query.focus();
+        return;
+      }
+      list.append(statusText("正在搜索…"));
+      void read(listingRequest, `/api/v1/knowledge/search?${new URLSearchParams({ q: value })}`, data => {
+        if (!["found", "missing", "unsupported"].includes(data?.status) || !Array.isArray(data.hits) ||
+            data.hits.length > 3 || data.hits.some(item => !validItem(item))) throw new Error("Invalid results");
+        const found = data.status === "found" ? data.hits : [];
+        context.textContent = `“${value}” · ${found.length} 份资料`;
+        docs(found, data.status === "unsupported" ? "此校区暂无已核对的资料。" : "未找到相关资料。试试更具体的关键词。", true);
+      }, () => {
+        list.replaceChildren(statusText("暂时无法搜索校园资料。", true), button("重试搜索", () => search(value)));
+      });
+    }
+
+    function openDetail(item, control) {
+      if (!current() || !control.isConnected) return;
+      detailRequest?.abort();
+      detailRequest = new AbortController();
+      selectedItem?.setAttribute("aria-pressed", "false");
+      selectedItem = control;
+      control.setAttribute("aria-pressed", "true");
+      const head = node("header", undefined, "win-knowledge-detail-head");
+      const heading = node("h3", item.title);
+      heading.tabIndex = -1;
+      head.append(heading, button("返回资料列表", () => control.focus(), "line-button win-knowledge-back"));
+      const content = node("div", undefined, "win-knowledge-overview");
+      content.append(statusText("正在读取资料详情…"));
+      detail.replaceChildren(head, content);
+      heading.focus();
+      void read(detailRequest, `/api/v1/knowledge/sources/${encodeURIComponent(item.source_id)}`, source => {
+        if (!validItem(source) || source.source_id !== item.source_id || typeof source.summary !== "string" ||
+            typeof source.excerpt !== "string" || typeof source.section !== "string" ||
+            typeof source.school !== "string" || typeof source.campus !== "string" ||
+            !/^\d{4}-\d{2}-\d{2}$/.test(source.reviewed_at ?? "")) throw new Error("Invalid source");
+        heading.textContent = source.title;
+        content.replaceChildren();
+        if (source.summary) content.append(node("p", source.summary));
+        if (source.excerpt && !source.summary.includes(source.excerpt)) content.append(node("blockquote", source.excerpt));
+        const evidence = node("dl", undefined, "win-knowledge-evidence");
+        for (const [title, value] of [
+          ["原文章节", source.section], ["适用校区", `${source.school} · ${source.campus}`],
+          ["核对日期", source.reviewed_at]
+        ]) {
+          const entry = node("div", undefined, "win-knowledge-evidence-row");
+          entry.append(node("dt", title), node("dd", value));
+          evidence.append(entry);
+        }
+        content.append(evidence, statusText("静态参考资料，最新要求以校方原文为准。"));
+        const publicFile = openableSource(source.url) && /\.(?:pdf|docx)$/i.test(source.url);
+        if (typeof source.document_name === "string" && source.document_name) {
+          const attachments = node("div", undefined, "win-knowledge-attachments");
+          attachments.append(node("h4", "附件"), node("p", source.document_name));
+          if (!publicFile) attachments.append(statusText(officialSource(source.url) ?
+            "请在校方来源中查阅附件。" : "此处提供附件引用，文件请向校方查询。"));
+          content.append(attachments);
+        }
+        if (openableSource(source.url)) {
+          const link = button(publicFile ? "打开公开附件" : "打开官方原文", async () => {
+            if (!current() || !link.isConnected) return;
+            const opened = await window.campusFlowDesktop.openKnowledgeSource(source.url).catch(() => false);
+            if (!opened && current() && link.isConnected) windows().toast("无法打开该资料链接。", "error");
+          });
+          content.append(link);
+        } else if (officialSource(source.url)) {
+          content.append(node("p", source.url, "win-knowledge-source-url"));
+        }
+      }, () => {
+        content.replaceChildren(statusText("暂时无法读取资料详情。", true),
+          button("重试读取详情", () => openDetail(item, control)));
+      });
+    }
+
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      search(query.value.trim());
+    });
+    loadCatalog();
   }
 
-  function render() {
+  function render(serviceChanged = false) {
     cancel();
     if (routeDraft && routeDraft.owner !== windows()?.user()?.user_id) routeDraft = null;
     scope = key();
@@ -880,15 +1092,16 @@
     request = new AbortController();
     const tools = node("div", undefined, "win-campus-tabs");
     tools.setAttribute("aria-label", "校园服务分类");
-    for (const [id, label] of services) {
+    for (const [id, label, group] of services) {
       const item = button(label, () => {
         if (id !== active) {
           active = id;
-          render();
-          root.querySelector('[aria-pressed="true"]')?.focus();
+          render(true);
+          root.querySelector('.win-campus-tabs [aria-pressed="true"]')?.focus();
         }
       });
       item.setAttribute("aria-pressed", String(id === active));
+      item.dataset.campusServiceGroup = group;
       tools.append(item);
     }
     const head = node("header", undefined, "win-campus-heading");
@@ -901,6 +1114,7 @@
     else if (active === "weather") weather(host, request.signal);
     else if (active === "knowledge") knowledge(host, request.signal);
     else accountServices(host, request.signal, active === "library");
+    if (serviceChanged) fadeSelection(host, "campus-service");
   }
 
   const visibility = new MutationObserver(() => {

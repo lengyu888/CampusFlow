@@ -41,11 +41,45 @@
   background: var(--cf-surface);
 }
 
-.win-campus-tabs > button[aria-pressed="true"] {
-  color: var(--cf-accent-strong);
-  background: var(--cf-accent-soft);
-  border-color: transparent;
+.win-campus-tabs [data-campus-service-group="study"] {
+  --campus-service-ink: var(--h2-ink);
+  --campus-service-bg: var(--h2-bg);
 }
+.win-campus-tabs [data-campus-service-group="account"] {
+  --campus-service-ink: var(--h3-ink);
+  --campus-service-bg: var(--h3-bg);
+}
+.win-campus-tabs [data-campus-service-group="campus"] {
+  --campus-service-ink: var(--h6-ink);
+  --campus-service-bg: var(--h6-bg);
+}
+.win-campus-tabs [data-campus-service-group="guide"] {
+  --campus-service-ink: var(--h5-ink);
+  --campus-service-bg: var(--h5-bg);
+}
+
+.win-campus-tabs > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--campus-service-ink);
+  background: color-mix(in srgb, var(--campus-service-bg) 65%, var(--cf-surface));
+}
+.win-campus-tabs > button::before {
+  width: 7px;
+  height: 7px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  content: "";
+}
+.win-campus-tabs > button:is(:hover, [aria-pressed="true"]) {
+  color: var(--campus-service-ink);
+  background: var(--campus-service-bg);
+  border-color: var(--campus-service-ink);
+}
+.win-campus-tabs > button[aria-pressed="true"] { font-weight: 650; }
+.win-campus-tabs > button[aria-pressed="true"]::before { background: currentColor; }
 
 .win-campus-content,
 .win-campus-results,
@@ -219,13 +253,361 @@
   padding-inline-start: 26px;
 }
 
-.win-campus-knowledge-topic,
-.win-campus-knowledge-detail {
+.win-campus-results .win-campus-group > button { justify-self: start; }
+
+/* Keep the index and the reading pane in one workspace. Size them by the space
+   left after the app sidebar, including when Windows display scaling is on. */
+html[data-platform="windows"] .win-knowledge {
+  container: campus-knowledge / inline-size;
   display: grid;
+  gap: 0;
+  min-width: 0;
+  padding: 0;
+  border: 1px solid var(--cf-line);
+  border-radius: var(--cf-radius-card);
+  background: var(--cf-surface);
+  box-shadow: var(--cf-card);
+}
+
+.win-knowledge [hidden] { display: none; }
+
+.win-knowledge-heading {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: var(--cf-pad) var(--cf-pad) 12px;
+}
+
+.win-knowledge-scope,
+.win-knowledge-toolbar,
+.win-knowledge-item-meta {
+  color: var(--cf-muted);
+  font-size: var(--cf-t13);
+  line-height: 1.55;
+}
+
+.win-knowledge-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
   gap: 8px;
+  padding-inline: var(--cf-pad);
+}
+
+.win-knowledge-query {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--cf-muted);
+  font-size: var(--cf-t13);
+}
+
+.win-knowledge-search input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  background: var(--cf-field);
+}
+
+.win-knowledge-search button { min-height: 44px; }
+
+.win-knowledge-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 42px;
+  padding: 6px var(--cf-pad);
+}
+
+.win-knowledge-toolbar button {
+  min-height: 30px;
+  padding: 4px 9px;
+  font-size: var(--cf-t13);
+}
+
+.win-knowledge-mode {
+  color: var(--cf-ink);
+  font-weight: 600;
+}
+
+.win-knowledge-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+
+.win-knowledge-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  border-top: 1px solid var(--cf-line);
+}
+
+.win-knowledge-catalog {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px var(--cf-pad);
+  background: var(--cf-surface-soft);
+}
+
+.win-knowledge-categories {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: 5px;
+}
+
+.win-knowledge-categories button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 1px solid var(--cf-line);
+  border-radius: 8px;
+  color: var(--cf-muted);
+  background: var(--cf-surface);
+  cursor: pointer;
+  font-size: var(--cf-t13);
+  text-align: start;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 
-.win-campus-knowledge-detail:empty { display: none; }
-.win-campus-results .win-campus-group > button,
-.win-campus-knowledge-detail > button { justify-self: start; }
+.win-knowledge-categories button:hover {
+  color: var(--cf-ink);
+  border-color: var(--cf-surface-strong);
+}
+
+.win-knowledge-category-count {
+  flex: 0 0 auto;
+  min-width: 1.5em;
+  padding: 1px 3px;
+  border-radius: 4px;
+  color: var(--cf-muted);
+  background: var(--cf-surface-soft);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.win-knowledge-categories button[aria-pressed="true"] {
+  border-color: var(--h5-bar);
+  color: var(--h5-ink);
+  background: var(--h5-bg);
+  box-shadow: inset 2px 0 var(--h5-bar);
+  font-weight: 650;
+}
+.win-knowledge-categories button[aria-pressed="true"] .win-knowledge-category-count {
+  color: inherit;
+  background: color-mix(in srgb, var(--h5-bg) 58%, var(--cf-surface));
+}
+
+.win-knowledge-list {
+  display: grid;
+  grid-auto-rows: max-content;
+  align-content: start;
+  gap: 3px;
+  min-width: 0;
+  padding: 4px;
+  margin: 0;
+  max-block-size: clamp(194px, 38dvh, 340px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.win-knowledge-item {
+  position: relative;
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  min-height: 47px;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: var(--cf-ink);
+  background: transparent;
+  cursor: pointer;
+  text-align: start;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.win-knowledge-item + .win-knowledge-item::after {
+  position: absolute;
+  inset: -3px 12px auto;
+  height: 1px;
+  background: var(--cf-line);
+  pointer-events: none;
+  content: "";
+}
+
+.win-knowledge-item:hover { background: var(--cf-surface); }
+
+.win-knowledge-item-title {
+  font-size: var(--cf-t14);
+  font-weight: 650;
+}
+
+.win-knowledge-item:is([aria-pressed="true"], [aria-current="true"]) {
+  border-color: var(--cf-line);
+  color: var(--cf-accent-strong);
+  background: var(--cf-accent-soft);
+}
+
+.win-knowledge-item:is([aria-pressed="true"], [aria-current="true"])::before {
+  position: absolute;
+  inset-block: 10px;
+  inset-inline-start: 3px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--cf-accent);
+  content: "";
+}
+
+.win-knowledge-detail {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px var(--cf-pad) var(--cf-pad);
+  border-top: 1px solid var(--cf-line);
+  overflow-wrap: anywhere;
+  scroll-margin-block: 14px;
+}
+
+.win-knowledge-detail:empty { display: none; }
+
+#windowsCampusRoot .win-knowledge-detail h3 {
+  font-size: var(--cf-t20);
+  line-height: 1.36;
+}
+
+.win-knowledge-detail-head {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  min-width: 0;
+  scroll-margin-block: 14px;
+}
+
+.win-knowledge-back {
+  min-height: 30px;
+  padding: 4px 9px;
+  color: var(--cf-accent-strong);
+  font-size: var(--cf-t13);
+}
+
+.win-knowledge-detail p {
+  max-inline-size: 64ch;
+  line-height: 1.65;
+  white-space: pre-line;
+}
+
+.win-knowledge-overview {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  color: var(--cf-ink);
+  font-size: var(--cf-t15);
+}
+
+.win-knowledge-overview blockquote {
+  max-inline-size: 64ch;
+  margin: 0;
+  padding: 8px 12px;
+  border-inline-start: 3px solid var(--cf-line);
+  color: var(--cf-muted);
+  background: var(--cf-surface-soft);
+  line-height: 1.6;
+}
+
+.win-knowledge-detail button {
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.win-knowledge-evidence,
+.win-knowledge-attachments {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--cf-line);
+  overflow-wrap: anywhere;
+}
+
+.win-knowledge-attachments h4 {
+  margin: 0;
+  font-size: var(--cf-t14);
+}
+
+.win-knowledge-evidence p,
+.win-knowledge-attachments p {
+  color: var(--cf-muted);
+  font-size: var(--cf-t14);
+}
+
+.win-knowledge-evidence-row {
+  display: grid;
+  grid-template-columns: minmax(0, 6.25rem) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--cf-muted);
+  font-size: var(--cf-t14);
+  line-height: 1.5;
+}
+
+.win-knowledge-evidence-row dt { font-weight: 600; }
+.win-knowledge-evidence-row dd { margin: 0; }
+.win-knowledge-source-url { user-select: text; }
+
+.win-knowledge :is(button, input, a):focus-visible,
+.win-knowledge-detail :is(h3, h4):focus-visible {
+  outline: 2px solid var(--cf-focus-ring);
+  outline-offset: 2px;
+}
+
+.win-knowledge .win-knowledge-item:focus-visible { outline-offset: -2px; }
+
+@container campus-knowledge (min-width: 740px) {
+  .win-knowledge-layout {
+    grid-template-columns: minmax(18rem, .82fr) minmax(0, 1.33fr);
+    align-items: stretch;
+  }
+
+  .win-knowledge-catalog {
+    padding-inline-end: 16px;
+    border-inline-end: 1px solid var(--cf-line);
+    border-end-start-radius: var(--cf-radius-card);
+  }
+
+  .win-knowledge-categories {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .win-knowledge-list { max-block-size: clamp(224px, 43dvh, 410px); }
+
+  .win-knowledge-detail { border-top: 0; }
+}
+
+@container campus-knowledge (max-width: 460px) {
+  .win-knowledge-search { grid-template-columns: minmax(0, 1fr); }
+  .win-knowledge-search button { justify-self: start; }
+  .win-knowledge-evidence-row { grid-template-columns: minmax(0, 1fr); }
+}

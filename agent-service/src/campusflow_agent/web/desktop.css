@@ -93,6 +93,19 @@ html[data-platform="windows"] .today-agenda {
 .desktop-task-focus { min-height: 36px; color: var(--cf-accent-strong); }
 .plans-surface .surface-heading { justify-content: space-between; }
 
+html[data-platform="windows"] .desktop-version {
+  align-self: center;
+  color: var(--cf-muted);
+  font-size: var(--cf-t12);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html[data-platform="windows"] .desktop-version:empty { display: none; }
+html[data-platform="windows"] .side-foot .topbar-actions:has(.desktop-version:not(:empty)) {
+  grid-template-columns: max-content minmax(max-content, 1fr) max-content;
+  align-items: center;
+}
+
 html[data-platform="windows"] :is(.today-hero h1, .course-block, .next-focus, .goal-card, .context-list, .settings-identity) {
   overflow-wrap: anywhere;
 }
@@ -255,4 +268,72 @@ html[data-platform="windows"] .setup-subscription-card label { min-width: 0; }
   html[data-platform="windows"] .settings-identity > span { width: 32px; height: 32px; }
   html[data-platform="windows"] .settings-identity small { margin-top: 0; white-space: nowrap; }
   html[data-platform="windows"] .settings-nav button { min-height: 36px; }
+}
+
+html[data-platform="windows"] .chat-workspace .starter-grid button {
+  border-inline-start: 3px solid var(--h2-bar);
+  padding-inline-start: 14px;
+}
+
+html[data-platform="windows"] .chat-workspace .starter-grid button:hover {
+  border-inline-start-color: var(--h2-bar);
+  transform: none;
+}
+
+html[data-platform="windows"] .chat-workspace .reply-details-button {
+  border-radius: 8px;
+  background: var(--h2-bg);
+  color: var(--h2-ink);
+}
+
+html[data-platform="windows"] .chat-workspace .reply-details-button:hover {
+  background: color-mix(in srgb, var(--h2-bar) 16%, var(--h2-bg));
+}
+
+html[data-platform="windows"] .reply-tool-list > li { overflow-wrap: anywhere; }
+html[data-platform="windows"] .reply-tool-heading { align-items: center; }
+
+html[data-platform="windows"] .skill-status-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+html[data-platform="windows"] .skill-card-footer > button { flex-shrink: 0; }
+
+html[data-platform="windows"] .reply-tool-list [data-reply-state],
+html[data-platform="windows"] .skill-grid .skill-card-footer [data-skill-status] {
+  display: inline-block;
+  width: max-content;
+  margin: 0;
+  padding: 1px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--desktop-status-bg, var(--cf-surface-soft));
+  color: var(--desktop-status-ink, var(--cf-muted));
+  font-size: var(--cf-t12);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+html[data-platform="windows"] :is([data-reply-state="success"], [data-reply-state="fresh"], [data-reply-state="reviewed"], [data-skill-status="enabled"]) {
+  --desktop-status-bg: var(--h1-bg);
+  --desktop-status-ink: var(--h1-ink);
+}
+
+html[data-platform="windows"] :is([data-reply-state="stale"], [data-reply-state="unverified"], [data-reply-state="pending"], [data-skill-status="update"]) {
+  --desktop-status-bg: var(--h3-bg);
+  --desktop-status-ink: var(--h3-ink);
+}
+
+html[data-platform="windows"] :is([data-reply-state="error"], [data-reply-state="unavailable"]) {
+  --desktop-status-bg: var(--h4-bg);
+  --desktop-status-ink: var(--h4-ink);
+}
+
+html[data-platform="windows"] [data-skill-status="disabled"] {
+  --desktop-status-bg: var(--cf-surface-strong);
+  --desktop-status-ink: var(--cf-ink);
 }

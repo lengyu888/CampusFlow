@@ -309,7 +309,7 @@ function showOnly(view) {
       button.removeAttribute("aria-current");
     });
   }
-  if (view !== "app") syncTodayClock();
+  if (view !== "app") syncCampusClock();
   document.body.style.overflow = inShell ? "hidden" : "auto";
   syncCampusRouteMaps();
   syncCampusPlaceSelection();
@@ -869,7 +869,7 @@ function switchAppTab(tab) {
     const stage = $(".app-stage");
     if (stage) stage.scrollTop = 0;
   }
-  syncTodayClock();
+  syncCampusClock();
   if (tab === "today") loadTodayDashboard();
   if (tab === "plans" || tab === "today") loadPlans();
   if (tab === "skills") loadSkills();
@@ -883,8 +883,12 @@ function fillComposerPrompt(prompt) {
   if (input.value.trim() && input.value !== prompt) {
     showToast("已保留未发送的草稿。清空输入框后可使用快捷问题。");
   } else {
+    const inserted = input.value !== prompt;
     input.value = prompt;
     resizeComposer();
+    if (inserted && windowsClient()) {
+      playWindowsMotion(input, "assistant-prompt-filled", [{ backgroundColor: "var(--h2-bg)" }, { backgroundColor: "transparent" }], 180);
+    }
   }
   input.focus();
 }
@@ -1092,13 +1096,15 @@ function refreshTodayDashboard(now, contextChanged = false) {
   }
 }
 
-let todayClockTimer;
-function syncTodayClock() {
-  clearTimeout(todayClockTimer);
-  if (!state.user || document.hidden || elements.appView.hidden || !elements.settingsView.hidden || state.appTab !== "today") return;
+let campusClockTimer;
+function syncCampusClock() {
+  clearTimeout(campusClockTimer);
+  if (!state.user || document.hidden || elements.appView.hidden || !elements.settingsView.hidden) return;
   const now = new Date();
-  refreshTodayDashboard(now);
-  todayClockTimer = setTimeout(syncTodayClock, 60000 - now.getTime() % 60000);
+  if (state.appTab === "today") refreshTodayDashboard(now);
+  else if (windowsPlanVisible()) refreshWindowsPlanStatuses(now);
+  else return;
+  campusClockTimer = setTimeout(syncCampusClock, 60000 - now.getTime() % 60000);
 }
 
 function resetTodayDashboard() {
@@ -1173,13 +1179,16 @@ async function setDesktopReminders(enabled) {
 
 let planningLoadVersion = 0;
 
-async function loadPlans() {
+async function loadPlans(taskChange) {
   const owner = state.user;
   const version = ++planningLoadVersion;
   const todayTasks = $("#windowsTodayTaskList");
+  const keepPlanRows = taskChange && windowsPlanVisible();
   if (todayTasks && state.appTab === "today") todayTasks.textContent = "正在读取待办…";
-  elements.planList.innerHTML = '<div class="plan-empty">正在读取执行计划…</div>';
-  elements.planGoals.innerHTML = '<div class="goal-empty">正在载入目标…</div>';
+  if (!keepPlanRows) {
+    elements.planList.innerHTML = '<div class="plan-empty">正在读取执行计划…</div>';
+    elements.planGoals.innerHTML = '<div class="goal-empty">正在载入目标…</div>';
+  }
   try {
     const payload = await api("/api/v1/planning");
     if (owner !== state.user || version !== planningLoadVersion) return;
@@ -1190,16 +1199,30 @@ async function loadPlans() {
     elements.planTaskCount.textContent = payload.total_tasks;
     elements.planDueToday.textContent = payload.due_today;
     elements.planCompleted.textContent = payload.completed_tasks;
+    const restoreFocus = keepPlanRows && document.activeElement === windowsPlanCheck(taskChange.taskId);
     renderPlanningTasks();
+    if (keepPlanRows && windowsPlanVisible()) {
+      const check = windowsPlanCheck(taskChange.taskId);
+      if (restoreFocus) focusWindowsPlanTask(taskChange.taskId);
+      if (taskChange.completed && check?.closest(".task-item").dataset.planStatus === "completed") {
+        playWindowsMotion(check, "plan-complete", [
+          { transform: "scale(1)" }, { transform: "scale(1.14)", offset: 0.48 }, { transform: "scale(1)" },
+        ], 180);
+      }
+    }
     renderPlanGoals(payload.plans);
     if (window.CampusFlowWindows) renderDesktopTodayTasks(payload.tasks);
     if (windowsClient()) void syncDesktopReminders(payload.tasks).catch(() => {});
+    return true;
   } catch (error) {
     if (owner !== state.user || version !== planningLoadVersion) return;
     if (todayTasks) todayTasks.textContent = "待办暂时无法读取。";
-    elements.planList.innerHTML = '<div class="plan-empty">读取失败，请稍后重试。</div>';
-    elements.planGoals.innerHTML = '<div class="goal-empty">目标载入失败</div>';
+    if (!keepPlanRows) {
+      elements.planList.innerHTML = '<div class="plan-empty">读取失败，请稍后重试。</div>';
+      elements.planGoals.innerHTML = '<div class="goal-empty">目标载入失败</div>';
+    }
     showToast(error.message, "error");
+    return false;
   }
 }
 
@@ -1242,18 +1265,76 @@ function desktopFocusButton(task) {
   return button;
 }
 
-function taskTimeLabel(task) {
+function taskTimeLabel(task, campusLocal = false) {
   if (!task.start_at) return "暂未安排时间";
-  const start = new Date(task.start_at);
-  const day = start.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric", weekday: "short" });
-  const time = start.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" });
+  const start = new Date(campusLocal ? windowsPlanDate(task.start_at) : task.start_at);
+  const timeZone = campusLocal ? "Asia/Shanghai" : undefined;
+  const day = start.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric", weekday: "short", timeZone });
+  const time = start.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", timeZone });
   const reminder = task.reminder_minutes != null ? ` · 提前 ${task.reminder_minutes} 分钟提醒` : "";
   return `${day} ${time}${reminder}`;
+}
+
+const windowsPlanStatusLabels = {
+  active: "进行中", due: "今日到期", completed: "已完成", overdue: "已逾期", upcoming: "待开始", "no-date": "未安排",
+};
+const windowsPlanTaskSaves = new Set();
+
+function windowsPlanVisible() {
+  return windowsClient() && state.appTab === "plans" && !elements.appView.hidden && elements.settingsView.hidden;
+}
+
+function windowsPlanDate(value) {
+  // The service interprets legacy timestamps without an offset as campus-local.
+  return Date.parse(/[zZ]$|[+-]\d{2}:\d{2}$/.test(value) ? value : value + "+08:00");
+}
+
+function windowsPlanStatus(task, now, today) {
+  if (task.status === "completed") return "completed";
+  const start = windowsPlanDate(task.start_at ?? "");
+  if (!Number.isFinite(start)) return "no-date";
+  const end = task.end_at ? windowsPlanDate(task.end_at) : start;
+  if (end < now) return "overdue";
+  if (start <= now && now < end) return "active";
+  return readCampusClock(new Date(start)).date === today ? "due" : "upcoming";
+}
+
+function updateWindowsPlanStatus(row, task, now, today) {
+  const status = windowsPlanStatus(task, now, today);
+  if (row.dataset.planStatus === status) return;
+  row.dataset.planStatus = status;
+  row.querySelector(".plan-task-status").textContent = windowsPlanStatusLabels[status];
+}
+
+function refreshWindowsPlanStatuses(now) {
+  const today = readCampusClock(now).date;
+  const tasks = new Map((state.planning?.tasks ?? []).map(task => [task.task_id, task]));
+  for (const row of elements.planList.querySelectorAll("[data-plan-task-id]")) {
+    const task = tasks.get(row.dataset.planTaskId);
+    if (task) updateWindowsPlanStatus(row, task, now, today);
+  }
+}
+
+function windowsPlanCheck(taskId) {
+  return elements.planList.querySelector(`[data-plan-task-id="${CSS.escape(taskId)}"] .task-check`);
+}
+
+function focusWindowsPlanTask(taskId) {
+  if (windowsPlanVisible()) (windowsPlanCheck(taskId) ?? $(".task-filters button.active"))?.focus();
+}
+
+function playWindowsMotion(target, id, frames, duration) {
+  if (!target.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  target.getAnimations().find(animation => animation.id === id)?.cancel();
+  target.animate(frames, { id, duration, easing: "ease-out" });
 }
 
 function renderPlanningTasks() {
   const tasks = state.planning?.tasks ?? [];
   const filtered = tasks.filter((task) => state.taskFilter === "all" || task.status === state.taskFilter);
+  const desktop = windowsClient();
+  const now = desktop ? new Date() : null;
+  const today = desktop ? readCampusClock(now).date : "";
   elements.planList.replaceChildren();
   if (!filtered.length) {
     elements.planList.innerHTML = '<div class="plan-empty"><b>当前筛选下没有待办</b><span>可以快速添加，或让 Agent 根据目标生成完整计划。</span></div>';
@@ -1272,14 +1353,25 @@ function renderPlanningTasks() {
     const title = document.createElement("b");
     title.textContent = task.title;
     const meta = document.createElement("span");
-    meta.textContent = `${taskTimeLabel(task)}${task.location ? ` · ${task.location}` : ""}`;
+    meta.textContent = `${taskTimeLabel(task, Boolean(desktop))}${task.location ? ` · ${task.location}` : ""}`;
     content.append(title, meta);
+    if (desktop) {
+      const badge = document.createElement("span");
+      badge.className = "plan-task-status";
+      meta.before(badge);
+      item.dataset.planTaskId = task.task_id;
+      if (!task.start_at && task.status !== "completed") meta.textContent = task.location ?? "";
+      if (!meta.textContent) meta.remove();
+      if (state.user && windowsPlanTaskSaves.has(taskStatusKey(state.user.user_id, task.task_id))) {
+        check.setAttribute("aria-disabled", "true");
+      }
+    }
     const remove = document.createElement("button");
     remove.type = "button";
     remove.className = "task-remove";
     remove.textContent = "删除";
     remove.addEventListener("click", () => removeTask(task, remove));
-    if (windowsClient() && task.status === "pending") {
+    if (desktop && task.status === "pending") {
       const actions = document.createElement("div");
       actions.className = "desktop-task-actions";
       actions.append(desktopFocusButton(task), remove);
@@ -1287,6 +1379,7 @@ function renderPlanningTasks() {
     } else {
       item.append(check, content, remove);
     }
+    if (desktop) updateWindowsPlanStatus(item, task, now, today);
     elements.planList.append(item);
   });
 }
@@ -1358,7 +1451,14 @@ function taskStatusRecord(owner, task, completed) {
   return { intent, existing: false };
 }
 
-async function taskStatusResult(intent, operation) {
+function dismissTaskStatusDialog(taskId, fromWindowsPlan) {
+  const dialog = document.querySelector("#taskStatusDialog");
+  const restoreFocus = fromWindowsPlan && dialog?.contains(document.activeElement);
+  dialog?.remove();
+  if (restoreFocus) focusWindowsPlanTask(taskId);
+}
+
+async function taskStatusResult(intent, operation, fromWindowsPlan = false) {
   if (!taskStatusOwner(intent)) return;
   if (operation.operation_id !== intent.request.operation_id || operation.task_id !== intent.task_id ||
       operation.user_id !== intent.owner || operation.kind !== intent.request.kind ||
@@ -1373,14 +1473,16 @@ async function taskStatusResult(intent, operation) {
       throw new Error("操作回执缺少完成凭据，尚未核实结果。");
     }
     localStorage.removeItem(taskStatusKey(intent.owner, intent.task_id));
-    document.querySelector("#taskStatusDialog")?.remove();
-    await loadPlans();
-    if (taskStatusOwner(intent)) showToast(expected === "completed" ? "待办已完成" : "待办已恢复");
+    dismissTaskStatusDialog(intent.task_id, fromWindowsPlan);
+    const title = expected === "completed" ? "待办已完成" : "待办已恢复";
+    const taskChange = fromWindowsPlan ? { taskId: intent.task_id, completed: expected === "completed" } : undefined;
+    const refreshed = await loadPlans(taskChange);
+    if (taskStatusOwner(intent)) showToast(fromWindowsPlan && refreshed === false ? `${title}，列表暂未刷新。` : title);
     return;
   }
   if (operation.state === "cancelled") {
     localStorage.removeItem(taskStatusKey(intent.owner, intent.task_id));
-    document.querySelector("#taskStatusDialog")?.remove();
+    dismissTaskStatusDialog(intent.task_id, fromWindowsPlan);
     showToast("恢复预览已取消，任务保持原状态。");
     return;
   }
@@ -1388,10 +1490,10 @@ async function taskStatusResult(intent, operation) {
       operation.preview.task?.task_id !== intent.task_id) {
     throw new Error("无法读取本次恢复预览，请查询原操作回执。");
   }
-  renderTaskStatusDialog(intent, operation);
+  renderTaskStatusDialog(intent, operation, "", fromWindowsPlan);
 }
 
-function renderTaskStatusDialog(intent, operation = null, failure = "") {
+function renderTaskStatusDialog(intent, operation = null, failure = "", fromWindowsPlan = false) {
   if (!taskStatusOwner(intent)) return;
   document.querySelector("#taskStatusDialog")?.remove();
   const dialog = document.createElement("dialog");
@@ -1417,8 +1519,8 @@ function renderTaskStatusDialog(intent, operation = null, failure = "") {
     element.addEventListener("click", async () => {
       if (!taskStatusOwner(intent)) { dialog.remove(); return; }
       controls.querySelectorAll("button").forEach(item => { item.disabled = true; });
-      try { await taskStatusResult(intent, await action()); }
-      catch (error) { renderTaskStatusDialog(intent, null, error.message); }
+      try { await taskStatusResult(intent, await action(), fromWindowsPlan); }
+      catch (error) { renderTaskStatusDialog(intent, null, error.message, fromWindowsPlan); }
     });
     controls.append(element); return element;
   };
@@ -1463,15 +1565,32 @@ function renderTaskStatusDialog(intent, operation = null, failure = "") {
   const close = document.createElement("button"); close.type = "button"; close.textContent = "暂时关闭";
   Object.assign(close.style, { minHeight: "44px", fontSize: "14px", color: "var(--cf-ink, #29352f)",
     background: "var(--cf-surface-soft, #f1f2eb)" });
-  close.addEventListener("click", () => dialog.remove()); controls.append(close);
+  close.addEventListener("click", () => {
+    if (fromWindowsPlan) dialog.close();
+    else dialog.remove();
+  }); controls.append(close);
+  if (fromWindowsPlan) {
+    dialog.addEventListener("close", () => {
+      dialog.remove();
+      focusWindowsPlanTask(intent.task_id);
+    });
+  }
   dialog.append(controls); document.body.append(dialog); dialog.showModal();
 }
 
 async function setTaskCompleted(task, completed, button) {
-  button.disabled = true;
+  const owner = state.user?.user_id;
+  const fromWindowsPlan = Boolean(owner && windowsPlanVisible() && elements.planList.contains(button));
+  const saveKey = fromWindowsPlan ? taskStatusKey(owner, task.task_id) : null;
+  if (saveKey) {
+    if (windowsPlanTaskSaves.has(saveKey)) return;
+    windowsPlanTaskSaves.add(saveKey);
+    button.setAttribute("aria-disabled", "true");
+  } else {
+    button.disabled = true;
+  }
   let intent;
   try {
-    const owner = state.user?.user_id;
     if (!owner) throw new Error("请先登录后再操作。");
     const record = taskStatusRecord(owner, task, completed); intent = record.intent;
     let operation;
@@ -1488,12 +1607,18 @@ async function setTaskCompleted(task, completed, button) {
       }
       throw error;
     }
-    await taskStatusResult(intent, operation);
+    await taskStatusResult(intent, operation, fromWindowsPlan);
   } catch (error) {
-    if (intent) renderTaskStatusDialog(intent, null, error.message);
+    if (intent) renderTaskStatusDialog(intent, null, error.message, fromWindowsPlan);
     else showToast(error.message, "error");
   } finally {
-    button.disabled = false;
+    if (saveKey) {
+      windowsPlanTaskSaves.delete(saveKey);
+      button.removeAttribute("aria-disabled");
+      if (state.user?.user_id === owner) windowsPlanCheck(task.task_id)?.removeAttribute("aria-disabled");
+    } else {
+      button.disabled = false;
+    }
   }
 }
 
@@ -1558,6 +1683,7 @@ function filteredSkills() {
 }
 
 function renderSkillLibrary() {
+  const desktop = windowsClient();
   elements.skillInstalledCount.textContent = state.skills.filter((skill) => skill.installed).length;
   elements.skillEnabledCount.textContent = state.skills.filter((skill) => skill.enabled).length;
   elements.skillGrid.replaceChildren();
@@ -1590,11 +1716,26 @@ function renderSkillLibrary() {
     footer.className = "skill-card-footer";
     const statusLabel = document.createElement("b");
     statusLabel.textContent = skill.enabled ? "已启用" : skill.installed ? "已停用" : "未安装";
+    if (desktop) {
+      statusLabel.dataset.skillStatus = skill.enabled ? "enabled" : skill.installed ? "disabled" : "available";
+      const tags = document.createElement("div");
+      tags.className = "skill-status-tags";
+      tags.append(statusLabel);
+      if (skill.installed && skill.update_available) {
+        const update = document.createElement("span");
+        update.dataset.skillStatus = "update";
+        update.textContent = "可更新";
+        tags.append(update);
+      }
+      footer.append(tags);
+    } else {
+      footer.append(statusLabel);
+    }
     const open = document.createElement("button");
     open.type = "button";
     open.textContent = skill.installed ? "管理" : "查看详情";
     open.addEventListener("click", () => openSkillDrawer(skill.skill_id));
-    footer.append(statusLabel, open);
+    footer.append(open);
     card.append(top, identity, description, footer);
     elements.skillGrid.append(card);
   });
@@ -2213,6 +2354,7 @@ function buildReplyTool(display) {
     displayState = "success";
   }
   status.textContent = replyToolStates.get(displayState);
+  status.dataset.replyState = displayState;
   heading.append(name, status);
   const summary = document.createElement("p");
   summary.textContent = verified ? display.summary : "服务未提供可核验的工具摘要。";
@@ -2229,12 +2371,13 @@ function buildReplyTool(display) {
       const details = document.createElement("span");
       const updated = replyEvidenceTimestamp(evidence.updated_at);
       const expires = replyEvidenceTimestamp(evidence.expires_at);
-      details.textContent = [
-        replyEvidenceStates.get(replyEvidenceStatus(evidence, updated, expires, Date.now())),
-        Number.isFinite(updated) ? `记录于 ${replyEvidenceTimeFormat.format(updated)}（上海）` : "",
-      ].filter(Boolean).join(" · ");
-      source.append(label);
-      if (details.textContent) source.append(details);
+      const evidenceState = replyEvidenceStatus(evidence, updated, expires, Date.now());
+      const freshness = document.createElement("span");
+      freshness.dataset.replyState = evidenceState;
+      freshness.textContent = replyEvidenceStates.get(evidenceState);
+      details.append(freshness);
+      if (Number.isFinite(updated)) details.append(` · 记录于 ${replyEvidenceTimeFormat.format(updated)}（上海）`);
+      source.append(label, details);
       if (typeof evidence.note === "string" && evidence.note.trim()) {
         const note = document.createElement("p");
         note.textContent = evidence.note;
@@ -2291,6 +2434,9 @@ function appendReplyDetails(message, context, tools, routes = []) {
       if (button.isConnected && isCurrentReplyContext(context)) button.focus();
     }, {once: true});
     dialog.showModal();
+    if (document.documentElement.dataset.platform === "windows") {
+      playWindowsMotion(list, "assistant-tool-details", [{ opacity: 0.8 }, { opacity: 1 }], 150);
+    }
   });
   message.append(button);
 }
@@ -3250,6 +3396,7 @@ function initializeDesktopNavigation() {
   // Shared page bridge for the timetable, focus, review, campus and toolkit modules on every platform.
   window.CampusFlowWindows = window.CampusFlowApp = {
     api, toast: showToast, open: navigate, user: () => state.user, uuid: desktopOperationId,
+    playMotion: playWindowsMotion, courseHues,
     campusPlaceError: campusPlaceFailureMessage,
     focusTasks: () => state.planning?.tasks ?? [],
     completeFocusTask: async (taskId, button) => {
@@ -4155,7 +4302,7 @@ elements.registerForm.addEventListener("submit", (event) => { event.preventDefau
 elements.setupLogoutButton?.addEventListener("click", logout);
 elements.logoutButton?.addEventListener("click", logout);
 elements.settingsLogoutButton?.addEventListener("click", logout);
-document.addEventListener("visibilitychange", syncTodayClock);
+document.addEventListener("visibilitychange", syncCampusClock);
 elements.userChip?.addEventListener("click", () => openSettings());
 elements.credentialCard?.addEventListener("click", () => openSettings());
 elements.settingsBackButton?.addEventListener("click", showApp);
@@ -4234,7 +4381,12 @@ elements.skillSearch.addEventListener("input", () => {
   clearTimeout(elements.skillSearch.searchTimer);
   elements.skillSearch.searchTimer = setTimeout(renderSkillLibrary, 120);
 });
-elements.skillCategory.addEventListener("change", renderSkillLibrary);
+elements.skillCategory.addEventListener("change", () => {
+  renderSkillLibrary();
+  if (windowsClient()) {
+    playWindowsMotion(elements.skillGrid, "skills-category-filter", [{ opacity: 0.8 }, { opacity: 1 }], 140);
+  }
+});
 elements.skillDrawerClose.addEventListener("click", closeSkillDrawer);
 elements.skillScrim.addEventListener("click", closeSkillDrawer);
 elements.skillInstallButton.addEventListener("click", installSelectedSkill);
@@ -4242,9 +4394,13 @@ elements.skillToggleButton.addEventListener("click", toggleSelectedSkill);
 elements.skillUpgradeButton.addEventListener("click", upgradeSelectedSkill);
 elements.skillUninstallButton.addEventListener("click", uninstallSelectedSkill);
 $$('[data-task-filter]').forEach((button) => button.addEventListener("click", () => {
+  const changed = state.taskFilter !== button.dataset.taskFilter;
   state.taskFilter = button.dataset.taskFilter;
   $$('[data-task-filter]').forEach((item) => item.classList.toggle("active", item === button));
   renderPlanningTasks();
+  if (changed && windowsPlanVisible()) {
+    playWindowsMotion(elements.planList, "plan-filter", [{ opacity: 0.72 }, { opacity: 1 }], 140);
+  }
 }));
 elements.editOnboardingButton.addEventListener("click", editLearningData);
 $$('[data-settings-tab]').forEach((button) => button.addEventListener("click", () => switchSettingsTab(button.dataset.settingsTab)));
