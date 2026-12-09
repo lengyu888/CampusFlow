@@ -11,6 +11,7 @@ import { TaskStatusGateway } from '../utils/TaskStatusController';
 import { PreferenceGateway } from '../utils/LearningPreferences';
 import { ConnectionProbe, classifyHealthProbe } from '../utils/ConnectionCheck';
 import { normalizeServiceBaseUrl } from '../utils/SessionPersistence';
+import { CheckinWrite, Countdown, CountdownPinPatch, CountdownWrite, GradeBook, GradeCourse, GradeScale, GradeWrite, Habit, HabitBoard, HabitWrite, RecallCard, RecallDeck, RecallReviewWrite, RecallWrite } from '../model/ToolkitModels';
 import {
   CourseAcknowledgement,
   CoursePermissionChoice,
@@ -233,6 +234,7 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
           path.startsWith('/api/v1/focus-records') || path.startsWith('/api/v1/focus-operations/') || path.startsWith('/api/v1/reviews?') ||
           path === '/api/v1/tasks' || path.startsWith('/api/v1/tasks/') || path.startsWith('/api/v1/task-status-operations/') ||
           path === '/api/v1/me/timetable' || path.startsWith('/api/v1/me/timetable/') || path.startsWith('/api/v1/weather?') ||
+          path.startsWith('/api/v1/toolkit/') || path === '/api/v1/recall' || path.startsWith('/api/v1/recall/') ||
           mapRequest) {
           throw requestFailure(response.responseCode, text);
         }
@@ -639,5 +641,94 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
   async classroomUsage(locationId: string): Promise<ClassroomUsageResponse> {
     return this.request<ClassroomUsageResponse>(
       `/api/v1/campus-services/classrooms/${encodeURIComponent(locationId)}/usage`, http.RequestMethod.GET);
+  }
+
+  // Study toolkit: countdowns, habit check-ins and grades. Each write returns the server's
+  // canonical record so pages never derive streaks, day counts or GPA locally.
+  async countdowns(): Promise<Countdown[]> {
+    return this.request<Countdown[]>('/api/v1/toolkit/countdowns', http.RequestMethod.GET);
+  }
+
+  async createCountdown(payload: CountdownWrite): Promise<Countdown> {
+    return this.request<Countdown>('/api/v1/toolkit/countdowns', http.RequestMethod.POST, JSON.stringify(payload));
+  }
+
+  async updateCountdown(countdownId: string, payload: CountdownWrite): Promise<Countdown> {
+    return this.request<Countdown>(`/api/v1/toolkit/countdowns/${encodeURIComponent(countdownId)}`, PATCH_METHOD,
+      JSON.stringify(payload));
+  }
+
+  async pinCountdown(countdownId: string, pinned: boolean): Promise<Countdown> {
+    const payload: CountdownPinPatch = { pinned: pinned };
+    return this.request<Countdown>(`/api/v1/toolkit/countdowns/${encodeURIComponent(countdownId)}`, PATCH_METHOD,
+      JSON.stringify(payload));
+  }
+
+  async deleteCountdown(countdownId: string): Promise<void> {
+    await this.request<void>(`/api/v1/toolkit/countdowns/${encodeURIComponent(countdownId)}`, http.RequestMethod.DELETE, '{}');
+  }
+
+  async habitBoard(): Promise<HabitBoard> {
+    return this.request<HabitBoard>('/api/v1/toolkit/habits', http.RequestMethod.GET);
+  }
+
+  async createHabit(payload: HabitWrite): Promise<Habit> {
+    return this.request<Habit>('/api/v1/toolkit/habits', http.RequestMethod.POST, JSON.stringify(payload));
+  }
+
+  async updateHabit(habitId: string, payload: HabitWrite): Promise<Habit> {
+    return this.request<Habit>(`/api/v1/toolkit/habits/${encodeURIComponent(habitId)}`, PATCH_METHOD, JSON.stringify(payload));
+  }
+
+  async deleteHabit(habitId: string): Promise<void> {
+    await this.request<void>(`/api/v1/toolkit/habits/${encodeURIComponent(habitId)}`, http.RequestMethod.DELETE, '{}');
+  }
+
+  async setHabitCheckin(habitId: string, day: string, done: boolean): Promise<Habit> {
+    const payload: CheckinWrite = { done: done };
+    return this.request<Habit>(`/api/v1/toolkit/habits/${encodeURIComponent(habitId)}/checkins/${encodeURIComponent(day)}`,
+      http.RequestMethod.PUT, JSON.stringify(payload));
+  }
+
+  async gradeBook(scale: GradeScale = 'five'): Promise<GradeBook> {
+    return this.request<GradeBook>(`/api/v1/toolkit/grades?scale=${encodeURIComponent(scale)}`, http.RequestMethod.GET);
+  }
+
+  async createGrade(payload: GradeWrite, scale: GradeScale = 'five'): Promise<GradeCourse> {
+    return this.request<GradeCourse>(`/api/v1/toolkit/grades?scale=${encodeURIComponent(scale)}`, http.RequestMethod.POST,
+      JSON.stringify(payload));
+  }
+
+  async updateGrade(gradeId: string, payload: GradeWrite, scale: GradeScale = 'five'): Promise<GradeCourse> {
+    return this.request<GradeCourse>(`/api/v1/toolkit/grades/${encodeURIComponent(gradeId)}?scale=${encodeURIComponent(scale)}`,
+      PATCH_METHOD, JSON.stringify(payload));
+  }
+
+  async deleteGrade(gradeId: string): Promise<void> {
+    await this.request<void>(`/api/v1/toolkit/grades/${encodeURIComponent(gradeId)}`, http.RequestMethod.DELETE, '{}');
+  }
+
+  // After-class recall cards. A review returns the rescheduled card; reviewing a card that is
+  // not due (for example a repeated tap) is rejected by the server with RECALL_NOT_DUE.
+  async recallDeck(): Promise<RecallDeck> {
+    return this.request<RecallDeck>('/api/v1/recall', http.RequestMethod.GET);
+  }
+
+  async createRecallCard(payload: RecallWrite): Promise<RecallCard> {
+    return this.request<RecallCard>('/api/v1/recall/cards', http.RequestMethod.POST, JSON.stringify(payload));
+  }
+
+  async updateRecallCard(cardId: string, payload: RecallWrite): Promise<RecallCard> {
+    return this.request<RecallCard>(`/api/v1/recall/cards/${encodeURIComponent(cardId)}`, PATCH_METHOD, JSON.stringify(payload));
+  }
+
+  async deleteRecallCard(cardId: string): Promise<void> {
+    await this.request<void>(`/api/v1/recall/cards/${encodeURIComponent(cardId)}`, http.RequestMethod.DELETE, '{}');
+  }
+
+  async reviewRecallCard(cardId: string, grade: string): Promise<RecallCard> {
+    const payload: RecallReviewWrite = { grade: grade };
+    return this.request<RecallCard>(`/api/v1/recall/cards/${encodeURIComponent(cardId)}/reviews`, http.RequestMethod.POST,
+      JSON.stringify(payload));
   }
 }

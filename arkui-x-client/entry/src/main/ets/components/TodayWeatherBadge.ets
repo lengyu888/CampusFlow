@@ -122,7 +122,7 @@ export struct TodayWeatherBadge {
       }.padding({ left: 10, right: 10, top: 5, bottom: 5 })
         .backgroundColor(this.palette.surface).borderRadius(99)
         .border({ width: 0.5, color: this.palette.line })
-        .shadow({ radius: 8, color: '#0A000000', offsetX: 0, offsetY: 2 })
+        .shadow({ radius: 8, color: this.palette.shadowSoft, offsetX: 0, offsetY: 2 })
         .accessibilityText(`今日预报气温：${this.temperatures()}`)
     }
   }

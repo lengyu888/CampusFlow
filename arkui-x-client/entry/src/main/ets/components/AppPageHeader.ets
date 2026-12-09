@@ -51,7 +51,7 @@ export struct AppPageHeader {
       }
     }.width('100%').constraintSize({ minHeight: 56 })
       .padding({ left: this.showBack ? 4 : this.palette.pageInset, right: 10, top: 4, bottom: 4 })
-      .backgroundColor(this.palette.surface)
-      .border({ width: { bottom: 0.5 }, color: this.palette.line })
+      .backgroundColor(this.palette.barSurface)
+      .border({ width: { bottom: 0.5 }, color: this.palette.hairline })
   }
 }

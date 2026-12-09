@@ -15,6 +15,8 @@ export interface ThemePalette {
   bg: string; field: string; muted: string; quiet: string; blue: string; actionBlue: string;
   blueSoft: string; green: string; greenSoft: string; orange: string; orangeSoft: string;
   red: string; redSoft: string; separator: string;
+  // Texture tokens: tinted shadows (two elevations), translucent bar surface, skeleton fill, hairline.
+  shadowSoft: string; shadowRaised: string; barSurface: string; skeleton: string; hairline: string;
   pageInset: number; sectionGap: number; cardInset: number; cardRadius: number;
   controlRadius: number; pageTitle: number; sectionTitle: number; bodySize: number; metaSize: number;
 }
@@ -48,6 +50,8 @@ export function themePalette(id: string): ThemePalette {
       orange: '#F5A524', orangeSoft: '#332714',
       red: '#FF6B72', redSoft: '#381B20',
       separator: '#273042',
+      shadowSoft: '#59000000', shadowRaised: '#8C000000', barSurface: '#F01A202B',
+      skeleton: '#232A38', hairline: '#1FFFFFFF',
       pageInset: AppTheme.pageInset, sectionGap: AppTheme.sectionGap, cardInset: AppTheme.cardInset,
       cardRadius: AppTheme.cardRadius, controlRadius: AppTheme.controlRadius,
       pageTitle: AppTheme.pageTitle, sectionTitle: AppTheme.sectionTitle,
@@ -82,6 +86,9 @@ export function themePalette(id: string): ThemePalette {
     orange: blue ? '#C05600' : AppTheme.orange, orangeSoft: blue ? '#FFF4E5' : AppTheme.orangeSoft,
     red: blue ? '#D70015' : AppTheme.red, redSoft: blue ? '#FFF0F1' : AppTheme.redSoft,
     separator: blue ? '#E5E5EA' : AppTheme.separator,
+    shadowSoft: blue ? '#0D1C1C1E' : '#0E29352F', shadowRaised: blue ? '#1F1C1C1E' : '#1F29352F',
+    barSurface: blue ? '#F2FFFFFF' : '#F2FFFEFB', skeleton: blue ? '#E8E8ED' : '#ECE9E1',
+    hairline: blue ? '#14000000' : '#1429352F',
     pageInset: AppTheme.pageInset, sectionGap: AppTheme.sectionGap, cardInset: AppTheme.cardInset,
     cardRadius: AppTheme.cardRadius, controlRadius: AppTheme.controlRadius,
     pageTitle: AppTheme.pageTitle, sectionTitle: AppTheme.sectionTitle,

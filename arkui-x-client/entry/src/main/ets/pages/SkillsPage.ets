@@ -6,6 +6,8 @@ import { AppIcon } from '../components/AppIcon';
 import { FeedbackPanel } from '../components/FeedbackPanel';
 import { CampusFlowRequestError } from '../utils/AgentFeedback';
 import { InfoDisclosure } from '../components/InfoDisclosure';
+import { AppSegmented, SegmentOption } from '../components/AppSegmented';
+import { AppSkeleton } from '../components/AppSkeleton';
 
 @Component
 export struct SkillsPage {
@@ -90,6 +92,10 @@ export struct SkillsPage {
   private visibleSkills(): SkillSummary[] { return this.installedOnly ? this.skills.filter((skill: SkillSummary) => skill.installed) : this.skills; }
   private installedCount(): number { return this.skills.filter((skill: SkillSummary) => skill.installed).length; }
   private selectFilter(installedOnly: boolean): void { this.installedOnly = installedOnly; }
+  private filterOptions(): SegmentOption[] {
+    return [{ value: 'all', label: this.loaded ? `全部 ${this.skills.length}` : '全部' },
+      { value: 'installed', label: this.loaded ? `已安装 ${this.installedCount()}` : '已安装' }];
+  }
   private toggleDetails(id: string): void {
     this.expandedIds = this.expandedIds.includes(id) ? this.expandedIds.filter((value: string) => value !== id) : this.expandedIds.concat([id]);
   }
@@ -103,24 +109,17 @@ export struct SkillsPage {
   build() {
     Scroll() {
       Column({ space: 16 }) {
-        Row({ space: 4 }) {
-          Button(this.loaded ? `全部 ${this.skills.length}` : '全部').layoutWeight(1).constraintSize({ minHeight: 44 })
-            .fontSize(this.palette.bodySize).fontColor(!this.installedOnly ? this.palette.ink : this.palette.secondary)
-            .backgroundColor(!this.installedOnly ? this.palette.surface : Color.Transparent)
-            .borderRadius(this.palette.controlRadius).onClick(() => this.selectFilter(false))
-          Button(this.loaded ? `已安装 ${this.installedCount()}` : '已安装').layoutWeight(1).constraintSize({ minHeight: 44 })
-            .fontSize(this.palette.bodySize).fontColor(this.installedOnly ? this.palette.ink : this.palette.secondary)
-            .backgroundColor(this.installedOnly ? this.palette.surface : Color.Transparent)
-            .borderRadius(this.palette.controlRadius).onClick(() => this.selectFilter(true))
-        }.width('100%').padding(4).backgroundColor(this.palette.field).borderRadius(this.palette.controlRadius)
+        AppSegmented({ options: this.filterOptions(), selected: this.installedOnly ? 'installed' : 'all', label: '筛选',
+          onSelect: (value: string) => this.selectFilter(value === 'installed') })
         if (this.loading) {
-          FeedbackPanel({ kind: 'loading', title: '正在读取能力', busy: true })
+          AppSkeleton({ rows: 3, label: '正在读取能力' })
         }
         if (this.errorText.length > 0) {
           FeedbackPanel({ kind: 'error', title: '能力状态未更新', message: this.errorText, actionLabel: '刷新核对',
             busy: this.loading || this.busyId.length > 0, onAction: () => this.reload() })
         } else if (this.message.length > 0) {
-          FeedbackPanel({ kind: 'success', title: '操作已完成', message: this.message })
+          FeedbackPanel({ kind: 'success', title: '操作已完成', message: this.message, autoHideMs: 2600,
+            onHidden: () => { this.message = ''; } })
         }
         if (this.loaded && !this.loading && this.errorText.length === 0 && this.visibleSkills().length === 0) {
           FeedbackPanel({ kind: 'info', title: this.installedOnly ? '还没有安装的能力' : '暂无可用能力',

@@ -1509,7 +1509,7 @@ export struct PlanCenterPage {
         }.width('100%').alignItems(HorizontalAlign.Start)
           .backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
           .border({ width: 0.5, color: this.palette.line })
-          .shadow({ radius: 12, color: '#08000000', offsetX: 0, offsetY: 2 })
+          .shadow({ radius: 12, color: this.palette.shadowSoft, offsetX: 0, offsetY: 2 })
       }, (plan: PlanSummary) => `${plan.plan_id}-${this.planningRevision}`)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -2196,7 +2196,7 @@ export struct PlanCenterPage {
             }
             }.constraintSize({ minHeight: MobileRootLayout.controlHeight }).padding({ left: 14, right: 14, top: 6, bottom: 6 })
               .backgroundColor(this.palette.rootPrimary).borderRadius(22)
-              .shadow({ radius: 12, color: '#18000000', offsetX: 0, offsetY: 3 })
+              .shadow({ radius: 12, color: this.palette.shadowRaised, offsetX: 0, offsetY: 3 })
               .accessibilityText('添加待办')
               .onClick(() => this.openDetails('draft'))
           }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: MobileRootLayout.topInset })
@@ -2207,7 +2207,7 @@ export struct PlanCenterPage {
               this.ViewTab('全部待办', 'check', 'tasks')
             }.width('100%').padding(4).backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
               .border({ width: 0.5, color: this.palette.line })
-              .shadow({ radius: 10, color: '#08000000', offsetX: 0, offsetY: 2 })
+              .shadow({ radius: 10, color: this.palette.shadowSoft, offsetX: 0, offsetY: 2 })
           }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset })
       }
       if (this.errorText.length > 0) {

@@ -956,7 +956,7 @@ export struct ProfilePage {
               Text(this.user.display_name.slice(0, 1)).fontSize(21).fontWeight(FontWeight.Bold).fontColor('#FFFFFF')
             }.width(54).height(54).justifyContent(FlexAlign.Center)
               .linearGradient({ angle: 135, colors: [[this.palette.rootPrimary, 0], [this.palette.accent, 1]] })
-              .borderRadius(27).shadow({ radius: 12, color: '#1E000000', offsetX: 0, offsetY: 3 })
+              .borderRadius(27).shadow({ radius: 12, color: this.palette.shadowRaised, offsetX: 0, offsetY: 3 })
             Column({ space: 4 }) {
               Text(this.user.display_name).fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Bold).fontColor(this.palette.ink).width('100%')
               Text(this.user.email).fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%').wordBreak(WordBreak.BREAK_ALL)
@@ -969,7 +969,7 @@ export struct ProfilePage {
             }.alignItems(HorizontalAlign.Start).layoutWeight(1)
           }.width('100%').padding(16).backgroundColor(this.palette.surface).borderRadius(20)
             .border({ width: 0.5, color: this.palette.line })
-            .shadow({ radius: 12, color: '#08000000', offsetX: 0, offsetY: 2 })
+            .shadow({ radius: 12, color: this.palette.shadowSoft, offsetX: 0, offsetY: 2 })
           this.SettingsHome()
           }
           if (this.section.length > 0) {

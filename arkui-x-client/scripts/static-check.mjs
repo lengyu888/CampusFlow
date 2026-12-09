@@ -127,11 +127,15 @@ export function runStaticCheck() {
 
   const backendApiPath = join(workspace, 'agent-service/src/campusflow_agent/api.py');
   if (existsSync(backendApiPath)) {
-    const backendApi = readFileSync(backendApiPath, 'utf8');
+    // Study toolkit routes are registered from toolkit.py; include it when present.
+    const backendApi = [backendApiPath, join(workspace, 'agent-service/src/campusflow_agent/toolkit.py'),
+      join(workspace, 'agent-service/src/campusflow_agent/recall.py')]
+      .filter(path => existsSync(path)).map(path => readFileSync(path, 'utf8')).join('\n');
     const contracts = [
       '/api/v1/auth/login', '/api/v1/auth/register', '/api/v1/onboarding', '/api/v1/me/context',
       '/api/v1/chat', '/api/v1/campus-data/route', '/api/v1/planning', '/api/v1/tasks',
-      '/api/v1/skills', '/api/v1/me/settings', '/api/v1/schedule-subscriptions'
+      '/api/v1/skills', '/api/v1/me/settings', '/api/v1/schedule-subscriptions',
+      '/api/v1/toolkit/countdowns', '/api/v1/toolkit/habits', '/api/v1/toolkit/grades', '/api/v1/recall/cards'
     ];
     for (const endpoint of contracts) {
       if (!allSource.includes(endpoint)) {

@@ -2325,7 +2325,7 @@ export struct AgentPage {
           AppIcon({ name: 'sparkles', iconSize: 22, color: '#FFFFFF' })
         }.width(44).height(44).justifyContent(FlexAlign.Center).borderRadius(14)
           .linearGradient({ angle: 135, colors: [[this.palette.rootPrimary, 0], [this.palette.accent, 1]] })
-          .shadow({ radius: 12, color: '#1E000000', offsetX: 0, offsetY: 3 })
+          .shadow({ radius: 12, color: this.palette.shadowRaised, offsetX: 0, offsetY: 3 })
         Column({ space: 3 }) {
           Text('有什么可以帮你？').fontSize(21).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
             .width('100%').wordBreak(WordBreak.BREAK_WORD)
@@ -2347,7 +2347,7 @@ export struct AgentPage {
           '查看我已同步的校园信息，结合最近的课表，提醒我接下来需要关注的事项。')
       }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius).clip(true)
         .border({ width: 0.5, color: this.palette.line })
-        .shadow({ radius: 14, color: '#0A000000', offsetX: 0, offsetY: 3 })
+        .shadow({ radius: 14, color: this.palette.shadowSoft, offsetX: 0, offsetY: 3 })
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 

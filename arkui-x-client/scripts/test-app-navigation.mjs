@@ -64,7 +64,7 @@ test('secondary navigation pushes and back pops one frame while preserving the r
 test('duplicate taps do not grow a stack and unsupported routes do not alter navigation', () => {
   const state = openSecondary(createNavigation(), 5);
   assert.deepEqual(openSecondary(state, 5), state);
-  for (const route of [-1, 11, NaN, 0, 1, 2, 8]) assert.deepEqual(openSecondary(state, route), state);
+  for (const route of [-1, 15, NaN, 0, 1, 2, 8]) assert.deepEqual(openSecondary(state, route), state);
   for (const route of [-1, 9, NaN, 3, 4, 5, 6, 7]) assert.deepEqual(selectRoot(state, route, true), state);
 });
 
@@ -109,4 +109,16 @@ test('authentication reset discards all prior account stacks without affecting t
   assert.equal(currentRoute(state), 4);
   state = backNavigation(state);
   assert.equal(currentRoute(state), 8);
+});
+
+test('study toolkit pages are secondary routes 11-14 that push once and return to the campus root', () => {
+  for (const route of [11, 12, 13, 14]) {
+    let state = openSecondary(selectRoot(createNavigation(), 8), route);
+    assert.equal(isRootRoute(route), false);
+    assert.equal(currentRoute(state), route);
+    assert.deepEqual(openSecondary(state, route), state, 'a repeated tap does not stack the same page');
+    state = backNavigation(state);
+    assert.equal(currentRoute(state), 8);
+    assert.equal(hasBack(state), false);
+  }
 });

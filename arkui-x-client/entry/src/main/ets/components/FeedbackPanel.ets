@@ -3,15 +3,43 @@ import { AppTheme } from '../theme/AppTheme';
 import { ThemePalette, themePalette } from '../theme/ThemePalette';
 
 // Unknown means the result needs checking; it must never look like confirmed success.
+// Only a success notice may fade on its own; errors stay until the user acts on them.
+export function feedbackAutoHides(kind: string, autoHideMs: number): boolean {
+  return kind === 'success' && autoHideMs > 0;
+}
+
 @Component
 export struct FeedbackPanel {
   @StorageLink('campusflowThemePalette') private palette: ThemePalette = themePalette('paper-green');
-  @Prop kind: string = 'info';
-  @Prop title: string = '';
-  @Prop message: string = '';
+  @Watch('restartTimer') @Prop kind: string = 'info';
+  @Watch('restartTimer') @Prop title: string = '';
+  @Watch('restartTimer') @Prop message: string = '';
+  @Prop autoHideMs: number = 0;
+  @State private dismissed: boolean = false;
+  private timer: number = -1;
   @Prop actionLabel: string = '';
   @Prop busy: boolean = false;
   onAction: () => void = () => {};
+  // Called once the fade has finished so the owner can drop the message and its spacing.
+  onHidden: () => void = () => {};
+
+  aboutToAppear(): void { this.restartTimer(); }
+  aboutToDisappear(): void { this.clearTimer(); }
+
+  private clearTimer(): void {
+    if (this.timer !== -1) { clearTimeout(this.timer); this.timer = -1; }
+  }
+
+  private restartTimer(): void {
+    this.clearTimer();
+    this.dismissed = false;
+    if (!feedbackAutoHides(this.kind, this.autoHideMs)) { return; }
+    this.timer = setTimeout(() => {
+      this.timer = -1;
+      animateTo({ duration: AppTheme.motion(240), curve: Curve.EaseOut, onFinish: () => this.onHidden() },
+        () => { this.dismissed = true; });
+    }, this.autoHideMs);
+  }
 
   private color(): string {
     if (this.kind === 'error') { return this.palette.danger; }
@@ -40,6 +68,13 @@ export struct FeedbackPanel {
   }
 
   build() {
+    Column() {
+      if (!this.dismissed) { this.Panel() }
+    }.width('100%')
+  }
+
+  @Builder
+  private Panel() {
     Column({ space: 8 }) {
       Row({ space: 10 }) {
         if (this.kind === 'loading') {
@@ -67,5 +102,7 @@ export struct FeedbackPanel {
     }.width('100%').alignItems(HorizontalAlign.Start).padding(this.palette.cardInset)
       .backgroundColor(this.panelBackground()).borderRadius(this.palette.cardRadius)
       .border({ width: 1, color: this.panelBorderColor() })
+      .transition(TransitionEffect.OPACITY.combine(TransitionEffect.translate({ y: -6 }))
+        .animation({ duration: AppTheme.motion(220), curve: Curve.FastOutSlowIn }))
   }
 }

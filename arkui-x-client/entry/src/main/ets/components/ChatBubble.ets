@@ -16,7 +16,7 @@ export struct ChatBubble {
           .padding({ left: 16, right: 16, top: 12, bottom: 12 }).constraintSize({ maxWidth: '84%' }).backgroundColor(this.palette.rootPrimary)
           .borderRadius(this.uniformCorners ? { topLeft: 20, topRight: 20, bottomLeft: 20, bottomRight: 20 }
             : { topLeft: 20, topRight: 6, bottomLeft: 20, bottomRight: 20 })
-          .shadow({ radius: 12, color: '#14000000', offsetX: 0, offsetY: 3 })
+          .shadow({ radius: 12, color: this.palette.shadowRaised, offsetX: 0, offsetY: 3 })
       } else {
         Column() {
           MarkdownMessage({ content: this.content })
@@ -24,7 +24,7 @@ export struct ChatBubble {
           .border({ width: 0.5, color: this.palette.line })
           .borderRadius(this.uniformCorners ? { topLeft: 20, topRight: 20, bottomLeft: 20, bottomRight: 20 }
             : { topLeft: 6, topRight: 20, bottomLeft: 20, bottomRight: 20 })
-          .shadow({ radius: 10, color: '#08000000', offsetX: 0, offsetY: 2 })
+          .shadow({ radius: 10, color: this.palette.shadowSoft, offsetX: 0, offsetY: 2 })
         Blank()
       }
     }.width('100%').alignItems(VerticalAlign.Top)

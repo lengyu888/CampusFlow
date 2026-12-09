@@ -84,6 +84,20 @@ function knownErrorMessage(code: string): string {
       return '校园数据连接已变化，请重新读取。';
     case 'HDUHELP_CACHE_UNREADABLE':
       return '这项数据的缓存暂时无法读取，请重新获取。';
+    case 'COUNTDOWN_LIMIT':
+      return '倒数日最多保存 100 个，请先删除已过去的条目。';
+    case 'HABIT_LIMIT':
+      return '习惯最多保存 30 个，请先删除不再坚持的习惯。';
+    case 'GRADE_LIMIT':
+      return '成绩最多保存 300 门课程，本条未保存。';
+    case 'CHECKIN_FUTURE':
+      return '不能为未来的日期打卡。';
+    case 'RECALL_LIMIT':
+      return '回忆卡最多保存 500 张，请先删除已掌握的卡片。';
+    case 'RECALL_NOT_DUE':
+      return '这张卡已经复习过了，下次到期再来。';
+    case 'CHECKIN_TOO_OLD':
+      return '只能补记最近 35 天的打卡。';
     case 'REVIEW_INVALID':
       return '请选择有效日期，再回看这一天或这一周。';
     case 'REVIEW_LIMIT':

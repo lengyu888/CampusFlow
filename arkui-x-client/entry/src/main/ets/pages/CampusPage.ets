@@ -35,6 +35,10 @@ export struct CampusPage {
   onOpenRoute: () => void = () => {};
   onOpenServices: () => void = () => {};
   onOpenSkills: () => void = () => {};
+  onOpenCountdowns: () => void = () => {};
+  onOpenHabits: () => void = () => {};
+  onOpenGrades: () => void = () => {};
+  onOpenRecall: () => void = () => {};
   onOpenProfile: () => void = () => {};
   onOpenAgent: (prompt: string) => void = () => {};
   private scroller: Scroller = new Scroller();
@@ -194,7 +198,8 @@ export struct CampusPage {
       }.width('100%')
     }.width('100%').constraintSize({ minHeight: 92 }).padding(18)
       .linearGradient({ angle: 118, colors: [[this.palette.rootPrimary, 0], [this.palette.accent, 1]] })
-      .borderRadius(24).shadow({ radius: 18, color: '#22000000', offsetX: 0, offsetY: 5 })
+      .borderRadius(24).shadow({ radius: 18, color: this.palette.shadowRaised, offsetX: 0, offsetY: 5 })
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
       .accessibilityText('校园导航，查找地点与步行路线').onClick(() => this.onOpenRoute())
   }
 
@@ -203,6 +208,22 @@ export struct CampusPage {
       Column({ space: MobileRootLayout.sectionGap }) {
         this.CampusHeader()
         this.NavigationCard()
+        Column({ space: 6 }) {
+          AppSectionHeader({ title: '学习工具' })
+          Column() {
+            AppActionRow({ icon: 'clock', title: '倒数日', subtitle: '考试、截止和重要日子还有几天',
+              divider: true, onAction: () => this.onOpenCountdowns() })
+            AppActionRow({ icon: 'check', iconBackground: this.palette.successSoft, iconTint: this.palette.success,
+              title: '习惯打卡', subtitle: '每日打卡与连续天数', divider: true, onAction: () => this.onOpenHabits() })
+            AppActionRow({ icon: 'sparkles', iconBackground: this.palette.courseSoft, iconTint: this.palette.courseInk,
+              title: '成绩与 GPA', subtitle: '学分加权绩点、均分与目标测算', divider: true,
+              onAction: () => this.onOpenGrades() })
+            AppActionRow({ icon: 'history', iconBackground: this.palette.warningSoft, iconTint: this.palette.warning,
+              title: '回忆卡', subtitle: '下课记一问，按遗忘曲线回来考你', onAction: () => this.onOpenRecall() })
+          }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
+            .border({ width: 0.5, color: this.palette.line })
+            .shadow({ radius: 12, color: this.palette.shadowSoft, offsetX: 0, offsetY: 2 }).clip(true)
+        }.width('100%').alignItems(HorizontalAlign.Start)
         Column({ space: 6 }) {
           AppSectionHeader({ title: '服务与资料' })
           Column() {
@@ -219,7 +240,7 @@ export struct CampusPage {
               .visibility(this.knowledgeExpanded ? Visibility.Visible : Visibility.None)
           }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
             .border({ width: 0.5, color: this.palette.line })
-            .shadow({ radius: 12, color: '#08000000', offsetX: 0, offsetY: 2 }).clip(true)
+            .shadow({ radius: 12, color: this.palette.shadowSoft, offsetX: 0, offsetY: 2 }).clip(true)
         }.width('100%').alignItems(HorizontalAlign.Start)
         Column({ space: 6 }) {
           AppSectionHeader({ title: '扩展与天气' })
@@ -228,7 +249,7 @@ export struct CampusPage {
             this.WeatherRow()
           }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
             .border({ width: 0.5, color: this.palette.line })
-            .shadow({ radius: 12, color: '#08000000', offsetX: 0, offsetY: 2 }).clip(true)
+            .shadow({ radius: 12, color: this.palette.shadowSoft, offsetX: 0, offsetY: 2 }).clip(true)
         }.width('100%').alignItems(HorizontalAlign.Start)
         InfoDisclosure({ title: '校园数据说明', message: '实时服务使用已连接的校园数据。校园指南提供校方参考资料，每条资料可查看出处。' })
       }.width('100%').alignItems(HorizontalAlign.Start)

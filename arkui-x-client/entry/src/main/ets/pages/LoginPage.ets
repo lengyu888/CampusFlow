@@ -134,7 +134,7 @@ export struct LoginPage {
             AppIcon({ name: 'sparkles', iconSize: 25, color: '#FFFFFF' })
           }.width(48).height(48).justifyContent(FlexAlign.Center)
             .linearGradient({ angle: 135, colors: [[this.palette.rootPrimary, 0], [this.palette.accent, 1]] })
-            .borderRadius(15).shadow({ radius: 14, color: '#22000000', offsetX: 0, offsetY: 4 })
+            .borderRadius(15).shadow({ radius: 14, color: this.palette.shadowRaised, offsetX: 0, offsetY: 4 })
           Column({ space: 3 }) {
             Text('行简').fontSize(this.palette.pageTitle).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
             Text('课表、计划与校园日常').fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
@@ -232,7 +232,7 @@ export struct LoginPage {
         .backgroundColor(this.palette.surface)
         .borderRadius(24)
         .border({ width: 0.5, color: this.palette.line })
-        .shadow({ radius: 18, color: '#10000000', offsetX: 0, offsetY: 5 })
+        .shadow({ radius: 18, color: this.palette.shadowSoft, offsetX: 0, offsetY: 5 })
 
         if (this.localHistoryCount > 0) {
           Column({ space: 8 }) {

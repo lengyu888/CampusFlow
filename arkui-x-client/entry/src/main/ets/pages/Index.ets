@@ -39,6 +39,10 @@ import { AppTheme } from '../theme/AppTheme';
 import { ThemePalette, themePalette } from '../theme/ThemePalette';
 import { TimetablePage } from './TimetablePage';
 import { CampusPage } from './CampusPage';
+import { CountdownPage } from './CountdownPage';
+import { HabitsPage } from './HabitsPage';
+import { GradesPage } from './GradesPage';
+import { RecallPage } from './RecallPage';
 import { FeedbackPanel } from '../components/FeedbackPanel';
 import { PlatformReminderDriver } from '../services/PlatformReminderDriver';
 import { ReminderCoordinator, ReminderState } from '../utils/ReminderCoordinator';
@@ -132,6 +136,7 @@ struct Index {
   @State private profileInnerActive: boolean = false;
   @State private planInnerActive: boolean = false;
   @State private routeInnerActive: boolean = false;
+  @State private navBarWidth: number = 0;
   @State private routeBackRevision: number = 0;
   private focusOrigin: AppNavigationState | null = null;
   @State private contentOpacity: number = 1;
@@ -950,6 +955,8 @@ struct Index {
       CampusPage({ user: this.user, baseUrl: this.serviceBaseUrl(), token: this.token, active: this.activeTab === 8 && this.voiceForeground,
         onOpenTimetable: () => this.selectTab(9), onOpenRoute: () => this.selectTab(6),
         onOpenServices: () => this.selectTab(7), onOpenSkills: () => this.selectTab(3),
+        onOpenCountdowns: () => this.selectTab(11), onOpenHabits: () => this.selectTab(12), onOpenGrades: () => this.selectTab(13),
+        onOpenRecall: () => this.selectTab(14),
         onOpenProfile: () => this.openCampusConnection(), onOpenAgent: (prompt) => this.openAgentWithPrompt(prompt) })
         .visibility(this.activeTab === 8 ? Visibility.Visible : Visibility.Hidden)
       Column() {
@@ -1010,6 +1017,18 @@ struct Index {
         onBack: () => this.goBack(), onTimetableChanged: () => this.timetableChanged(),
         onOpenPlan: () => this.openPlanList('agenda') })
         .visibility(this.activeTab === 9 ? Visibility.Visible : Visibility.Hidden)
+      if (this.activeTab === 11) {
+        CountdownPage({ baseUrl: this.serviceBaseUrl(), token: this.token, active: this.voiceForeground, onBack: () => this.goBack() })
+      }
+      if (this.activeTab === 12) {
+        HabitsPage({ baseUrl: this.serviceBaseUrl(), token: this.token, active: this.voiceForeground, onBack: () => this.goBack() })
+      }
+      if (this.activeTab === 13) {
+        GradesPage({ baseUrl: this.serviceBaseUrl(), token: this.token, active: this.voiceForeground, onBack: () => this.goBack() })
+      }
+      if (this.activeTab === 14) {
+        RecallPage({ baseUrl: this.serviceBaseUrl(), token: this.token, active: this.voiceForeground, onBack: () => this.goBack() })
+      }
       ReviewPage({ baseUrl: this.serviceBaseUrl(), token: this.token, userId: this.user.user_id, draftLease: this.draftLease,
         active: this.reviewPageOpen && this.voiceForeground && !this.taskStatusOpen,
         initialPeriod: this.reviewPeriod, initialAnchor: this.reviewAnchor, backRevision: this.reviewBackRevision,
@@ -1054,18 +1073,31 @@ struct Index {
 
   @Builder
   private navItem(tab: number, icon: string, label: string) {
-    Button({ type: ButtonType.Normal }) {
+    Button({ type: ButtonType.Normal, stateEffect: false }) {
       Column({ space: 3 }) {
-        AppIcon({ name: icon, iconSize: 21,
-          color: this.selectedTab() === tab ? this.palette.accent : this.palette.secondary })
+        Row() {
+          AppIcon({ name: icon, iconSize: 21,
+            color: this.selectedTab() === tab ? this.palette.accent : this.palette.secondary })
+        }.scale({ x: this.selectedTab() === tab ? 1.08 : 1, y: this.selectedTab() === tab ? 1.08 : 1 })
+          .animation({ duration: AppTheme.motion(220), curve: Curve.FastOutSlowIn })
         Text(label).fontSize(12).fontWeight(this.selectedTab() === tab ? FontWeight.Bold : FontWeight.Medium)
           .fontColor(this.selectedTab() === tab ? this.palette.accent : this.palette.secondary)
       }.width('100%').constraintSize({ minHeight: 48 }).justifyContent(FlexAlign.Center)
     }.layoutWeight(1).constraintSize({ minHeight: 50 }).padding(3)
-      .backgroundColor(this.selectedTab() === tab ? this.palette.accentSoft : Color.Transparent).borderRadius(24)
-      .border({ width: 0.5, color: this.selectedTab() === tab ? this.palette.line : Color.Transparent })
+      .backgroundColor(Color.Transparent).borderRadius(24)
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.92 })
       .accessibilityText(`${label}${this.selectedTab() === tab ? '，已选中' : ''}`)
       .onClick(() => this.selectTab(tab))
+  }
+
+  // The selected tab sits on one capsule that slides between positions instead of four separate fills.
+  private navIndicatorWidth(): number {
+    return Math.max(0, (this.navBarWidth - 10 - 18) / 4);
+  }
+
+  private navIndicatorOffset(): number {
+    const index = [0, 1, 2, 8].indexOf(this.selectedTab());
+    return Math.max(0, index) * (this.navIndicatorWidth() + 6);
   }
 
   private selectedTab(): number {
@@ -1144,14 +1176,22 @@ struct Index {
         }
         if (!this.focusPageOpen && !this.reviewPageOpen && !this.taskStatusOpen && !this.quickCaptureOpen && isRootRoute(this.activeTab) && !(this.activeTab === 2 && this.planInnerActive)) {
           Column() {
-            Row({ space: 6 }) {
-              this.navItem(0, 'sun', '今日')
-              this.navItem(1, 'sparkles', '助手')
-              this.navItem(2, 'calendar', '计划')
-              this.navItem(8, 'campus', '校园')
-            }.width('100%').padding(5).backgroundColor(this.palette.surface).borderRadius(30)
-              .border({ width: 0.5, color: this.palette.line })
-              .shadow({ radius: 22, color: '#18000000', offsetX: 0, offsetY: 6 })
+            Stack({ alignContent: Alignment.Start }) {
+              if (this.navBarWidth > 0) {
+                Row().width(this.navIndicatorWidth()).height('100%').backgroundColor(this.palette.accentSoft).borderRadius(24)
+                  .translate({ x: this.navIndicatorOffset() })
+                  .animation({ duration: AppTheme.motion(320), curve: Curve.FastOutSlowIn })
+              }
+              Row({ space: 6 }) {
+                this.navItem(0, 'sun', '今日')
+                this.navItem(1, 'sparkles', '助手')
+                this.navItem(2, 'calendar', '计划')
+                this.navItem(8, 'campus', '校园')
+              }.width('100%')
+            }.width('100%').padding(5).backgroundColor(this.palette.barSurface).borderRadius(30)
+              .border({ width: 0.5, color: this.palette.hairline })
+              .shadow({ radius: 24, color: this.palette.shadowRaised, offsetX: 0, offsetY: 8 })
+              .onAreaChange((_old: Area, area: Area) => { this.navBarWidth = Number(area.width); })
           }.width('100%').padding({ left: 14, right: 14, top: 4, bottom: 8 })
         }
       }.width('100%').height('100%').backgroundColor(this.palette.bg)

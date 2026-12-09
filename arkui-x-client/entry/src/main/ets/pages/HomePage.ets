@@ -6,6 +6,8 @@ import { AppIcon } from '../components/AppIcon';
 import { AppActionRow } from '../components/AppActionRow';
 import { AppSectionHeader } from '../components/AppSectionHeader';
 import { TodayWeatherBadge } from '../components/TodayWeatherBadge';
+import { StudyToolkitCards } from '../components/StudyToolkitCards';
+import { AppSkeleton } from '../components/AppSkeleton';
 import { InfoDisclosure } from '../components/InfoDisclosure';
 import { EvidencePanel } from '../components/EvidencePanel';
 import { hasFreshEvidence, evidenceSummary } from '../utils/EvidencePresentation';
@@ -411,7 +413,8 @@ export struct HomePage {
         }.width('100%').alignItems(HorizontalAlign.Start)
       }.width('100%').padding(17).borderRadius(24)
         .linearGradient({ angle: 118, colors: [[this.palette.spotlightStart, 0], [this.palette.spotlightEnd, 1]] })
-        .shadow({ radius: 20, color: '#26000000', offsetX: 0, offsetY: 6 })
+        .shadow({ radius: 20, color: this.palette.shadowRaised, offsetX: 0, offsetY: 6 })
+        .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.98 })
         .onClick(() => {
           const current = row(); if (current !== null) { this.nextAction(current); }
         })
@@ -490,7 +493,7 @@ export struct HomePage {
       }, (row: AgendaRow) => `${row.id}-${row.done}-${this.dataRevision}`)
     }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius)
       .border({ width: 0.5, color: this.palette.line })
-      .shadow({ radius: 12, color: '#08000000', offsetX: 0, offsetY: 2 }).clip(true)
+      .shadow({ radius: 12, color: this.palette.shadowSoft, offsetX: 0, offsetY: 2 }).clip(true)
   }
 
   @Builder
@@ -635,15 +638,16 @@ export struct HomePage {
           AppIcon({ name: icon, iconSize: 18, color: tone() })
         }.width(34).height(34).justifyContent(FlexAlign.Center).borderRadius(11)
           .backgroundColor(icon === 'book' ? this.palette.courseSoft : icon === 'clock' ? this.palette.successSoft : this.palette.accentSoft)
-        Text(value()).fontSize(24).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
-          .maxLines(1).minFontSize(17).maxFontSize(24)
+        Text(value()).fontSize(28).fontWeight(FontWeight.Regular).fontColor(this.palette.ink)
+          .maxLines(1).minFontSize(18).maxFontSize(28)
         Text(name).fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.palette.secondary).width('100%').textAlign(TextAlign.Start)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       }.width('100%').alignItems(HorizontalAlign.Start)
     }.layoutWeight(1).constraintSize({ minHeight: 100 }).padding({ left: 13, right: 11, top: 12, bottom: 12 })
       .borderRadius(20).backgroundColor(this.palette.surface)
       .border({ width: 0.5, color: this.palette.line })
-      .shadow({ radius: 12, color: '#09000000', offsetX: 0, offsetY: 3 })
+      .shadow({ radius: 12, color: this.palette.shadowSoft, offsetX: 0, offsetY: 3 })
+      .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
       .accessibilityText(`${name}，${value() === '—' ? '尚未读取' : value()}`).onClick(() => action())
   }
 
@@ -660,13 +664,13 @@ export struct HomePage {
               AppIcon({ name: 'plus', iconSize: 22, color: this.palette.accent })
             }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight).backgroundColor(this.palette.surface)
               .border({ width: 0.5, color: this.palette.line })
-              .shadow({ radius: 10, color: '#0C000000', offsetX: 0, offsetY: 2 })
+              .shadow({ radius: 10, color: this.palette.shadowSoft, offsetX: 0, offsetY: 2 })
               .accessibilityText('添加待办，记一件事').onClick(() => this.openCapture())
             Button({ type: ButtonType.Circle }) {
               Text(Array.from(this.user.display_name.trim())[0] ?? '我')
                 .fontSize(17).fontWeight(FontWeight.Bold).fontColor(this.palette.onAccent)
             }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight).backgroundColor(this.palette.rootPrimary)
-              .shadow({ radius: 12, color: '#1A000000', offsetX: 0, offsetY: 3 })
+              .shadow({ radius: 12, color: this.palette.shadowRaised, offsetX: 0, offsetY: 3 })
               .accessibilityText('打开个人设置').onClick(() => this.onOpenProfile())
           }.width('100%')
           Flex({ wrap: FlexWrap.Wrap, alignItems: ItemAlign.Center }) {
@@ -693,10 +697,7 @@ export struct HomePage {
           }.width('100%').padding(this.palette.cardInset).backgroundColor(this.palette.dangerSoft).borderRadius(this.palette.cardRadius)
         }
         if (this.loading && this.courses.length === 0 && this.overview.tasks.length === 0) {
-          Row({ space: 12 }) {
-            LoadingProgress().width(22).height(22).color(this.palette.accent)
-            Text('正在读取今日安排…').fontSize(this.palette.bodySize).fontColor(this.palette.quiet).layoutWeight(1)
-          }.width('100%').padding(this.palette.cardInset).backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
+          AppSkeleton({ rows: 3, label: '正在读取今日安排' })
         } else if (this.agenda().next !== null) {
           this.NextCard(() => this.agenda().next)
         }
@@ -735,6 +736,7 @@ export struct HomePage {
             }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
           }
         }.width('100%')
+        StudyToolkitCards({ baseUrl: this.baseUrl, token: this.token, refreshKey: this.refreshKey, active: this.active })
         this.FocusEntry()
         this.FreeTimeHint()
         if (this.agenda().unscheduled.length > 0 || this.taskPhase !== 'ready') {
