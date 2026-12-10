@@ -84,7 +84,7 @@ struct ProfileView: View {
                 }
 
                 Section {
-                    Button("退出登录", role: .destructive) { confirmLogout = true }
+                    Button("退出登录", role: .destructive) { confirmLogout = true }.foregroundStyle(p.danger)
                 }
             }
             .navigationTitle("个人设置")

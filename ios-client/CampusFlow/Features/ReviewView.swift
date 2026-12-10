@@ -16,11 +16,7 @@ struct ReviewView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Picker("", selection: $period) {
-                        Text("日回看").tag("day")
-                        Text("周回看").tag("week")
-                    }
-                    .pickerStyle(.segmented)
+                    ThemedSegmented(selection: $period, options: [("day", "日回看"), ("week", "周回看")])
                     HStack {
                         Button { shift(-1) } label: { Image(systemName: "chevron.left") }
                         Spacer()

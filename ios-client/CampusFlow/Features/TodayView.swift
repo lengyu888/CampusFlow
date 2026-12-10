@@ -30,7 +30,7 @@ struct TodayView: View {
                     if loading && courses.isEmpty && overview.tasks.isEmpty {
                         HStack(spacing: 12) { ProgressView(); Text("正在读取今日安排…").foregroundStyle(p.secondary) }
                             .padding(p.cardInset).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(p.surface, in: RoundedRectangle(cornerRadius: p.cardRadius))
+                            .cardSurface()
                     } else {
                         summaryStrip
                         if let next = agenda.next { NextUpCard(item: next) }
@@ -46,6 +46,7 @@ struct TodayView: View {
                 .padding(.horizontal, p.pageInset).padding(.top, 8).padding(.bottom, 32)
             }
             .pageBackground()
+            .edgeScrims()
             .refreshable { await load() }
             .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(for: String.self) { StudyRoute.destination($0) }
@@ -264,7 +265,7 @@ struct TodayView: View {
                 }
                 .padding(p.cardInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(p.surface, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
+                .cardSurface()
             }
             .buttonStyle(.plain)
             .accessibilityLabel("明天\(preview.summary)\(preview.courses.first.map { "，第一节 \($0.startTime) \($0.title)" } ?? "")，打开计划")
@@ -429,8 +430,7 @@ struct StatTile: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(p.surface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .shadow(color: .black.opacity(0.03), radius: 6, y: 2)
+        .cardSurface(radius: 16)
     }
 }
 
@@ -447,7 +447,10 @@ struct WeatherChip: View {
     }
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: symbol).symbolRenderingMode(.multicolor)
+            // 多色模式下云朵是白色，浅色主题里会“消失”；改为按图层着色：云用次级色，雨雪蓝、太阳暖色。
+            Image(systemName: symbol).symbolRenderingMode(.palette)
+                .foregroundStyle(symbol == "sun.max.fill" ? p.warning : p.secondary,
+                                 symbol.contains("sun") ? p.warning : p.accent)
             if let lo = weather.temperatureMinC, let hi = weather.temperatureMaxC {
                 Text("\(Int(lo.rounded()))°/\(Int(hi.rounded()))°")
             }

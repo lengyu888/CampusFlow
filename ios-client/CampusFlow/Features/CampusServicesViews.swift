@@ -42,7 +42,7 @@ struct ClassroomsView: View {
                         if let status = r.dataStatus { StatusPill(status: status) }
                     }
                     .padding(p.cardInset)
-                    .background(p.surface, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
+                    .cardSurface()
                 }
                 if !error.isEmpty { Banner(kind: .error, text: error, actionTitle: "重试") { Task { await load() } } }
                 HStack(spacing: 8) {
@@ -132,10 +132,8 @@ struct ClassroomUsageSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(room.buildingName + (room.capacity > 0 ? " · \(room.capacity) 座" : "")).foregroundStyle(p.secondary)
-                    Picker("", selection: $weekday) {
-                        ForEach(1...7, id: \.self) { Text("周" + weekdays[$0 - 1]).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    ThemedSegmented(selection: $weekday, options: (1...7).map { ($0, weekdays[$0 - 1]) })
+                        .accessibilityLabel("星期")
                     if !error.isEmpty { Banner(kind: .error, text: error) }
                     if usage == nil && error.isEmpty { ProgressView().frame(maxWidth: .infinity).padding(.top, 20) }
                     if let usage, usage.items.isEmpty {

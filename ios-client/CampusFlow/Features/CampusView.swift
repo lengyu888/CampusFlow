@@ -40,6 +40,7 @@ struct CampusView: View {
                 .padding(.horizontal, p.pageInset).padding(.top, 8).padding(.bottom, 32)
             }
             .pageBackground()
+            .edgeScrims()
             .refreshable { await load() }
             .toolbar(.hidden, for: .navigationBar)
             .task { await load() }
@@ -78,12 +79,32 @@ struct CampusView: View {
     private var servicesGrid: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "校园服务")
+            // 未连接时只提示一次，四个服务仍说明各自能看什么，而不是重复四遍“需连接”。
+            if !connected {
+                NavigationLink(value: "hduhelp") {
+                    HStack(spacing: 12) {
+                        IconBadge(symbol: "link", tint: p.accent, size: 32)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("连接 HDUHelp").font(.subheadline.weight(.semibold)).foregroundStyle(p.ink)
+                            Text("连接后即可查看下面四项校园服务").font(.caption).foregroundStyle(p.secondary)
+                        }
+                        Spacer()
+                        Text("去连接").font(.subheadline.weight(.semibold)).foregroundStyle(p.onAccent)
+                            .padding(.horizontal, 14).padding(.vertical, 7)
+                            .background(p.accent, in: Capsule())
+                    }
+                    .padding(12)
+                    .background(p.accentSoft, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(services, id: \.title) { item in
                     NavigationLink(value: connected ? item.route : "hduhelp") {
-                        ServiceTile(symbol: item.symbol, title: item.title, subtitle: connected ? item.detail : "需连接 HDUHelp", tint: item.tint)
+                        ServiceTile(symbol: item.symbol, title: item.title, subtitle: item.detail, tint: item.tint, locked: !connected)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel(connected ? "\(item.title)，\(item.detail)" : "\(item.title)，需先连接 HDUHelp")
                 }
             }
         }
@@ -269,9 +290,16 @@ struct ServiceTile: View {
     var title: String
     var subtitle: String
     var tint: Color
+    var locked = false
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            IconBadge(symbol: symbol, tint: tint, size: 36)
+            HStack(alignment: .top) {
+                IconBadge(symbol: symbol, tint: locked ? p.outline : tint, size: 36)
+                Spacer()
+                if locked {
+                    Image(systemName: "lock.fill").font(.caption2).foregroundStyle(p.outline)
+                }
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(p.ink)
                 Text(subtitle).font(.caption).foregroundStyle(p.secondary).lineLimit(1)
@@ -484,7 +512,7 @@ struct HDUHelpView: View {
             }
         }
         .padding(p.cardInset)
-        .background(p.surface, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
+        .cardSurface()
     }
 
     private var connectForm: some View {

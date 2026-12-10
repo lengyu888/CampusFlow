@@ -251,6 +251,9 @@ export struct StudyToolkitCards {
                 LoadingProgress().width(14).height(14).color(habit.done_today ? this.palette.onAccent : this.palette.accent)
               } else if (habit.done_today) {
                 AppIcon({ name: 'check', iconSize: 14, color: this.palette.onAccent })
+              } else {
+                // 未打卡时给一个空心圆，和已打卡的对勾对应，一眼看出可以点按打卡。
+                Circle().width(14).height(14).fill(Color.Transparent).stroke(this.palette.accent).strokeWidth(1.5)
               }
               Text(habit.title).fontSize(this.palette.metaSize).fontWeight(FontWeight.Medium)
                 .fontColor(habit.done_today ? this.palette.onAccent : this.palette.ink).maxLines(1)
@@ -258,6 +261,7 @@ export struct StudyToolkitCards {
             }
           }.constraintSize({ minHeight: 36 }).padding({ left: 12, right: 12 }).margin({ right: 8, bottom: 8 })
             .backgroundColor(habit.done_today ? this.palette.accent : this.palette.field).borderRadius(18)
+            .border({ width: habit.done_today ? 0 : 1, color: this.palette.line })
             .animation({ duration: AppTheme.motion(200), curve: Curve.FastOutSlowIn })
             .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.94 })
             .enabled(this.busyId.length === 0)

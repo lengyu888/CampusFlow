@@ -29,10 +29,8 @@ struct PlanView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     header
-                    Picker("", selection: $section.animation(model.animation)) {
-                        ForEach(Section.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented)
+                    ThemedSegmented(selection: $section.animation(model.animation),
+                                    options: Section.allCases.map { ($0, $0.rawValue) })
                     if !error.isEmpty { Banner(kind: .error, text: error, actionTitle: "重试") { Task { await load() } } }
                     if !notice.isEmpty { Banner(kind: .success, text: notice) }
                     switch section {
@@ -44,6 +42,7 @@ struct PlanView: View {
                 .padding(.horizontal, p.pageInset).padding(.top, 8).padding(.bottom, 32)
             }
             .pageBackground()
+            .edgeScrims()
             .refreshable { await load() }
             .toolbar(.hidden, for: .navigationBar)
             .task(id: model.planningRevision) { await load() }
@@ -78,7 +77,9 @@ struct PlanView: View {
             // 没有待办时，0% 圆环只会让人误以为“落后了”，所以不显示。
             if overview.totalTasks > 0 {
                 ZStack {
-                    ProgressRing(progress: Double(overview.progress) / 100, lineWidth: 5)
+                    // 全部完成时圆环与对勾统一为成功色，不再蓝绿混用。
+                    ProgressRing(progress: Double(overview.progress) / 100, lineWidth: 4,
+                                 tint: overview.progress >= 100 ? p.success : nil)
                     if overview.progress >= 100 {
                         // “100%” 在 44pt 圆环里太挤，全部完成时换成对勾。
                         Image(systemName: "checkmark").font(.system(size: 16, weight: .bold)).foregroundStyle(p.success)
@@ -88,7 +89,7 @@ struct PlanView: View {
                             .contentTransition(.numericText())
                     }
                 }
-                .frame(width: 44, height: 44)
+                .frame(width: 38, height: 38)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("待办完成 \(overview.progress)%")
                 .transition(.scale.combined(with: .opacity))
@@ -241,7 +242,7 @@ struct PlanView: View {
                         .padding(.horizontal, p.cardInset).padding(.bottom, 8).padding(.top, 4)
                     }
                 }
-                .background(p.surface, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
+                .cardSurface()
             }
         }
     }

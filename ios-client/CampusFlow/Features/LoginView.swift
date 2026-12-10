@@ -41,11 +41,7 @@ struct LoginView: View {
                     }
                 }
 
-                Picker("", selection: $registering.animation(model.animation)) {
-                    Text("登录").tag(false)
-                    Text("注册").tag(true)
-                }
-                .pickerStyle(.segmented)
+                ThemedSegmented(selection: $registering.animation(model.animation), options: [(false, "登录"), (true, "注册")])
 
                 Card {
                     VStack(spacing: 14) {

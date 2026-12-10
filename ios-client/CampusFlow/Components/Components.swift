@@ -11,9 +11,31 @@ struct Card<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) { content }
             .padding(padding ?? p.cardInset)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(p.surface, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
-            .shadow(color: p.isDark ? .black.opacity(0.3) : .black.opacity(p.id == .iosBlue ? 0.04 : 0.03), radius: 10, y: 3)
+            .cardSurface()
     }
+}
+
+/// 卡片底色、轮廓与阴影。浅色主题下卡片与画布色差很小（纸页绿 FFFEFB / F6F4EF），
+/// 只靠极淡阴影时边界发虚，这里加一圈半像素描边勾出轮廓；深色主题明度差足够，不加描边。
+struct CardSurface: ViewModifier {
+    @Environment(\.palette) private var p
+    var radius: CGFloat?
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius ?? p.cardRadius, style: .continuous)
+        content
+            .background(p.surface, in: shape)
+            .overlay {
+                if !p.isDark {
+                    shape.strokeBorder(p.line.opacity(0.7), lineWidth: 0.5).allowsHitTesting(false)
+                }
+            }
+            .shadow(color: p.isDark ? .black.opacity(0.3) : .black.opacity(0.05), radius: 12, y: 4)
+    }
+}
+
+extension View {
+    func cardSurface(radius: CGFloat? = nil) -> some View { modifier(CardSurface(radius: radius)) }
 }
 
 /// 编辑表单统一使用主题画布与卡片色。系统 Form 在深色下行背景是中性灰，
@@ -179,7 +201,7 @@ struct EmptyHint: View {
         }
         .padding(p.cardInset)
         .frame(maxWidth: .infinity)
-        .background(p.surface, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
+        .cardSurface()
     }
 }
 
@@ -276,4 +298,80 @@ struct ToastModifier: ViewModifier {
 
 extension View {
     func toast(_ message: Binding<String>) -> some View { modifier(ToastModifier(message: message)) }
+}
+
+// MARK: - 主题分段控件（替代系统灰色分段器）
+
+/// 与“记一件事”等胶囊按钮同一语言：卡片色轨道 + 主题浅色选中块，切换带滑动动画与选择反馈。
+struct ThemedSegmented<Value: Hashable>: View {
+    @Environment(\.palette) private var p
+    @Namespace private var namespace
+    @Binding var selection: Value
+    var options: [(value: Value, label: String)]
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options.indices, id: \.self) { index in
+                let option = options[index]
+                let selected = option.value == selection
+                Button { selection = option.value } label: {
+                    Text(option.label)
+                        .font(.subheadline.weight(selected ? .semibold : .medium))
+                        .foregroundStyle(selected ? p.accent : p.secondary)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background {
+                            if selected {
+                                Capsule().fill(p.accentSoft)
+                                    .matchedGeometryEffect(id: "selection", in: namespace)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(p.surface, in: Capsule())
+        .overlay(Capsule().strokeBorder(p.line.opacity(0.6), lineWidth: 0.5))
+        .animation(.snappy(duration: 0.28), value: selection)
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+}
+
+// MARK: - 顶部状态栏与底部标签栏的渐隐
+
+/// 滚动内容经过状态栏和悬浮标签栏时逐渐隐去，避免文字透过玻璃标签栏清晰可见、显得杂乱。
+struct EdgeScrims: ViewModifier {
+    @Environment(\.palette) private var p
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            // 系统液态玻璃标签栏：深色主题下文字透过玻璃最明显，用硬边缘效果形成不透明分界；
+            // 浅色主题下硬边缘会在栏上方切出一条发白的色带、把标题拦腰截断，改用柔和渐隐。
+            content.scrollEdgeEffectStyle(p.isDark ? .hard : .soft, for: .bottom)
+        } else {
+            fallback(content)
+        }
+    }
+
+    private func fallback(_ content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                LinearGradient(colors: [p.heroTop, p.heroTop.opacity(0)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 12)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .bottom) {
+                LinearGradient(colors: [p.canvas.opacity(0), p.canvas.opacity(0.94)], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 48)
+                    .ignoresSafeArea(edges: .bottom)
+                    .allowsHitTesting(false)
+            }
+    }
+}
+
+extension View {
+    func edgeScrims() -> some View { modifier(EdgeScrims()) }
 }

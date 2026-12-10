@@ -38,7 +38,7 @@ private struct LoadState: View {
         } else if loading {
             HStack(spacing: 12) { ProgressView(); Text("正在读取…").foregroundStyle(p.secondary) }
                 .padding(p.cardInset).frame(maxWidth: .infinity, alignment: .leading)
-                .background(p.surface, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
+                .cardSurface()
         }
     }
 }
@@ -60,7 +60,7 @@ private struct StartHint: View {
             Button(action, action: onAction).buttonStyle(SoftButtonStyle(tint: tint)).padding(.top, 4)
         }
         .padding(24).frame(maxWidth: .infinity)
-        .background(p.surface, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
+        .cardSurface()
     }
 }
 
@@ -260,7 +260,7 @@ private struct CountdownEditor: View {
                 }
                 if !error.isEmpty { Section { Text(error).foregroundStyle(p.danger).font(.footnote) } }
                 if draft.existing != nil {
-                    Section { Button("删除这个倒数日", role: .destructive) { confirmDelete = true } }
+                    Section { Button("删除这个倒数日", role: .destructive) { confirmDelete = true }.foregroundStyle(p.danger) }
                 }
             }
             // 与其他编辑页一致：日期按北京时间显示和保存，避免设备在其他时区时日期差一天。
@@ -514,7 +514,7 @@ private struct HabitEditor: View {
                 } footer: { Text("本周完成次数达到目标即算达成，不必每天都打卡。") }
                 if !error.isEmpty { Section { Text(error).foregroundStyle(p.danger).font(.footnote) } }
                 if draft.existing != nil {
-                    Section { Button("删除这个习惯", role: .destructive) { confirmDelete = true } }
+                    Section { Button("删除这个习惯", role: .destructive) { confirmDelete = true }.foregroundStyle(p.danger) }
                 }
             }
             .navigationTitle(draft.existing == nil ? "添加习惯" : "编辑习惯")
@@ -585,10 +585,8 @@ struct GradesView: View {
                 LoadState(loading: loading && book == nil, error: error) { Task { await load() } }
                 if let book {
                     summary(book)
-                    Picker("绩点换算", selection: $scale) {
-                        ForEach(Toolkit.scales) { Text($0.label).tag($0.value) }
-                    }
-                    .pickerStyle(.segmented)
+                    ThemedSegmented(selection: $scale, options: Toolkit.scales.map { ($0.value, $0.label) })
+                        .accessibilityLabel("绩点换算")
                     if book.courses.isEmpty {
                         StartHint(symbol: "graduationcap", title: "录入第一门课的成绩",
                                   detail: "按学分加权计算 GPA 与平均分，可在五分制、标准 4.0、北大 4.0 间切换。",
@@ -782,7 +780,7 @@ private struct GradeEditor: View {
                 } header: { Text("成绩") } footer: { Text("等级制成绩可点选换算为百分制；公选课等不计入的课程关闭“计入 GPA”。") }
                 if !error.isEmpty { Section { Text(error).foregroundStyle(p.danger).font(.footnote) } }
                 if draft.existing != nil {
-                    Section { Button("删除这门课", role: .destructive) { confirmDelete = true } }
+                    Section { Button("删除这门课", role: .destructive) { confirmDelete = true }.foregroundStyle(p.danger) }
                 }
             }
             .navigationTitle(draft.existing == nil ? "添加成绩" : "编辑成绩")
@@ -946,7 +944,7 @@ struct RecallView: View {
             Spacer(minLength: 0)
         }
         .padding(p.cardInset)
-        .background(p.surface, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
+        .cardSurface()
     }
 
     private func cardList(_ deck: RecallDeck) -> some View {
@@ -1111,7 +1109,7 @@ private struct RecallEditor: View {
                 }
                 if !error.isEmpty { Section { Text(error).foregroundStyle(p.danger).font(.footnote) } }
                 if draft.existing != nil {
-                    Section { Button("删除这张卡", role: .destructive) { confirmDelete = true } }
+                    Section { Button("删除这张卡", role: .destructive) { confirmDelete = true }.foregroundStyle(p.danger) }
                 }
             }
             .navigationTitle(draft.existing == nil ? "写回忆卡" : "编辑回忆卡")
@@ -1202,8 +1200,7 @@ struct StudyGlanceSection: View {
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 112, alignment: .topLeading)
-        .background(p.surface, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
-        .shadow(color: p.shadow, radius: 6, y: 2)
+        .cardSurface()
     }
 
     private var countdownTile: some View {
@@ -1275,16 +1272,21 @@ struct StudyGlanceSection: View {
 
     private func habitChip(_ habit: Habit, today: String) -> some View {
         let tint = p.hue(habit.hue)
+        let done = habit.doneToday
         return Button { toggle(habit, today: today) } label: {
             HStack(spacing: 6) {
                 if busyHabit == habit.id { ProgressView().controlSize(.mini) }
-                else { Image(systemName: habit.doneToday ? "checkmark.circle.fill" : "circle") }
-                Text(habit.title).lineLimit(1)
+                else {
+                    Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(done ? p.onAccent : tint)
+                }
+                Text(habit.title).lineLimit(1).foregroundStyle(done ? p.onAccent : p.ink)
             }
             .font(.subheadline.weight(.medium))
-            .foregroundStyle(habit.doneToday ? p.onAccent : tint)
             .padding(.horizontal, 12).frame(minHeight: 34)
-            .background(habit.doneToday ? tint : tint.opacity(0.12), in: Capsule())
+            // 未打卡：中性底 + 习惯色描边与图标；已打卡：习惯色实心。两种状态一眼可分。
+            .background(done ? tint : p.canvas.opacity(p.isDark ? 0.55 : 0.7), in: Capsule())
+            .overlay(Capsule().strokeBorder(done ? Color.clear : tint.opacity(0.45), lineWidth: 1))
         }
         .buttonStyle(.plain)
         .disabled(busyHabit != nil)
