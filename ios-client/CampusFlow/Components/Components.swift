@@ -1,0 +1,266 @@
+import SwiftUI
+
+// MARK: - 通用卡片与分区（对应鸿蒙端 AppPageHeader / AppSectionHeader / AppActionRow）
+
+struct Card<Content: View>: View {
+    @Environment(\.palette) private var p
+    var padding: CGFloat? = nil
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) { content }
+            .padding(padding ?? p.cardInset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(p.surface, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
+            .shadow(color: p.isDark ? .black.opacity(0.3) : .black.opacity(p.id == .iosBlue ? 0.04 : 0.03), radius: 10, y: 3)
+    }
+}
+
+struct SectionHeader: View {
+    @Environment(\.palette) private var p
+    var title: String
+    var action: String? = nil
+    var onAction: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.system(size: 19, weight: .semibold)).foregroundStyle(p.ink)
+            Spacer()
+            if let action, let onAction {
+                Button(action, action: onAction).font(.subheadline).foregroundStyle(p.accent)
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+}
+
+struct IconBadge: View {
+    @Environment(\.palette) private var p
+    var symbol: String
+    var tint: Color? = nil
+    var size: CGFloat = 34
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.46, weight: .semibold))
+            .foregroundStyle(tint ?? p.accent)
+            .frame(width: size, height: size)
+            .background((tint ?? p.accent).opacity(0.12), in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+    }
+}
+
+struct ActionRow: View {
+    @Environment(\.palette) private var p
+    var symbol: String
+    var title: String
+    var subtitle: String? = nil
+    var tint: Color? = nil
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                IconBadge(symbol: symbol, tint: tint)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(.body).foregroundStyle(p.ink)
+                    if let subtitle { Text(subtitle).font(.footnote).foregroundStyle(p.secondary).lineLimit(2) }
+                }
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(p.outline.opacity(0.7))
+            }
+            .padding(.horizontal, p.cardInset).padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableRowStyle())
+    }
+}
+
+struct PressableRowStyle: ButtonStyle {
+    @Environment(\.palette) private var p
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.background(configuration.isPressed ? p.accentSoft.opacity(0.6) : .clear)
+    }
+}
+
+struct PrimaryButtonStyle: ButtonStyle {
+    @Environment(\.palette) private var p
+    @Environment(\.isEnabled) private var enabled
+    var tint: Color? = nil
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .foregroundStyle(enabled ? p.onAccent : p.outline)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(enabled ? (configuration.isPressed ? p.pressed : (tint ?? p.accent)) : p.line,
+                        in: RoundedRectangle(cornerRadius: p.controlRadius, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+}
+
+struct SoftButtonStyle: ButtonStyle {
+    @Environment(\.palette) private var p
+    var tint: Color? = nil
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(tint ?? p.accent)
+            .padding(.horizontal, 14).frame(minHeight: 38)
+            .background((tint ?? p.accent).opacity(configuration.isPressed ? 0.2 : 0.1), in: Capsule())
+    }
+}
+
+struct Pill: View {
+    @Environment(\.palette) private var p
+    var text: String
+    var tint: Color? = nil
+    var body: some View {
+        Text(text).font(.caption.weight(.medium))
+            .foregroundStyle(tint ?? p.secondary)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background((tint ?? p.secondary).opacity(0.1), in: Capsule())
+    }
+}
+
+struct Banner: View {
+    enum Kind { case error, warning, info, success }
+    @Environment(\.palette) private var p
+    var kind: Kind
+    var text: String
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
+    private var tint: Color {
+        switch kind { case .error: p.danger; case .warning: p.warning; case .info: p.accent; case .success: p.success }
+    }
+    private var symbol: String {
+        switch kind {
+        case .error: "exclamationmark.circle.fill"; case .warning: "exclamationmark.triangle.fill"
+        case .info: "info.circle.fill"; case .success: "checkmark.circle.fill"
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: symbol).foregroundStyle(tint)
+            Text(text).font(.subheadline).foregroundStyle(p.ink).frame(maxWidth: .infinity, alignment: .leading)
+            if let actionTitle, let action {
+                Button(actionTitle, action: action).font(.subheadline.weight(.semibold)).foregroundStyle(tint)
+            }
+        }
+        .padding(12)
+        .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: p.controlRadius, style: .continuous))
+    }
+}
+
+struct EmptyHint: View {
+    @Environment(\.palette) private var p
+    var symbol: String
+    var text: String
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.title3).foregroundStyle(p.outline.opacity(0.8))
+            Text(text).font(.subheadline).foregroundStyle(p.secondary)
+            Spacer()
+        }
+        .padding(p.cardInset)
+        .frame(maxWidth: .infinity)
+        .background(p.surface, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
+    }
+}
+
+struct Avatar: View {
+    @Environment(\.palette) private var p
+    var name: String
+    var size: CGFloat = 40
+    var body: some View {
+        Text(String(name.prefix(1)))
+            .font(.system(size: size * 0.42, weight: .semibold))
+            .foregroundStyle(p.onAccent)
+            .frame(width: size, height: size)
+            .background(LinearGradient(colors: [p.accent, p.accent.opacity(0.7)], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: Circle())
+    }
+}
+
+struct ProgressRing: View {
+    @Environment(\.palette) private var p
+    var progress: Double
+    var lineWidth: CGFloat = 6
+    var tint: Color? = nil
+    var body: some View {
+        ZStack {
+            Circle().stroke((tint ?? p.accent).opacity(0.15), lineWidth: lineWidth)
+            Circle().trim(from: 0, to: max(0.001, min(progress, 1)))
+                .stroke(tint ?? p.accent, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+    }
+}
+
+/// 统一的表单输入框样式
+struct FieldBox<Content: View>: View {
+    @Environment(\.palette) private var p
+    var label: String
+    @ViewBuilder var content: Content
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(label).font(.footnote.weight(.medium)).foregroundStyle(p.secondary)
+            content
+                .padding(.horizontal, 14).frame(minHeight: 48)
+                .background(p.canvas, in: RoundedRectangle(cornerRadius: p.controlRadius, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: p.controlRadius, style: .continuous).stroke(p.line, lineWidth: 1))
+        }
+    }
+}
+
+/// 页面背景：顶部轻微主题色晕染
+struct PageBackground: View {
+    @Environment(\.palette) private var p
+    var body: some View {
+        ZStack(alignment: .top) {
+            p.canvas
+            LinearGradient(colors: [p.heroTop, p.canvas], startPoint: .top, endPoint: .bottom)
+                .frame(height: 320)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+extension View {
+    func pageBackground() -> some View { background(PageBackground()) }
+}
+
+// MARK: - 轻提示（完成、恢复等操作回执）
+
+struct ToastModifier: ViewModifier {
+    @Environment(\.palette) private var p
+    @Binding var message: String
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .bottom) {
+            if !message.isEmpty {
+                HStack(spacing: 8) {
+                    Image(systemName: message.hasPrefix("已") ? "checkmark.circle.fill" : "info.circle.fill")
+                        .foregroundStyle(message.hasPrefix("已") ? p.success : p.warning)
+                    Text(message).font(.subheadline.weight(.medium)).foregroundStyle(p.ink).lineLimit(2)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .background(.regularMaterial, in: Capsule())
+                .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+                .padding(.bottom, 96)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+                .task(id: message) {
+                    try? await Task.sleep(for: .seconds(2.2))
+                    withAnimation(.easeOut(duration: 0.25)) { message = "" }
+                }
+            }
+        }
+        .animation(.snappy(duration: 0.3), value: message)
+    }
+}
+
+extension View {
+    func toast(_ message: Binding<String>) -> some View { modifier(ToastModifier(message: message)) }
+}
