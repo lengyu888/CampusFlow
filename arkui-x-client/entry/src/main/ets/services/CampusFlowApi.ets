@@ -407,6 +407,12 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
       http.RequestMethod.PUT, JSON.stringify({ title: title }));
   }
 
+  // Favourites are stored on the account, so a starred conversation is starred on every device.
+  async starSession(sessionId: string, starred: boolean): Promise<SessionSummary> {
+    return this.request<SessionSummary>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/star`,
+      http.RequestMethod.PUT, JSON.stringify({ starred: starred }));
+  }
+
   async history(sessionId: string): Promise<HistoryMessage[]> {
     return this.request<HistoryMessage[]>(`/api/v1/sessions/${encodeURIComponent(sessionId)}/history`,
       http.RequestMethod.GET);

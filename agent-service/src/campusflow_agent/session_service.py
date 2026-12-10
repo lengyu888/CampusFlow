@@ -98,6 +98,7 @@ class SessionService:
                     created_at=messages[0].created_at,
                     updated_at=messages[-1].created_at,
                     status="pending" if messages[-1].role == "user" else "active",
+                    starred=(user_id, session_id) in self.store._session_stars,
                 )
         # Title changes do not change model context. Message identity/content/order do.
         encoded = json.dumps(

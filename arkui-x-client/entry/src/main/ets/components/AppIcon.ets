@@ -179,6 +179,13 @@ export struct AppIcon {
         this.roundedBox(6, 6, 12, 12);
         break;
       case 'check': this.line([[5, 12], [10, 17], [20, 6]]); break;
+      case 'star':
+      case 'star-filled': this.line([[12.0, 3.4], [14.5, 9.2], [20.7, 9.8], [16.0, 13.9], [17.4, 20.0], [12.0, 16.8], [6.6, 20.0], [8.0, 13.9], [3.3, 9.8], [9.5, 9.2], [12.0, 3.4]]); break;
+      case 'search':
+        this.context.moveTo(17, 10.5);
+        this.context.arc(10.5, 10.5, 6.5, 0, Math.PI * 2);
+        this.line([[15.4, 15.4], [20.5, 20.5]]);
+        break;
       case 'history':
         this.context.moveTo(3.5, 9);
         this.context.arc(12, 12, 9, -Math.PI * 0.89, Math.PI * 0.8);
@@ -228,6 +235,10 @@ export struct AppIcon {
     this.context.lineJoin = 'round';
     this.context.beginPath();
     this.trace();
+    if (this.name === 'star-filled') {
+      this.context.fillStyle = this.context.strokeStyle;
+      this.context.fill();
+    }
     this.context.stroke();
     this.context.restore();
   }

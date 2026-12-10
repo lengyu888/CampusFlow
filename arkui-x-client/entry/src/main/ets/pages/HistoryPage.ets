@@ -12,6 +12,7 @@ import { InfoDisclosure } from '../components/InfoDisclosure';
 import { AppPageHeader } from '../components/AppPageHeader';
 import { ReplyToolDetails } from '../components/ReplyToolDetails';
 import { copyHistoryMessage } from '../utils/EvidencePresentation';
+import { HistorySections, MAX_HISTORY_QUERY, historyCountLabel, historyDayHeading, historySections, replaceSessionSummary } from '../utils/HistoryFilter';
 
 @Component
 export struct HistoryPage {
@@ -45,6 +46,8 @@ export struct HistoryPage {
   @State private renameTitle: string = '';
   @State private renameError: string = '';
   @State private savingRename: boolean = false;
+  @State private query: string = '';
+  @State private starringId: string = '';
   private requestRevision: number = 0;
   private pageActive: boolean = true;
   private listSourceText: string = '';
@@ -348,6 +351,57 @@ export struct HistoryPage {
     }
   }
 
+  private canStar(): boolean {
+    return this.pageActive && !this.offlineOnly && this.token.length > 0 && !this.deleting &&
+      !this.remoteDeleteBusy && this.renameId.length === 0 && this.starringId.length === 0;
+  }
+
+  // Favourites live on the account; the list changes only after the server confirms the new state.
+  private async toggleStar(session: SessionSummary): Promise<void> {
+    if (!this.canStar()) { return; }
+    const starred = session.starred !== true;
+    const accountRevision = this.accountRevision;
+    const baseUrl = this.baseUrl;
+    const token = this.token;
+    const same = (): boolean => this.pageActive && accountRevision === this.accountRevision &&
+      baseUrl === this.baseUrl && token === this.token;
+    this.starringId = session.session_id;
+    this.errorText = '';
+    try {
+      const saved = await new CampusFlowApi(baseUrl, token).starSession(session.session_id, starred);
+      if (!same()) { return; }
+      if (!saved || saved.session_id !== session.session_id || saved.starred !== starred) {
+        this.errorText = '收藏状态未能核对，请刷新列表。';
+        return;
+      }
+      this.getUIContext().animateTo({ duration: AppTheme.motion(220), curve: Curve.FastOutSlowIn }, () => {
+        this.sessions = replaceSessionSummary(this.sessions, saved);
+      });
+      if (this.selected?.session_id === saved.session_id) { this.selected = saved; }
+    } catch (error) {
+      if (same()) {
+        this.errorText = error instanceof CampusFlowRequestError && error.statusCode === 404 ?
+          '会话已不存在，请刷新列表。' : '收藏未保存，请检查连接后重试。';
+      }
+    } finally {
+      this.starringId = '';
+    }
+  }
+
+  private changeQuery(value: string): void {
+    this.query = value;
+    this.pendingDeleteId = '';
+  }
+
+  private sections(): HistorySections {
+    return historySections(this.sessions, this.query);
+  }
+
+  private shownCount(): number {
+    const sections = this.sections();
+    return sections.starred.length + sections.others.length;
+  }
+
   build() {
     Column() {
       AppPageHeader({ title: this.selected === null ? '历史会话' : '会话详情',
@@ -386,73 +440,42 @@ export struct HistoryPage {
       } else if (this.selected === null) {
         Scroll(this.listScroller) {
           Column({ space: 16 }) {
-            Text(`${this.sessions.length} 段对话`).fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
+            if (this.sessions.length > 0) { this.SearchField() }
+            if (historyCountLabel(this.sessions.length, this.shownCount(), this.query).length > 0) {
+              Text(historyCountLabel(this.sessions.length, this.shownCount(), this.query))
+                .fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
+            }
             if (this.sessions.length === 0 && this.errorText.length === 0) {
               FeedbackPanel({ kind: 'info', title: this.offlineOnly ? '本机暂无完整会话' : '还没有会话',
                 message: this.offlineOnly ? '联网打开会话后，可在此离线回看。' : '和助手聊聊，记录会保存在这里。',
                 actionLabel: this.offlineOnly ? '返回登录' : '前往助手', onAction: () => this.onBack() })
             }
+            if (this.sessions.length > 0 && this.shownCount() === 0) {
+              FeedbackPanel({ kind: 'info', title: `没有找到“${this.query.trim()}”`,
+                message: '搜索范围是会话标题和最后一条消息，可以换个关键词或少输几个字。',
+                actionLabel: '清除搜索', onAction: () => this.changeQuery('') })
+            }
+            if (this.sections().starred.length > 0) {
+              Column({ space: 10 }) {
+                Row({ space: 6 }) {
+                  AppIcon({ name: 'star-filled', iconSize: 14, color: this.palette.warning })
+                  Text('已收藏').fontSize(this.palette.metaSize).fontWeight(FontWeight.Medium).fontColor(this.palette.quiet)
+                }.width('100%').margin({ bottom: 2 })
+                ForEach(this.sections().starred, (session: SessionSummary) => {
+                  this.SessionCard(session)
+                }, (session: SessionSummary) => JSON.stringify([session.session_id, session.title, true]))
+              }.width('100%')
+            }
             Column({ space: 10 }) {
-              ForEach(this.sessions, (session: SessionSummary, index: number) => {
-                if (index === 0 || session.updated_at.substring(0, 10) !== this.sessions[index - 1].updated_at.substring(0, 10)) {
-                  Text(session.updated_at.substring(0, 10)).fontSize(this.palette.metaSize)
+              ForEach(this.sections().others, (session: SessionSummary, index: number) => {
+                if (historyDayHeading(this.sections().others, index).length > 0) {
+                  Text(historyDayHeading(this.sections().others, index)).fontSize(this.palette.metaSize)
                     .fontWeight(FontWeight.Medium).fontColor(this.palette.quiet).width('100%')
                     .margin({ top: index === 0 ? 0 : 14, bottom: 2 })
                 }
-                Column({ space: 0 }) {
-                  Row({ space: 10 }) {
-                    Column({ space: 6 }) {
-                      Text(session.title).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
-                        .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-                      Text(plainMessage(session.last_message)).fontSize(this.palette.metaSize)
-                        .fontColor(this.palette.secondary).maxLines(2)
-                        .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
-                    }.alignItems(HorizontalAlign.Start).layoutWeight(1)
-                    AppIcon({ name: 'chevron', iconSize: 16, color: this.palette.muted })
-                  }.width('100%').padding({ top: 16, bottom: 4 }).constraintSize({ minHeight: 76 })
-                    .accessibilityText(`打开会话：${session.title}`)
-                    .onClick(() => this.openSession(session))
-                  Row({ space: 6 }) {
-                    Text(`${session.message_count} 条消息`)
-                      .fontSize(this.palette.metaSize).fontColor(this.palette.muted).layoutWeight(1)
-                    Text(session.model_name === 'deepseek-flash' ? 'Flash' : session.model_name === 'deepseek-v4-pro' ? 'V4 Pro' : session.model_name)
-                      .fontSize(this.palette.metaSize).fontColor(this.palette.muted)
-                    if (!this.offlineOnly) {
-                      Button('改名').constraintSize({ minHeight: 48 }).fontSize(this.palette.metaSize)
-                        .padding({ left: 8, right: 8 }).fontColor(this.palette.accent).backgroundColor(Color.Transparent)
-                        .accessibilityText(`为会话「${session.title}」改名`)
-                        .enabled(this.renameId.length === 0 && this.canRename())
-                        .onClick(() => this.startRename(session))
-                    }
-                    Button(this.offlineOnly ? '移除本机副本' : '删除').constraintSize({ minHeight: 48 }).fontSize(this.palette.metaSize).fontColor(this.palette.danger)
-                      .padding({ left: 6, right: 6 }).backgroundColor(Color.Transparent).borderRadius(15)
-                      .enabled(!this.chatBusy && !this.deleting && !this.remoteDeleteBusy && !this.remoteRenameBusy && this.renameId.length === 0)
-                      .onClick(() => this.requestDelete(session.session_id))
-                  }.width('100%')
-                  if (this.renameId === session.session_id) {
-                    this.RenameEditor()
-                  }
-                  if (this.pendingDeleteId === session.session_id) {
-                    Column({ space: 10 }) {
-                      Text(this.offlineOnly ? '仅移除此设备上的副本，服务端记录不受影响。' : '删除服务端会话及本机副本？此操作无法恢复。').fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
-                        .width('100%')
-                      Row({ space: 10 }) {
-                        Button('保留').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize).fontColor(this.palette.accent)
-                          .backgroundColor(this.palette.surface).borderRadius(13).layoutWeight(1)
-                          .enabled(!this.deleting)
-                          .onClick(() => this.requestDelete(''))
-                        Button(this.deleting ? '处理中…' : '确认删除').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize).fontColor(this.palette.onAccent)
-                          .backgroundColor(this.palette.danger).borderRadius(13).layoutWeight(1)
-                          .enabled(!this.chatBusy && !this.deleting && !this.remoteDeleteBusy)
-                          .onClick(() => this.deleteSession(session))
-                      }.width('100%')
-                    }.width('100%').padding(12).margin({ bottom: 12 })
-                      .backgroundColor(this.palette.field).borderRadius(15)
-                      .transition(TransitionEffect.OPACITY.animation({ duration: AppTheme.motion(180) }))
-                  }
-                }.width('100%').padding({ left: 16, right: 12 })
-                  .backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
-              }, (session: SessionSummary) => JSON.stringify([session.session_id, session.title]))
+                this.SessionCard(session)
+              }, (session: SessionSummary, index: number) => JSON.stringify([session.session_id, session.title, false,
+                index === 0, historyDayHeading(this.sections().others, index)]))
             }.width('100%')
           }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: 8, bottom: 24 })
             .onAreaChange(() => this.restoreListPosition())
@@ -513,6 +536,95 @@ export struct HistoryPage {
         height: '78%', preferType: SheetType.BOTTOM, showClose: false, backgroundColor: this.palette.canvas,
         onDisappear: () => { if (!this.detailSheetOpen) { this.closeDetails(); } }
       })
+  }
+
+  @Builder
+  private SearchField() {
+    Row({ space: 8 }) {
+      AppIcon({ name: 'search', iconSize: 18, color: this.palette.muted })
+      TextInput({ text: this.query, placeholder: '搜索标题或最后一条消息' })
+        .layoutWeight(1).height(44).maxLength(MAX_HISTORY_QUERY).enterKeyType(EnterKeyType.Search)
+        .fontSize(this.palette.bodySize).fontColor(this.palette.ink).placeholderColor(this.palette.muted)
+        .backgroundColor(Color.Transparent).padding({ left: 0, right: 0 })
+        .accessibilityText('搜索历史会话').enabled(this.renameId.length === 0)
+        .onChange((value: string) => this.changeQuery(value))
+      if (this.query.length > 0) {
+        Button('清除').constraintSize({ minHeight: 44 }).fontSize(this.palette.metaSize).fontColor(this.palette.accent)
+          .padding({ left: 10, right: 10 }).backgroundColor(Color.Transparent)
+          .accessibilityText('清除搜索').onClick(() => this.changeQuery(''))
+      }
+    }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: 14, right: 4 })
+      .backgroundColor(this.palette.surface).borderRadius(24).border({ width: 0.5, color: this.palette.line })
+  }
+
+  @Builder
+  private SessionCard(session: SessionSummary) {
+    Column({ space: 0 }) {
+      Row({ space: 10 }) {
+        Column({ space: 6 }) {
+          Text(session.title).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
+            .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+          Text(plainMessage(session.last_message)).fontSize(this.palette.metaSize)
+            .fontColor(this.palette.secondary).maxLines(2)
+            .textOverflow({ overflow: TextOverflow.Ellipsis }).width('100%')
+        }.alignItems(HorizontalAlign.Start).layoutWeight(1)
+        AppIcon({ name: 'chevron', iconSize: 16, color: this.palette.muted })
+      }.width('100%').padding({ top: 16, bottom: 4 }).constraintSize({ minHeight: 76 })
+        .accessibilityText(`打开会话：${session.title}`)
+        .onClick(() => this.openSession(session))
+      Row({ space: 6 }) {
+        Text(`${session.message_count} 条消息`)
+          .fontSize(this.palette.metaSize).fontColor(this.palette.muted).layoutWeight(1)
+        Text(session.model_name === 'deepseek-flash' ? 'Flash' : session.model_name === 'deepseek-v4-pro' ? 'V4 Pro' : session.model_name)
+          .fontSize(this.palette.metaSize).fontColor(this.palette.muted)
+        if (!this.offlineOnly) {
+          Button({ type: ButtonType.Normal }) {
+            if (this.starringId === session.session_id) {
+              LoadingProgress().width(18).height(18).color(this.palette.warning)
+            } else {
+              AppIcon({ name: session.starred === true ? 'star-filled' : 'star', iconSize: 19,
+                color: session.starred === true ? this.palette.warning : this.palette.muted })
+            }
+          }.width(44).height(44).padding(0).backgroundColor(Color.Transparent).borderRadius(22)
+            .accessibilityText(session.starred === true ? `取消收藏「${session.title}」` : `收藏「${session.title}」`)
+            .enabled(this.canStar())
+            .onClick(() => this.toggleStar(session))
+        }
+        if (!this.offlineOnly) {
+          Button('改名').constraintSize({ minHeight: 48 }).fontSize(this.palette.metaSize)
+            .padding({ left: 8, right: 8 }).fontColor(this.palette.accent).backgroundColor(Color.Transparent)
+            .accessibilityText(`为会话「${session.title}」改名`)
+            .enabled(this.renameId.length === 0 && this.canRename())
+            .onClick(() => this.startRename(session))
+        }
+        Button(this.offlineOnly ? '移除本机副本' : '删除').constraintSize({ minHeight: 48 }).fontSize(this.palette.metaSize).fontColor(this.palette.danger)
+          .padding({ left: 6, right: 6 }).backgroundColor(Color.Transparent).borderRadius(15)
+          .enabled(!this.chatBusy && !this.deleting && !this.remoteDeleteBusy && !this.remoteRenameBusy && this.renameId.length === 0)
+          .onClick(() => this.requestDelete(session.session_id))
+      }.width('100%')
+      if (this.renameId === session.session_id) {
+        this.RenameEditor()
+      }
+      if (this.pendingDeleteId === session.session_id) {
+        Column({ space: 10 }) {
+          Text(this.offlineOnly ? '仅移除此设备上的副本，服务端记录不受影响。' : '删除服务端会话及本机副本？此操作无法恢复。').fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
+            .width('100%')
+          Row({ space: 10 }) {
+            Button('保留').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize).fontColor(this.palette.accent)
+              .backgroundColor(this.palette.surface).borderRadius(13).layoutWeight(1)
+              .enabled(!this.deleting)
+              .onClick(() => this.requestDelete(''))
+            Button(this.deleting ? '处理中…' : '确认删除').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize).fontColor(this.palette.onAccent)
+              .backgroundColor(this.palette.danger).borderRadius(13).layoutWeight(1)
+              .enabled(!this.chatBusy && !this.deleting && !this.remoteDeleteBusy)
+              .onClick(() => this.deleteSession(session))
+          }.width('100%')
+        }.width('100%').padding(12).margin({ bottom: 12 })
+          .backgroundColor(this.palette.field).borderRadius(15)
+          .transition(TransitionEffect.OPACITY.animation({ duration: AppTheme.motion(180) }))
+      }
+    }.width('100%').padding({ left: 16, right: 12 })
+      .backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
   }
 
   @Builder

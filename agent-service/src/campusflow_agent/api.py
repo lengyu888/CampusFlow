@@ -136,6 +136,7 @@ from .schemas import (
     ScheduleSubscriptionSyncResponse,
     SessionContext,
     SessionRenameRequest,
+    SessionStarRequest,
     SessionSummary,
     SkillAuditEntry,
     SkillInstallRequest,
@@ -1670,6 +1671,17 @@ def create_app(
             raise HTTPException(status_code=404, detail="会话不存在。") from exc
         except ValueError as exc:
             raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @app.put("/api/v1/sessions/{session_id}/star", response_model=SessionSummary)
+    async def star_session(
+        session_id: str,
+        payload: SessionStarRequest,
+        user: CurrentUser,
+    ) -> SessionSummary:
+        try:
+            return store.star_session(user.user_id, session_id, payload.starred)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail="会话不存在。") from exc
 
     @app.delete("/api/v1/sessions/{session_id}", status_code=204)
     async def delete_session(session_id: str, user: CurrentUser) -> Response:

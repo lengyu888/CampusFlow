@@ -327,10 +327,16 @@ class SessionSummary(BaseModel):
     created_at: datetime
     updated_at: datetime
     status: Literal["pending", "active"] = "active"
+    starred: bool = False
 
 
 class SessionRenameRequest(BaseModel):
     title: str = Field(min_length=1, max_length=80)
+
+
+class SessionStarRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    starred: StrictBool
 
 
 class SessionContext(BaseModel):

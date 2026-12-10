@@ -41,6 +41,7 @@ class CampusStore:
     _proposal_owners: dict[str, str] = field(default_factory=dict)
     _history: dict[tuple[str, str], list[HistoryMessage]] = field(default_factory=dict)
     _session_titles: dict[tuple[str, str], str] = field(default_factory=dict)
+    _session_stars: set[tuple[str, str]] = field(default_factory=set)
     _session_tombstones: set[tuple[str, str]] = field(default_factory=set)
     _tasks: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     _plans: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
@@ -102,6 +103,7 @@ class CampusStore:
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL,
                     status TEXT NOT NULL DEFAULT 'active',
+                    starred INTEGER NOT NULL DEFAULT 0,
                     PRIMARY KEY (user_id, session_id)
                 );
 
@@ -193,6 +195,10 @@ class CampusStore:
             connection.execute(
                 "ALTER TABLE conversation_sessions "
                 "ADD COLUMN status TEXT NOT NULL DEFAULT 'active'"
+            )
+        if "starred" not in columns:
+            connection.execute(
+                "ALTER TABLE conversation_sessions ADD COLUMN starred INTEGER NOT NULL DEFAULT 0"
             )
         columns = {
             row["name"] for row in connection.execute("PRAGMA table_info(conversation_messages)")
@@ -711,7 +717,7 @@ class CampusStore:
         if self._connection is not None:
             sql = """
                 SELECT session_id, title, model_name, last_message, created_at, updated_at,
-                       status,
+                       status, starred,
                        (SELECT COUNT(*) FROM conversation_messages messages
                         WHERE messages.user_id = conversation_sessions.user_id
                           AND messages.session_id = conversation_sessions.session_id
@@ -754,6 +760,7 @@ class CampusStore:
                         created_at=messages[0].created_at,
                         updated_at=messages[-1].created_at,
                         status="pending" if messages[-1].role == "user" else "active",
+                        starred=(user_id, session_id) in self._session_stars,
                     )
                 )
         return sorted(sessions, key=lambda item: item.updated_at, reverse=True)
@@ -779,6 +786,30 @@ class CampusStore:
             raise KeyError("session_not_found")
         return next(item for item in self.list_sessions(user_id) if item.session_id == session_id)
 
+    def star_session(self, user_id: str, session_id: str, starred: bool) -> SessionSummary:
+        """Mark a conversation as a favourite; ordering stays by recency for every client."""
+        if self._connection is None:
+            session = next(
+                (item for item in self.list_sessions(user_id) if item.session_id == session_id),
+                None,
+            )
+            if session is None:
+                raise KeyError("session_not_found")
+            with self._lock:
+                if starred:
+                    self._session_stars.add((user_id, session_id))
+                else:
+                    self._session_stars.discard((user_id, session_id))
+            return session.model_copy(update={"starred": starred})
+        with self._lock, self._connection:
+            cursor = self._connection.execute(
+                "UPDATE conversation_sessions SET starred = ? WHERE user_id = ? AND session_id = ?",
+                (1 if starred else 0, user_id, session_id),
+            )
+        if cursor.rowcount != 1:
+            raise KeyError("session_not_found")
+        return next(item for item in self.list_sessions(user_id) if item.session_id == session_id)
+
     def delete_session(self, user_id: str, session_id: str) -> None:
         if self._connection is None:
             with self._lock:
@@ -786,6 +817,7 @@ class CampusStore:
                     return
                 existed = self._history.pop((user_id, session_id), None)
                 self._session_titles.pop((user_id, session_id), None)
+                self._session_stars.discard((user_id, session_id))
                 if existed is not None:
                     self._session_tombstones.add((user_id, session_id))
             if existed is None:

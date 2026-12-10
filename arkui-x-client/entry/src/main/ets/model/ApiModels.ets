@@ -392,6 +392,7 @@ export interface SessionSummary {
   created_at: string;
   updated_at: string;
   status?: string;
+  starred?: boolean;
 }
 
 export interface SessionContext {
