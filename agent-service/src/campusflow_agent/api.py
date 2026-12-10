@@ -47,6 +47,7 @@ from .campus_services import (
     electricity_overview,
 )
 from .config import Settings, get_settings
+from .countdowns import register_countdowns
 from .evidence import campus_supported
 from .focus_schemas import (
     FocusActive,
@@ -470,6 +471,7 @@ def create_app(
     app.state.account_store = account_store
     app.state.model_catalog = model_catalog
     register_learning_preferences(app, account_store, _require_user)
+    register_countdowns(app, account_store, _require_user)
     app.state.agent_service = agent_service
     app.state.vision_service = vision_service
     app.state.api_key_vault = api_key_vault

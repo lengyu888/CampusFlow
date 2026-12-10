@@ -25,6 +25,7 @@ import { historyScope } from '../utils/LocalHistoryStore';
 import { AgentPage } from './AgentPage';
 import { CampusServicesPage } from './CampusServicesPage';
 import { HomePage } from './HomePage';
+import { CountdownPage } from './CountdownPage';
 import { HistoryPage } from './HistoryPage';
 import { LoginPage } from './LoginPage';
 import { OnboardingPage } from './OnboardingPage';
@@ -42,7 +43,7 @@ import { CampusPage } from './CampusPage';
 import { FeedbackPanel } from '../components/FeedbackPanel';
 import { PlatformReminderDriver } from '../services/PlatformReminderDriver';
 import { ReminderCoordinator, ReminderState } from '../utils/ReminderCoordinator';
-import { AppNavigationState, createNavigation, currentRoute, selectRoot, openSecondary, backNavigation, isRootRoute, hasBack } from '../utils/AppNavigation';
+import { AppNavigationState, COUNTDOWN_ROUTE, createNavigation, currentRoute, selectRoot, openSecondary, backNavigation, isRootRoute, hasBack } from '../utils/AppNavigation';
 
 interface RootCourseIntent { root: number; intent: CourseRouteIntent; }
 
@@ -909,6 +910,7 @@ struct Index {
         onTaskStatus: (task: PlanningTask) => this.changeTaskStatus(task), onOpenStatus: (id: string) => this.openTaskStatus(id), baseUrl: this.serviceBaseUrl(), token: this.token, user: this.user,
         refreshKey: this.homeRefresh, active: this.activeTab === 0 && !this.quickCaptureOpen && !this.focusPageOpen && !this.reviewPageOpen && !this.taskStatusOpen && this.voiceForeground,
         onOpenCapture: (intent: TaskCaptureIntent) => this.openCapture(intent),
+        onOpenCountdown: () => this.selectTab(COUNTDOWN_ROUTE),
         onOpenCourseRoute: (intent: CourseRouteIntent) => this.openCourseRoute(intent),
         onOpenAgent: () => this.openAgentWithPrompt('请结合我今天的课表和未完成待办，帮我安排今天的学习，先给我可核对的计划提案。'),
         onOpenPlan: (view) => this.openPlanList(view),
@@ -980,6 +982,10 @@ struct Index {
       }.width('100%').height('100%').visibility(this.activeTab === 4 ? Visibility.Visible : Visibility.Hidden)
       if (this.activeTab === 10) {
         UsageGuidePage({ onBack: () => this.goBack(), onOpen: (destination: string) => this.guideDestination(destination) })
+      }
+      if (this.activeTab === COUNTDOWN_ROUTE) {
+        CountdownPage({ baseUrl: this.serviceBaseUrl(), token: this.token, active: this.voiceForeground,
+          onBack: () => this.goBack() })
       }
       if (this.activeTab === 5) {
         HistoryPage({ baseUrl: this.serviceBaseUrl(), token: this.token, historyScope: this.cacheScope,
