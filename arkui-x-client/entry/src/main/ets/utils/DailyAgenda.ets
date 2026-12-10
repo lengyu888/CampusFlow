@@ -152,8 +152,45 @@ export function labelNext(row: AgendaRow, nowMs: number): string {
     return row.endMs !== null ? '正在进行' : (row.startMs === nowMs ? '现在开始' : '已到开始时间');
   }
   const minutes = Math.ceil((row.startMs - nowMs) / 60000);
+  if (minutes <= 1) { return '马上开始'; }
   if (minutes < 60) { return `${minutes} 分钟后开始`; }
   const hours = Math.floor(minutes / 60);
   const remainder = minutes % 60;
   return remainder === 0 ? `${hours} 小时后开始` : `${hours} 小时 ${remainder} 分钟后开始`;
+}
+
+export interface TomorrowPreview {
+  date: string;
+  courses: AgendaRow[];
+  taskCount: number;
+  summary: string;
+}
+
+/** 18:00 之后视为晚间；凌晨不算，避免“明天”指向用户心中的后天。 */
+export function isEveningAt(nowMs: number): boolean {
+  return Number(shanghaiTime(nowMs).substring(0, 2)) >= 18;
+}
+
+/** Tomorrow (Asia/Shanghai) courses starting that day and pending timed or all-day tasks. */
+export function buildTomorrowPreview(courses: TimetableEntry[], tasks: PlanningTask[], nowMs: number): TomorrowPreview {
+  const tomorrowMs = Date.parse(`${shanghaiDate(nowMs)}T12:00:00+08:00`) + DAY_MS;
+  const agenda = buildDailyAgenda(courses, tasks, tomorrowMs);
+  const courseRows = agenda.rows.filter((row: AgendaRow) => row.kind === 'course' && row.date === agenda.today)
+    .sort((left: AgendaRow, right: AgendaRow) => left.startMs - right.startMs);
+  const taskCount = agenda.rows.filter((row: AgendaRow) => row.kind === 'task' && !row.done && row.date === agenda.today).length +
+    agenda.allDay.filter((task: PlanningTask) => task.status === 'pending').length;
+  const parts: string[] = [];
+  if (courseRows.length > 0) { parts.push(`${courseRows.length} 节课`); }
+  if (taskCount > 0) { parts.push(`${taskCount} 项待办`); }
+  return { date: agenda.today, courses: courseRows, taskCount: taskCount, summary: parts.length > 0 ? parts.join(' · ') : '暂无安排' };
+}
+
+/** Label under today's course count: plain before class, remaining count mid-day, finished after the last class. */
+export function courseProgressLabel(rows: AgendaRow[], nowMs: number): string {
+  const today = shanghaiDate(nowMs);
+  const courses = rows.filter((row: AgendaRow) => row.kind === 'course' && row.date === today);
+  if (courses.length === 0) { return '今日课程'; }
+  const finished = courses.filter((row: AgendaRow) => row.endMs !== null && row.endMs <= nowMs).length;
+  if (finished === courses.length) { return '课程已上完'; }
+  return finished === 0 ? '今日课程' : `还剩 ${courses.length - finished} 节`;
 }

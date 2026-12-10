@@ -6,7 +6,7 @@ const module = async name => import(`data:text/javascript;base64,${Buffer.from(s
 export const agenda = await module('DailyAgenda');
 export const preferences = await module('LearningPreferences');
 const source = clean(read('PlanningOverview')).replace(/^export /gm, '');
-export const overview = new Function(...Object.keys(agenda), stripTypeScriptTypes(source) + '\nreturn {filterPlanningTasks,buildPlanningWeek,resolvePlanningCourse,dailyPlannedLoad,projectPlanningCandidate,validPlanningTimetable};')(...Object.values(agenda));
+export const overview = new Function(...Object.keys(agenda), stripTypeScriptTypes(source) + '\nreturn {filterPlanningTasks,buildPlanningWeek,resolvePlanningCourse,dailyPlannedLoad,projectPlanningCandidate,validPlanningTimetable,planningWeekOffset,planningWeekLabel,shiftPlanningWeek,planningCoursePhase,planningTaskStatus};')(...Object.values(agenda));
 export const planningPageDependencies = { ...overview, validPreferenceSnapshot: preferences.validPreferenceSnapshot };
 export const dependencyPrefix = `const {${Object.keys(planningPageDependencies).join(',')}} = planningPageDependencies;\n`;
 export const timetableSnapshot = entries => ({ entries, revision: 'a'.repeat(64), evidence: [] });

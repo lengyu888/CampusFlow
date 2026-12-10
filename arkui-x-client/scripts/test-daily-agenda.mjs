@@ -8,7 +8,7 @@ import { test } from 'node:test';
 const source = readFileSync(new URL('../entry/src/main/ets/utils/DailyAgenda.ets', import.meta.url), 'utf8')
   .replace(/^import [^\n]+;\r?\n/gm, '');
 const moduleUrl = `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)).toString('base64')}`;
-const { buildDailyAgenda, labelNext, shanghaiDate, shanghaiTime } = await import(moduleUrl);
+const { buildDailyAgenda, labelNext, shanghaiDate, shanghaiTime, isEveningAt, buildTomorrowPreview, courseProgressLabel } = await import(moduleUrl);
 const now = Date.parse('2026-10-19T09:00:00+08:00');
 
 function course(overrides = {}) {
@@ -157,7 +157,9 @@ test('next labels derive from exact time instead of guessed progress', () => {
   const row = buildDailyAgenda([], [task()], now).next;
   assert.equal(labelNext(row, now), '1 小时后开始');
   assert.equal(labelNext(row, now - 61_000), '1 小时 2 分钟后开始');
-  assert.equal(labelNext(row, row.startMs - 1000), '1 分钟后开始');
+  assert.equal(labelNext(row, row.startMs - 1000), '马上开始');
+  assert.equal(labelNext(row, row.startMs - 60_000), '马上开始');
+  assert.equal(labelNext(row, row.startMs - 61_000), '2 分钟后开始');
   assert.equal(labelNext(row, row.startMs), '正在进行');
   assert.equal(labelNext(row, row.endMs), '已结束');
   assert.equal(labelNext({ ...row, done: true }, now), '已完成');
@@ -171,4 +173,38 @@ test('missing or non-string start values stay visible for review without crashin
   assert.deepEqual(agenda.unscheduled.map((item) => item.task_id), ['bad-0', 'bad-1', 'bad-2', 'bad-3', 'bad-4']);
   assert.equal(agenda.rows.length, 0); assert.equal(agenda.next, null);
   values.forEach((value, index) => assert.equal(agenda.unscheduled[index].start_at, value));
+});
+
+test('evening starts at 18:00 Shanghai time and does not include the small hours', () => {
+  assert.equal(isEveningAt(Date.parse('2026-10-19T17:59:00+08:00')), false);
+  assert.equal(isEveningAt(Date.parse('2026-10-19T18:00:00+08:00')), true);
+  assert.equal(isEveningAt(Date.parse('2026-10-19T23:59:00+08:00')), true);
+  assert.equal(isEveningAt(Date.parse('2026-10-20T01:00:00+08:00')), false);
+});
+
+test('tomorrow preview lists only next-day courses in order and counts pending next-day tasks', () => {
+  const evening = Date.parse('2026-10-19T21:00:00+08:00');
+  const courses = [course(), course({ date: '2026-10-20', title: '编译原理', start_time: '10:00', end_time: '11:40' }),
+    course({ date: '2026-10-20', title: '离散数学', start_time: '08:00', end_time: '09:40', location: '' }),
+    course({ date: '2026-10-21', title: '后天的课' })];
+  const tasks = [task({ task_id: 'tomorrow', start_at: '2026-10-20T19:00:00+08:00', end_at: null }),
+    task({ task_id: 'done', start_at: '2026-10-20T20:00:00+08:00', status: 'completed' }),
+    task({ task_id: 'all-day', start_at: '2026-10-20', end_at: null }),
+    task({ task_id: 'today', start_at: '2026-10-19T22:00:00+08:00' })];
+  const preview = buildTomorrowPreview(courses, tasks, evening);
+  assert.equal(preview.date, '2026-10-20');
+  assert.deepEqual(preview.courses.map(row => row.title), ['离散数学', '编译原理']);
+  assert.equal(preview.taskCount, 2);
+  assert.equal(preview.summary, '2 节课 · 2 项待办');
+  const empty = buildTomorrowPreview([course()], [], Date.parse('2026-12-31T20:00:00+08:00'));
+  assert.equal(empty.date, '2027-01-01'); assert.equal(empty.summary, '暂无安排');
+});
+
+test('course label shows remaining classes and a finished state after the last class', () => {
+  const courses = [course(), course({ title: '编译原理', start_time: '10:00', end_time: '11:40' })];
+  const label = time => { const at = Date.parse(`2026-10-19T${time}:00+08:00`); return courseProgressLabel(buildDailyAgenda(courses, [], at).rows, at); };
+  assert.equal(label('07:00'), '今日课程');
+  assert.equal(label('09:40'), '还剩 1 节');
+  assert.equal(label('11:40'), '课程已上完');
+  assert.equal(courseProgressLabel([], now), '今日课程');
 });

@@ -76,6 +76,13 @@ enum CFDate {
         return short(date)
     }
 
+    /// 18:00 之后视为晚间：首页预告明天，助手建议改为准备明天。凌晨不算，避免“明天”指向用户心中的后天。
+    static func isEvening(_ date: Date = Date()) -> Bool { calendar.component(.hour, from: date) >= 18 }
+
+    static func tomorrow(of date: Date = Date()) -> Date {
+        calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date)) ?? date.addingTimeInterval(86_400)
+    }
+
     static func greeting(_ date: Date = Date()) -> String {
         switch calendar.component(.hour, from: date) {
         case 5..<11: return "早上好"

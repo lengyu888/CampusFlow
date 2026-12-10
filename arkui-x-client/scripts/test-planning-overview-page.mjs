@@ -190,3 +190,37 @@ test('day unplaced shortcut selects a real pending/date combination; status chan
   assert.equal(page.taskFilter,'pending');assert.equal(page.query().dateMode,'undated');assert.equal(page.queryText,'');
   page.selectTaskFilter('completed');assert.equal(page.query().status,'completed');assert.equal(page.query().dateMode,'undated');
 });
+
+test('week relation and return label follow the selected week; moving back into this week selects today',async()=>{
+  const {page}=await fixture();const today=agenda.shanghaiDate(Date.now());
+  page.selectDay(today);assert.equal(page.weekRelation(),'本周');assert.equal(page.returnLabel(),'回到今天');
+  page.moveWeek(1);assert.equal(page.weekRelation(),'下周');assert.equal(page.returnLabel(),'回到本周');
+  page.moveWeek(1);assert.equal(page.weekRelation(),'2 周后');
+  page.moveWeek(-2);assert.equal(page.selectedDate,today);
+  page.moveWeek(-1);assert.equal(page.weekRelation(),'上周');
+});
+
+test('task status, completed toggle and all-done empty state stay in sync with filters',async()=>{
+  const {page}=await fixture();assert.match(page.tasksEmptyMessage(),/还没有待办/);
+  page.overview.tasks=[task('a',{status:'completed'}),task('b',{status:'completed'})];
+  assert.equal(page.taskStatus().caption,'2 项全部完成');
+  page.toggleCompletedVisibility();assert.equal(page.taskFilter,'pending');assert.equal(page.filteredTasks().length,0);
+  assert.equal(page.tasksEmptyMessage(),'待办都完成了，休息一下吧');
+  page.queryText='实验';assert.equal(page.tasksEmptyMessage(),'没有符合当前条件的待办。');page.queryText='';
+  page.toggleCompletedVisibility();assert.equal(page.taskFilter,'all');assert.equal(page.filteredTasks().length,2);
+  page.overview.tasks=[task('a'),task('b',{status:'completed'})];page.overview.due_today=1;
+  assert.equal(page.taskStatus().caption,'还有 1 项未完成 · 今天到期 1');
+});
+
+test('day timeline marks today courses as ongoing or finished from the page clock',async()=>{
+  const {page}=await fixture();page.timetableRevision='a'.repeat(64);page.timetable=[course()];
+  page.clockMs=Date.parse('2026-10-20T07:59:00+08:00');assert.equal(page.dayTimeline()[0].phase,'');
+  page.clockMs=Date.parse('2026-10-20T08:30:00+08:00');assert.equal(page.dayTimeline()[0].phase,'ongoing');
+  page.clockMs=Date.parse('2026-10-20T09:00:00+08:00');assert.equal(page.dayTimeline()[0].phase,'finished');
+  page.clockMs=Date.parse('2026-10-19T09:00:00+08:00');assert.equal(page.dayTimeline()[0].phase,'');
+});
+
+test('home tomorrow shortcut opens the schedule on tomorrow',async()=>{
+  const {page}=await fixture();page.requestedView='tomorrow';page.viewRevision=(page.viewRevision??0)+1;page.viewRequested();
+  assert.equal(page.currentView,'schedule');assert.equal(page.scheduleMode,'day');assert.equal(page.selectedDate,page.relativeDate(1));
+});

@@ -262,3 +262,51 @@ export function projectPlanningCandidate(tasks: PlanningTask[], candidate: Plann
   else { result.tasks = tasks.map((task: PlanningTask) => task.task_id === old.task_id ? projected : task); }
   return result;
 }
+
+export interface PlanningTaskStatus { total: number; done: number; open: number; caption: string; }
+
+function mondayOf(date: string): number | null {
+  const start = dayStart(date);
+  if (start === null) { return null; }
+  return start - ((new Date(start + OFFSET_MS).getUTCDay() + 6) % 7) * DAY_MS;
+}
+
+/** Whole Shanghai weeks from today's week to the week containing `date`; null when either date is invalid. */
+export function planningWeekOffset(date: string, today: string): number | null {
+  const target = mondayOf(date); const current = mondayOf(today);
+  if (target === null || current === null) { return null; }
+  return Math.round((target - current) / (7 * DAY_MS));
+}
+
+export function planningWeekLabel(offset: number | null): string {
+  if (offset === null) { return ''; }
+  if (offset === 0) { return '本周'; }
+  if (offset === 1) { return '下周'; }
+  if (offset === -1) { return '上周'; }
+  return offset > 1 ? `${offset} 周后` : `${-offset} 周前`;
+}
+
+/** Move by whole weeks; landing back in today's week selects today instead of the same weekday. */
+export function shiftPlanningWeek(date: string, today: string, weeks: number): string {
+  const start = dayStart(date);
+  if (start === null || !Number.isInteger(weeks)) { return date; }
+  const target = shanghaiDate(start + weeks * 7 * DAY_MS);
+  return planningWeekOffset(target, today) === 0 && validDate(today) ? today : target;
+}
+
+/** Only today's courses get a phase: 'finished' after the end, 'ongoing' between start and end, otherwise ''. */
+export function planningCoursePhase(row: PlanningWeekRow, nowMs: number): string {
+  if (row.kind !== 'course' || row.endMs === null || row.displayDate !== shanghaiDate(nowMs)) { return ''; }
+  if (nowMs >= row.endMs) { return 'finished'; }
+  return nowMs >= row.startMs ? 'ongoing' : '';
+}
+
+export function planningTaskStatus(tasks: PlanningTask[], dueToday: number): PlanningTaskStatus {
+  const shown = tasks.filter((task: PlanningTask) => shownTask(task));
+  const done = shown.filter((task: PlanningTask) => task.status === 'completed').length;
+  const open = shown.length - done;
+  let caption = '还没有待办 · 课表和目标都在这里';
+  if (shown.length > 0 && open === 0) { caption = `${done} 项全部完成`; }
+  else if (open > 0) { caption = `还有 ${open} 项未完成${dueToday > 0 ? ` · 今天到期 ${dueToday}` : ''}`; }
+  return { total: shown.length, done: done, open: open, caption: caption };
+}

@@ -300,17 +300,32 @@ final class AssistantViewModel {
 
 // MARK: - 子视图
 
+/// 欢迎页的示例问题随时段变化：白天关心今天的空档，晚上转向复盘今天、准备明天。
+enum AssistantPrompts {
+    static func suggestions(at date: Date) -> [(String, String)] {
+        if CFDate.isEvening(date) {
+            return [
+                ("moon.stars", "明天有哪些课？帮我安排今晚的复习"),
+                ("checklist", "今天还有哪些待办没完成？帮我挪到明天"),
+                ("target", "帮我制定这周的高数复习计划"),
+                ("mappin.and.ellipse", "明早第一节课在哪？从宿舍过去多久")
+            ]
+        }
+        return [
+            ("calendar.badge.clock", "今天还有哪些课？帮我看看空档"),
+            ("target", "帮我制定这周的高数复习计划"),
+            ("mappin.and.ellipse", "图书馆几点开门？从宿舍过去多久"),
+            ("checklist", "把“周五前交实验报告”加到待办")
+        ]
+    }
+}
+
 struct AssistantEmptyState: View {
     @Environment(\.palette) private var p
     var modelReady: Bool
     var onPick: (String) -> Void
 
-    private let prompts: [(String, String)] = [
-        ("calendar.badge.clock", "今天还有哪些课？帮我看看空档"),
-        ("target", "帮我制定这周的高数复习计划"),
-        ("mappin.and.ellipse", "图书馆几点开门？从宿舍过去多久"),
-        ("checklist", "把“周五前交实验报告”加到待办")
-    ]
+    private var prompts: [(String, String)] { AssistantPrompts.suggestions(at: Date()) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {

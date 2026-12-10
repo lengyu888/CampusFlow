@@ -35,7 +35,7 @@ import { formatPlanDateTime } from '../utils/PlanPresentation';
 import { EvidencePanel } from '../components/EvidencePanel';
 import { InfoDisclosure } from '../components/InfoDisclosure';
 import { validPreferenceSnapshot } from '../utils/LearningPreferences';
-import { TaskQuery, TaskQueryResult, PlanningCourseRef, PlanningWeek, PlanningWeekRow, PlanningWeekDay, PlanningDayLoad, filterPlanningTasks, buildPlanningWeek, resolvePlanningCourse, dailyPlannedLoad, projectPlanningCandidate, validPlanningTimetable } from '../utils/PlanningOverview';
+import { TaskQuery, TaskQueryResult, PlanningCourseRef, PlanningWeek, PlanningWeekRow, PlanningWeekDay, PlanningDayLoad, filterPlanningTasks, buildPlanningWeek, resolvePlanningCourse, dailyPlannedLoad, projectPlanningCandidate, validPlanningTimetable, PlanningTaskStatus, planningWeekOffset, planningWeekLabel, shiftPlanningWeek, planningCoursePhase, planningTaskStatus } from '../utils/PlanningOverview';
 import { DailyAgenda, AgendaRow, buildDailyAgenda, shanghaiDate } from '../utils/DailyAgenda';
 
 interface CalendarDay {
@@ -55,6 +55,7 @@ interface PlanningTimelineItem {
   taskId: string;
   completed: boolean;
   courseRef: PlanningCourseRef | null;
+  phase: string;
 }
 
 interface PlanningCourseDetail {
@@ -148,6 +149,8 @@ export struct PlanCenterPage {
   @State private loaded: boolean = false;
   @State private mutationBusy: boolean = false;
   @State private pageWidth: number = 360;
+  @State private clockMs: number = Date.now();
+  private clockTimer: number = -1;
   @State private actionState: PlanningActionState = { phase: 'idle', action: null, message: '' };
   @State private replanWriteBlocked: boolean = false;
   @State private editTaskAllowDuringCourse: boolean = false;
@@ -189,6 +192,10 @@ export struct PlanCenterPage {
 
   aboutToAppear(): void {
     this.pageActive = true;
+    this.clockMs = Date.now();
+    if (this.clockTimer === -1) {
+      this.clockTimer = setInterval(() => { if (this.pageActive && this.active) { this.clockMs = Date.now(); } }, 30000);
+    }
     if (!this.initialized) {
       this.initialized = true;
       this.selectDay(shanghaiDate(Date.now()));
@@ -203,6 +210,7 @@ export struct PlanCenterPage {
   }
 
   aboutToDisappear(): void {
+    if (this.clockTimer !== -1) { clearInterval(this.clockTimer); this.clockTimer = -1; }
     this.flushTaskDraft();
     this.draftUnsubscribe?.();
     this.draftUnsubscribe = null;
@@ -216,6 +224,7 @@ export struct PlanCenterPage {
   private activityChanged(): void {
     this.actionController?.setActive(this.active);
     if (!this.active) { this.flushTaskDraft(); this.requestRevision++; return; }
+    this.clockMs = Date.now();
     this.refreshPlanning();
   }
 
@@ -476,9 +485,11 @@ export struct PlanCenterPage {
   private viewRequested(): void {
     if (this.appliedViewRevision === this.viewRevision) { return; }
     this.appliedViewRevision = this.viewRevision;
-    if (!['agenda', 'goals', 'tasks', 'today-tasks', 'overdue-tasks'].includes(this.requestedView)) { return; }
-    this.currentView = this.requestedView === 'agenda' ? 'schedule' : this.requestedView === 'goals' ? 'plans' : 'tasks';
+    if (!['agenda', 'tomorrow', 'goals', 'tasks', 'today-tasks', 'overdue-tasks'].includes(this.requestedView)) { return; }
+    this.currentView = this.requestedView === 'agenda' || this.requestedView === 'tomorrow' ? 'schedule' :
+      this.requestedView === 'goals' ? 'plans' : 'tasks';
     if (this.requestedView === 'agenda') { this.openWeekDay(shanghaiDate(Date.now())); }
+    if (this.requestedView === 'tomorrow') { this.openWeekDay(this.relativeDate(1)); }
     if (this.requestedView === 'today-tasks' || this.requestedView === 'overdue-tasks') {
       this.clearQuery();
       this.taskFiltersExpanded = false;
@@ -669,8 +680,22 @@ export struct PlanCenterPage {
       taskCount: day.rows.filter((row: PlanningWeekRow) => row.kind === 'task').length + day.allDay.length }));
   }
   private moveWeek(offset: number): void {
-    const date = shanghaiDate(Date.parse(`${this.selectedDate}T12:00:00+08:00`) + offset * 7 * 86400000);
-    if (validPlanningDate(date)) { this.selectDay(date); }
+    const date = shiftPlanningWeek(this.selectedDate, shanghaiDate(Date.now()), offset);
+    if (date !== this.selectedDate && validPlanningDate(date)) { this.selectDay(date); }
+  }
+  private weekOffset(): number | null { return planningWeekOffset(this.selectedDate, shanghaiDate(Date.now())); }
+  private weekRelation(): string { return planningWeekLabel(this.weekOffset()); }
+  private returnLabel(): string {
+    const offset = this.weekOffset();
+    return offset !== null && offset !== 0 ? '回到本周' : '回到今天';
+  }
+  private taskStatus(): PlanningTaskStatus { return planningTaskStatus(this.overview.tasks, this.overview.due_today); }
+  private toggleCompletedVisibility(): void { this.selectTaskFilter(this.taskFilter === 'pending' ? 'all' : 'pending'); }
+  private tasksEmptyMessage(): string {
+    if (this.overview.tasks.length === 0) { return '还没有待办，可用上方「添加待办」记下来。'; }
+    const status = this.taskStatus();
+    return this.taskFilter === 'pending' && status.total > 0 && status.open === 0 && this.queryText.trim().length === 0 &&
+      this.queryDateMode === 'all' ? '待办都完成了，休息一下吧' : '没有符合当前条件的待办。';
   }
 
   private selectDay(date: string): void {
@@ -698,7 +723,8 @@ export struct PlanCenterPage {
         detail += `${detail.length > 0 ? ' · ' : ''}跨日完整时段 ${row.date} ${row.startTime} 至 ${row.endDate} ${row.endTime}`;
       }
       return { key: row.id, kind: row.kind === 'course' ? '课程' : '任务', time: `${start}–${end}`, title: row.title,
-        detail: detail, taskId: row.taskId ?? '', completed: row.done, courseRef: row.courseRef };
+        detail: detail, taskId: row.taskId ?? '', completed: row.done, courseRef: row.courseRef,
+        phase: planningCoursePhase(row, this.clockMs) };
     });
   }
   private dayTimeline(): PlanningTimelineItem[] { return this.timelineFor(this.selectedDate); }
@@ -1261,15 +1287,22 @@ export struct PlanCenterPage {
       Button({ type: ButtonType.Normal }) {
         Row({ space: 12 }) {
           Column({ space: 3 }) {
-            Text(item.time.split('–')[0]).fontSize(16).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
+            Text(item.time.split('–')[0]).fontSize(16).fontWeight(item.phase === 'ongoing' ? FontWeight.Bold : FontWeight.Medium)
+              .fontColor(item.phase === 'ongoing' ? this.palette.accent : this.palette.ink)
             Text(item.time.split('–')[1]).fontSize(12).fontColor(this.palette.secondary)
               .width('100%').wordBreak(WordBreak.BREAK_WORD)
           }.width(70).alignItems(HorizontalAlign.Start)
           Column({ space: 4 }) {
-            Text(item.title).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
-              .width('100%').wordBreak(WordBreak.BREAK_WORD)
-              .decoration({ type: item.completed ? TextDecorationType.LineThrough : TextDecorationType.None })
-            Text(`${item.kind}${item.completed ? ' · 已完成' : ''}${item.detail.length > 0 ? ` · ${item.detail}` : ' · 未设置地点'}`)
+            Row({ space: 6 }) {
+              Text(item.title).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
+                .layoutWeight(1).wordBreak(WordBreak.BREAK_WORD)
+                .decoration({ type: item.completed ? TextDecorationType.LineThrough : TextDecorationType.None })
+              if (item.phase === 'ongoing') {
+                Text('进行中').fontSize(12).fontWeight(FontWeight.Medium).fontColor(this.palette.onAccent)
+                  .padding({ left: 8, right: 8, top: 2, bottom: 2 }).backgroundColor(this.palette.accent).borderRadius(9)
+              }
+            }.width('100%').alignItems(VerticalAlign.Top)
+            Text(`${item.phase === 'finished' ? '已结束 · ' : ''}${item.kind}${item.completed ? ' · 已完成' : ''}${item.detail.length > 0 ? ` · ${item.detail}` : ' · 未设置地点'}`)
               .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').wordBreak(WordBreak.BREAK_WORD)
             ForEach(this.tasksForId(item.taskId), (task: PlanningTask) => {
               if (this.overlapLabel(task).length > 0) {
@@ -1281,9 +1314,10 @@ export struct PlanCenterPage {
         }.width('100%').alignItems(VerticalAlign.Top)
       }.layoutWeight(1).constraintSize({ minHeight: 56 }).padding({ top: 12, bottom: 12 })
         .backgroundColor(Color.Transparent).borderRadius(this.palette.controlRadius)
-        .accessibilityText(`${item.kind}详情：${item.title}，${item.time}`).onClick(() => this.openTimeline(item))
+        .accessibilityText(`${item.kind}详情：${item.title}，${item.time}${item.phase === 'finished' ? '，已结束' : item.phase === 'ongoing' ? '，进行中' : ''}`)
+        .onClick(() => this.openTimeline(item))
       ForEach(this.tasksForId(item.taskId), (task: PlanningTask) => { this.TaskCheck(task) }, (task: PlanningTask) => task.task_id)
-    }.width('100%').alignItems(VerticalAlign.Top)
+    }.width('100%').alignItems(VerticalAlign.Top).opacity(item.phase === 'finished' ? 0.55 : 1)
   }
 
   @Builder
@@ -1299,7 +1333,7 @@ export struct PlanCenterPage {
         ForEach(this.dayTimeline(), (item: PlanningTimelineItem, index: number) => {
           if (index > 0) { Divider().color(this.palette.line) }
           this.TimelineRow(item)
-        }, (item: PlanningTimelineItem) => `${item.key}-${this.planningRevision}`)
+        }, (item: PlanningTimelineItem) => `${item.key}-${this.planningRevision}-${item.phase}`)
         if (this.allDayTasks().length > 0) {
           Text('全天').fontSize(this.palette.metaSize).fontWeight(FontWeight.Medium).fontColor(this.palette.secondary)
             .width('100%').padding({ top: 8 })
@@ -1335,7 +1369,7 @@ export struct PlanCenterPage {
           ForEach(this.timelineFor(day.date), (item: PlanningTimelineItem) => {
             this.TimelineRow(item)
             Divider().color(this.palette.line)
-          }, (item: PlanningTimelineItem) => `${item.key}-${this.planningRevision}`)
+          }, (item: PlanningTimelineItem) => `${item.key}-${this.planningRevision}-${item.phase}`)
           if (day.allDay.length > 0) {
             Text('全天').fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
             ForEach(day.allDay, (task: PlanningTask) => { this.TaskRow(task) }, (task: PlanningTask) => `${task.task_id}-${this.planningRevision}`)
@@ -1867,9 +1901,28 @@ export struct PlanCenterPage {
         .onClick(() => animateTo({ duration: AppTheme.motion(180), curve: Curve.EaseOut }, () => this.taskFiltersExpanded = !this.taskFiltersExpanded))
       }.width('100%')
       if (this.planningState === 'ready') {
-        Text(this.querySummary().length > 0 ? `${this.querySummary()} · ${this.queryResult().matched} 项` :
-          `${this.queryResult().matched} 项待办`)
-          .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').wordBreak(WordBreak.BREAK_WORD)
+        Row({ space: 10 }) {
+          Text(this.taskStatus().caption).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium)
+            .fontColor(this.taskStatus().total > 0 && this.taskStatus().open === 0 ? this.palette.success : this.palette.ink)
+            .layoutWeight(1).wordBreak(WordBreak.BREAK_WORD)
+          if (this.taskStatus().total > 0) {
+            if (this.taskStatus().open === 0) {
+              Stack() {
+                AppIcon({ name: 'check', iconSize: 16, color: this.palette.success })
+              }.width(30).height(30).backgroundColor(this.palette.successSoft).borderRadius(15)
+                .accessibilityText('待办已全部完成')
+            } else {
+              Progress({ value: this.taskStatus().done, total: this.taskStatus().total, type: ProgressType.Ring })
+                .width(30).height(30).color(this.palette.accent).backgroundColor(this.palette.field)
+                .style({ strokeWidth: 3 })
+                .accessibilityText(`已完成 ${this.taskStatus().done} 项，共 ${this.taskStatus().total} 项`)
+            }
+          }
+        }.width('100%')
+        if (this.querySummary().length > 0) {
+          Text(`${this.querySummary()} · ${this.queryResult().matched} 项`)
+            .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').wordBreak(WordBreak.BREAK_WORD)
+        }
       }
       if (this.taskFiltersExpanded) {
       Column({ space: 12 }) {
@@ -1911,7 +1964,7 @@ export struct PlanCenterPage {
           .fontSize(this.palette.metaSize).fontColor(this.palette.warning).width('100%').wordBreak(WordBreak.BREAK_WORD)
       }
       if (this.filteredTasks().length === 0 && this.planningState === 'ready' && this.queryResult().valid) {
-        Text(this.overview.tasks.length === 0 ? '还没有待办，可用上方「添加待办」记下来。' : '没有符合当前条件的待办。')
+        Text(this.tasksEmptyMessage())
           .fontSize(this.palette.bodySize).fontColor(this.palette.secondary).width('100%')
           .padding(this.palette.cardInset).backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
       }
@@ -1922,6 +1975,17 @@ export struct PlanCenterPage {
           Button('上一页').layoutWeight(1).constraintSize({ minHeight: 44 }).fontSize(this.palette.bodySize).fontColor(this.palette.accent).backgroundColor(this.palette.accentSoft).borderRadius(this.palette.controlRadius).enabled(this.currentQueryPage() > 0).onClick(() => this.moveQueryPage(-1))
           Button('下一页').layoutWeight(1).constraintSize({ minHeight: 44 }).fontSize(this.palette.bodySize).fontColor(this.palette.accent).backgroundColor(this.palette.accentSoft).borderRadius(this.palette.controlRadius).enabled((this.currentQueryPage() + 1) * 20 < this.filteredTasks().length).onClick(() => this.moveQueryPage(1))
         }.width('100%')
+      }
+      if (this.planningState === 'ready' && this.taskStatus().done > 0 && ['all', 'pending'].includes(this.taskFilter)) {
+        Button({ type: ButtonType.Capsule }) {
+          Row({ space: 6 }) {
+            AppIcon({ name: 'check', iconSize: 15, color: this.palette.success })
+            Text(this.taskFilter === 'pending' ? `查看已完成 ${this.taskStatus().done} 项` : `收起已完成 ${this.taskStatus().done} 项`)
+              .fontSize(this.palette.metaSize).fontWeight(FontWeight.Medium).fontColor(this.palette.success)
+          }
+        }.constraintSize({ minHeight: 40 }).padding({ left: 14, right: 14 }).backgroundColor(this.palette.successSoft)
+          .accessibilityText(this.taskFilter === 'pending' ? '显示已完成的待办' : '隐藏已完成的待办')
+          .onClick(() => this.toggleCompletedVisibility())
       }
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -1961,6 +2025,11 @@ export struct PlanCenterPage {
           .onClick(() => this.openWeekDay(day.date))
       }, (day: CalendarDay) => `${day.key}-${day.courseCount}-${day.taskCount}-${this.selectedDate}`)
     }.width('100%').padding(3).backgroundColor(this.palette.field).borderRadius(15)
+    // Swipe left for next week, right for previous week; taps on a day still select that day.
+    .gesture(PanGesture({ direction: PanDirection.Horizontal, distance: 24 })
+      .onActionEnd((event: GestureEvent) => {
+        if (Math.abs(event.offsetX) > 50) { this.moveWeek(event.offsetX < 0 ? 1 : -1); }
+      }))
   }
 
   @Builder
@@ -1973,9 +2042,15 @@ export struct PlanCenterPage {
           }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight).padding(0)
             .backgroundColor(Color.Transparent).accessibilityText('上一周')
             .onClick(() => this.moveWeek(-1))
-          Text(`${this.week().startDate.substring(5)} 至 ${this.week().endDate.substring(5)}`)
-            .layoutWeight(1).fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Bold)
-            .fontColor(this.palette.ink).textAlign(TextAlign.Center)
+          Column({ space: 1 }) {
+            Text(`${this.week().startDate.substring(5)} 至 ${this.week().endDate.substring(5)}`)
+              .fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Bold)
+              .fontColor(this.palette.ink).textAlign(TextAlign.Center)
+            if (this.weekRelation().length > 0) {
+              Text(this.weekRelation()).fontSize(12)
+                .fontColor(this.weekOffset() === 0 ? this.palette.secondary : this.palette.accent).textAlign(TextAlign.Center)
+            }
+          }.layoutWeight(1).alignItems(HorizontalAlign.Center)
           Button({ type: ButtonType.Normal }) {
             AppIcon({ name: 'chevron', iconSize: 18, color: this.palette.accent })
           }.width(MobileRootLayout.controlHeight).height(MobileRootLayout.controlHeight).padding(0)
@@ -1988,9 +2063,12 @@ export struct PlanCenterPage {
             this.ScheduleModeButton('当天', 'day')
             this.ScheduleModeButton('整周', 'week')
           }.layoutWeight(1).padding(2).backgroundColor(this.palette.field).borderRadius(12)
-          Button('回到今天').constraintSize({ minHeight: MobileRootLayout.controlHeight }).fontSize(13).padding({ left: 5, right: 5 })
-            .fontColor(this.palette.accent).backgroundColor(Color.Transparent)
-            .onClick(() => this.openWeekDay(this.relativeDate(0)))
+          if (this.selectedDate !== this.relativeDate(0)) {
+            Button(this.returnLabel()).constraintSize({ minHeight: MobileRootLayout.controlHeight }).fontSize(13).padding({ left: 5, right: 5 })
+              .fontColor(this.palette.accent).backgroundColor(Color.Transparent)
+              .accessibilityText(`${this.returnLabel()}，选中今天`)
+              .onClick(() => this.openWeekDay(this.relativeDate(0)))
+          }
           Button(this.calendarExpanded ? '收起月历' : '月历').constraintSize({ minHeight: MobileRootLayout.controlHeight })
             .fontSize(13).fontColor(this.palette.accent).padding({ left: 8, right: 8 })
             .backgroundColor(this.palette.accentSoft).borderRadius(this.palette.controlRadius).onClick(() => this.toggleCalendar())

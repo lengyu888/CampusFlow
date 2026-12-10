@@ -18,7 +18,7 @@ import { TodayGroups, FreeWindowResult, partitionToday, findFreeWindow } from '.
 import { AppTheme } from '../theme/AppTheme';
 import { MobileRootLayout } from '../theme/MobileRootLayout';
 import { ThemePalette, themePalette } from '../theme/ThemePalette';
-import { AgendaRow, DailyAgenda, buildDailyAgenda, labelNext, shanghaiDate, shanghaiTime } from '../utils/DailyAgenda';
+import { AgendaRow, DailyAgenda, TomorrowPreview, buildDailyAgenda, buildTomorrowPreview, courseProgressLabel, isEveningAt, labelNext, shanghaiDate, shanghaiTime } from '../utils/DailyAgenda';
 
 @Component
 export struct HomePage {
@@ -124,6 +124,24 @@ export struct HomePage {
   private todayCourseCount(): string {
     if (this.coursePhase !== 'ready') { return '—'; }
     return `${this.agenda().rows.filter((row: AgendaRow) => row.kind === 'course').length}`;
+  }
+
+  private courseMetricLabel(): string {
+    return this.coursePhase === 'ready' ? courseProgressLabel(this.agenda().rows, this.nowMs) : '今日课程';
+  }
+
+  private tomorrow(): TomorrowPreview { return buildTomorrowPreview(this.courses, this.overview.tasks, this.nowMs); }
+
+  /** 晚上，或今天已没有待进行的定时安排时，预告明天。 */
+  private showsTomorrow(): boolean {
+    if (this.coursePhase !== 'ready' || this.taskPhase !== 'ready') { return false; }
+    return isEveningAt(this.nowMs) || this.groups().upcoming.every((row: AgendaRow) => row.done);
+  }
+
+  private tomorrowLabel(): string {
+    const date = this.tomorrow().date;
+    const day = new Date(`${date}T12:00:00+08:00`).getUTCDay();
+    return `明天 · ${Number(date.substring(5, 7))}月${Number(date.substring(8, 10))}日 周${['日', '一', '二', '三', '四', '五', '六'][day]}`;
   }
 
   private todayTaskProgress(): string {
@@ -631,7 +649,7 @@ export struct HomePage {
   }
 
   @Builder
-  private Metric(name: string, value: () => string, icon: string, tone: () => string, action: () => void) {
+  private Metric(name: () => string, value: () => string, icon: string, tone: () => string, action: () => void) {
     Button({ type: ButtonType.Normal }) {
       Column({ space: 8 }) {
         Row() {
@@ -640,7 +658,7 @@ export struct HomePage {
           .backgroundColor(icon === 'book' ? this.palette.courseSoft : icon === 'clock' ? this.palette.successSoft : this.palette.accentSoft)
         Text(value()).fontSize(28).fontWeight(FontWeight.Regular).fontColor(this.palette.ink)
           .maxLines(1).minFontSize(18).maxFontSize(28)
-        Text(name).fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.palette.secondary).width('100%').textAlign(TextAlign.Start)
+        Text(name()).fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.palette.secondary).width('100%').textAlign(TextAlign.Start)
           .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
       }.width('100%').alignItems(HorizontalAlign.Start)
     }.layoutWeight(1).constraintSize({ minHeight: 100 }).padding({ left: 13, right: 11, top: 12, bottom: 12 })
@@ -648,7 +666,41 @@ export struct HomePage {
       .border({ width: 0.5, color: this.palette.line })
       .shadow({ radius: 12, color: this.palette.shadowSoft, offsetX: 0, offsetY: 3 })
       .clickEffect({ level: ClickEffectLevel.LIGHT, scale: 0.96 })
-      .accessibilityText(`${name}，${value() === '—' ? '尚未读取' : value()}`).onClick(() => action())
+      .accessibilityText(`${name()}，${value() === '—' ? '尚未读取' : value()}`).onClick(() => action())
+  }
+
+  @Builder
+  private TomorrowCard() {
+    Button({ type: ButtonType.Normal }) {
+      Column({ space: 10 }) {
+        Row({ space: 8 }) {
+          AppIcon({ name: 'sun', iconSize: 18, color: this.palette.warning })
+          Text(this.tomorrowLabel()).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium)
+            .fontColor(this.palette.ink).layoutWeight(1).maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(this.tomorrow().summary).fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
+          AppIcon({ name: 'chevron', iconSize: 13, color: this.palette.muted })
+        }.width('100%')
+        if (this.tomorrow().courses.length > 0) {
+          Row({ space: 12 }) {
+            Text(this.tomorrow().courses[0].startTime).fontSize(20).fontWeight(FontWeight.Bold).fontColor(this.palette.courseInk)
+            Column({ space: 2 }) {
+              Text(this.tomorrow().courses[0].title).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium)
+                .fontColor(this.palette.ink).width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+              Text(this.tomorrow().courses[0].location.length > 0 ? `第一节 · ${this.tomorrow().courses[0].location}` : '第一节')
+                .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
+                .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          }.width('100%')
+        } else {
+          Text(this.tomorrow().taskCount > 0 ? '明天没有课，记得留意待办时间。' : '明天没有课，也没有定时待办，可以提前安排复习。')
+            .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').wordBreak(WordBreak.BREAK_WORD)
+        }
+      }.width('100%').alignItems(HorizontalAlign.Start)
+    }.width('100%').padding(this.palette.cardInset).backgroundColor(this.palette.surface)
+      .borderRadius(this.palette.cardRadius).border({ width: 0.5, color: this.palette.line })
+      .accessibilityText(`${this.tomorrowLabel()}，${this.tomorrow().summary}${this.tomorrow().courses.length > 0 ?
+        `，第一节 ${this.tomorrow().courses[0].startTime} ${this.tomorrow().courses[0].title}` : ''}，打开计划`)
+      .onClick(() => this.onOpenPlan('tomorrow'))
   }
 
   build() {
@@ -680,9 +732,9 @@ export struct HomePage {
           }.width('100%')
         }.width('100%').alignItems(HorizontalAlign.Start)
         Row({ space: 8 }) {
-          this.Metric('今日课程', () => this.todayCourseCount(), 'book', () => this.palette.courseInk, () => this.onOpenTimetable())
-          this.Metric('今日待办', () => this.todayTaskProgress(), 'tasks', () => this.palette.accent, () => this.onOpenPlan('today-tasks'))
-          this.Metric('已逾期', () => this.overdueCount(), 'clock',
+          this.Metric(() => this.courseMetricLabel(), () => this.todayCourseCount(), 'book', () => this.palette.courseInk, () => this.onOpenTimetable())
+          this.Metric(() => '今日待办', () => this.todayTaskProgress(), 'tasks', () => this.palette.accent, () => this.onOpenPlan('today-tasks'))
+          this.Metric(() => '已逾期', () => this.overdueCount(), 'clock',
             () => this.overdueCount() === '0' ? this.palette.success : this.palette.warning, () => this.onOpenPlan('overdue-tasks'))
         }.width('100%')
         if (this.coursePhase !== 'ready' || this.taskPhase !== 'ready' ||
@@ -736,6 +788,7 @@ export struct HomePage {
             }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
           }
         }.width('100%')
+        if (this.showsTomorrow()) { this.TomorrowCard() }
         StudyToolkitCards({ baseUrl: this.baseUrl, token: this.token, refreshKey: this.refreshKey, active: this.active })
         this.FocusEntry()
         this.FreeTimeHint()

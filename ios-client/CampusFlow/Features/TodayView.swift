@@ -6,6 +6,7 @@ struct TodayView: View {
     @Environment(\.palette) private var p
 
     @State private var courses: [TimetableEntry] = []
+    @State private var allCourses: [TimetableEntry] = []
     @State private var overview = PlanningOverview.empty
     @State private var weather: WeatherForecast?
     @State private var loading = true
@@ -34,6 +35,7 @@ struct TodayView: View {
                         summaryStrip
                         if let next = agenda.next { NextUpCard(item: next) }
                         timeline
+                        tomorrowPreview
                         unscheduled
                         goals
                         StudyGlanceSection()
@@ -87,7 +89,7 @@ struct TodayView: View {
         let todayTasks = agenda.timed.filter { !$0.isCourse }
         let done = todayTasks.filter { $0.done }.count
         return HStack(spacing: 10) {
-            StatTile(value: "\(courses.count)", label: "节课程", symbol: "book.closed.fill", tint: p.courseTint)
+            StatTile(value: "\(courses.count)", label: courseProgressLabel, symbol: "book.closed.fill", tint: p.courseTint)
             StatTile(value: "\(done)/\(todayTasks.count)", label: "今日待办", symbol: "checklist", tint: p.accent)
             let overdue = overview.tasks.filter(\.isOverdue).count
             StatTile(value: "\(overdue)", label: "已逾期", symbol: "clock.badge.exclamationmark.fill",
@@ -187,7 +189,8 @@ struct TodayView: View {
                 }
                 Divider().padding(.leading, 62)
                 ActionRow(symbol: "sparkles", title: "请助手安排", subtitle: "结合课表和待办生成计划提案") {
-                    model.askAssistant("请结合我今天的课表和待办，帮我安排今晚的学习时间")
+                    model.askAssistant(CFDate.isEvening(now) ? "请结合我今天没完成的待办和明天的课表，帮我安排今晚的学习时间"
+                                       : "请结合我今天剩下的课和待办，帮我安排今天的学习时间")
                 }
                 Divider().padding(.leading, 62)
                 ActionRow(symbol: "chart.bar.doc.horizontal", title: "日 / 周回看", subtitle: "完成情况与专注时长", tint: p.courseTint) {
@@ -215,6 +218,59 @@ struct TodayView: View {
         }
     }
 
+    // MARK: 明日预告
+
+    /// 今天的定时安排都已过去，或已到晚上时，预告明天的课和定时待办。
+    private var showsTomorrow: Bool {
+        CFDate.isEvening(now) || agenda.upcoming.allSatisfy(\.done)
+    }
+
+    private var courseProgressLabel: String {
+        guard !courses.isEmpty else { return "节课程" }
+        let finished = courses.filter { c in
+            guard let end = CFDate.combine(day: c.date, time: c.endTime) else { return false }
+            return end <= now
+        }.count
+        if finished == courses.count { return "节课已上完" }
+        return finished == 0 ? "节课程" : "还剩 \(courses.count - finished) 节"
+    }
+
+    @ViewBuilder
+    private var tomorrowPreview: some View {
+        if showsTomorrow {
+            let preview = TomorrowPreview(courses: allCourses, tasks: overview.tasks, now: now)
+            Button { model.tab = .plan } label: {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "sunrise.fill").foregroundStyle(p.warning)
+                        Text("明天 · \(CFDate.title(preview.date))").font(.subheadline.weight(.semibold)).foregroundStyle(p.ink)
+                        Spacer()
+                        Text(preview.summary).font(.footnote).foregroundStyle(p.secondary)
+                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(p.outline)
+                    }
+                    if let first = preview.courses.first {
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(first.startTime).font(.title3.weight(.bold).monospacedDigit()).foregroundStyle(p.courseTint)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(first.title).font(.body.weight(.medium)).foregroundStyle(p.ink).lineLimit(1)
+                                Text(["第一节", first.location].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(p.secondary).lineLimit(1)
+                            }
+                        }
+                    } else {
+                        Text(preview.tasks.isEmpty ? "明天没有课，也没有定时待办，可以提前安排复习。" : "明天没有课，记得留意待办时间。")
+                            .font(.footnote).foregroundStyle(p.secondary)
+                    }
+                }
+                .padding(p.cardInset)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(p.surface, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("明天\(preview.summary)\(preview.courses.first.map { "，第一节 \($0.startTime) \($0.title)" } ?? "")，打开计划")
+        }
+    }
+
     // MARK: 数据
 
     private var agenda: Agenda { Agenda(courses: courses, tasks: overview.tasks, now: now) }
@@ -226,12 +282,39 @@ struct TodayView: View {
         async let planning = model.api.planning()
         do {
             let (t, plan) = try await (timetable, planning)
+            allCourses = t.entries
             courses = t.entries.filter { $0.date == today }.sorted { $0.startTime < $1.startTime }
             overview = plan
             error = ""
         } catch { self.error = model.handle(error) }
         weather = try? await model.api.weather(date: today)
         now = Date()
+    }
+}
+
+// MARK: - 明日预告
+
+struct TomorrowPreview {
+    var date: Date
+    var courses: [TimetableEntry]
+    var tasks: [PlanningTask]
+
+    init(courses: [TimetableEntry], tasks: [PlanningTask], now: Date) {
+        let day = CFDate.tomorrow(of: now)
+        let key = CFDate.dayString(day)
+        date = day
+        self.courses = courses.filter { $0.date == key }.sorted { $0.startTime < $1.startTime }
+        self.tasks = tasks.filter { t in
+            guard !t.isDone, let s = t.start else { return false }
+            return CFDate.calendar.isDate(s, inSameDayAs: day)
+        }
+    }
+
+    var summary: String {
+        var parts: [String] = []
+        if !courses.isEmpty { parts.append("\(courses.count) 节课") }
+        if !tasks.isEmpty { parts.append("\(tasks.count) 项待办") }
+        return parts.isEmpty ? "暂无安排" : parts.joined(separator: " · ")
     }
 }
 

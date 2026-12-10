@@ -2,7 +2,7 @@ import { HistoryMessage, SessionSummary, PendingAction, PendingMilestonePreview,
 import { CampusFlowApi } from '../services/CampusFlowApi';
 import { localDrafts } from '../services/LocalDrafts';
 import { DraftLease, DraftRecord, DraftOperation, AssistantDraft, DraftRunRequest, DraftSaveState, DraftKey, assistantDraftKey } from '../utils/DraftStore';
-import { shanghaiDate } from '../utils/DailyAgenda';
+import { isEveningAt, shanghaiDate } from '../utils/DailyAgenda';
 import { localHistory } from '../services/LocalHistory';
 import { MessageContent } from '../components/MessageContent';
 import { InfoDisclosure } from '../components/InfoDisclosure';
@@ -2334,8 +2334,13 @@ export struct AgentPage {
         }.layoutWeight(1).alignItems(HorizontalAlign.Start)
       }.width('100%').padding({ top: 4, bottom: 2 })
       Column() {
-        this.suggestion('安排一次复习', '按今日课程空档生成待确认提案', 'calendar', this.palette.accent, this.palette.accentSoft,
-          '根据我今天的课程和待办，找一段合适的空闲时间安排复习，先生成待确认的提案。')
+        if (isEveningAt(Date.now())) {
+          this.suggestion('准备明天', '看明天的课，安排今晚复习', 'calendar', this.palette.accent, this.palette.accentSoft,
+            '请结合我明天的课程和今天还没完成的待办，帮我安排今晚的复习时间，先生成待确认的提案。')
+        } else {
+          this.suggestion('安排一次复习', '按今日课程空档生成待确认提案', 'calendar', this.palette.accent, this.palette.accentSoft,
+            '根据我今天的课程和待办，找一段合适的空闲时间安排复习，先生成待确认的提案。')
+        }
         Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 62, right: 14 })
         this.suggestion('制定一周复习计划', '拆解近期里程碑、时段与提醒', 'skills', this.palette.courseInk, this.palette.courseSoft,
           '结合我的近期课程，帮我制定一周复习计划，分解为里程碑和待办，先生成提案。')

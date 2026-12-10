@@ -10,7 +10,8 @@ const url = source => `data:text/javascript;base64,${Buffer.from(stripTypeScript
 const dailyUrl = url(read('DailyAgenda'));
 const overviewUrl = url(`import {buildDailyAgenda,shanghaiDate,validDate,timestamp,courseTimestamp,allDayDate} from '${dailyUrl}';\n${read('PlanningOverview')}`);
 const { filterPlanningTasks, buildPlanningWeek, resolvePlanningCourse, validPlanningTimetable,
-  dailyPlannedLoad, projectPlanningCandidate } = await import(overviewUrl);
+  dailyPlannedLoad, projectPlanningCandidate, planningWeekOffset, planningWeekLabel, shiftPlanningWeek,
+  planningCoursePhase, planningTaskStatus } = await import(overviewUrl);
 const revision = 'a'.repeat(64);
 const date = '2026-10-19';
 const course = (change = {}) => ({ date, title: '操作系统', start_time: '08:00', end_time: '09:40',
@@ -209,4 +210,40 @@ test('all query/week/load results are identical across device timezones for offs
   assert.equal(new Set(results).size, 1);
   const [filtered, week, load] = JSON.parse(results[0]);
   assert.equal(filtered.matched, 2); assert.equal(week.startDate, date); assert.equal(load.taskMinutes, 120 + 0.123 / 60);
+});
+
+test('week offset, label and shift use Shanghai Monday weeks and return to today in the current week', () => {
+  // 2026-10-19 is a Monday; 2026-10-25 is that week's Sunday.
+  assert.equal(planningWeekOffset('2026-10-25', '2026-10-19'), 0);
+  assert.equal(planningWeekOffset('2026-10-26', '2026-10-21'), 1);
+  assert.equal(planningWeekOffset('2026-10-18', '2026-10-19'), -1);
+  assert.equal(planningWeekOffset('2026-11-09', '2026-10-19'), 3);
+  assert.equal(planningWeekOffset('坏日期', '2026-10-19'), null);
+  assert.deepEqual([0, 1, -1, 3, -2, null].map(planningWeekLabel), ['本周', '下周', '上周', '3 周后', '2 周前', '']);
+  assert.equal(shiftPlanningWeek('2026-10-20', '2026-10-22', 1), '2026-10-27');
+  assert.equal(shiftPlanningWeek('2026-10-27', '2026-10-22', -1), '2026-10-22');
+  assert.equal(shiftPlanningWeek('2026-12-29', '2026-10-22', 1), '2027-01-05');
+  assert.equal(shiftPlanningWeek('坏日期', '2026-10-22', 1), '坏日期');
+});
+
+test('only today\'s courses get finished or ongoing phases', () => {
+  const week = buildPlanningWeek([course(), course({ title: '编译原理', start_time: '10:00', end_time: '11:40' }),
+    course({ date: '2026-10-20', title: '明天的课' })], revision, [task()], date);
+  const rows = week.days.flatMap(day => day.rows);
+  const phase = (title, time) => planningCoursePhase(rows.find(row => row.title === title), Date.parse(stamp(time)));
+  assert.equal(phase('操作系统', '07:59'), '');
+  assert.equal(phase('操作系统', '08:00'), 'ongoing');
+  assert.equal(phase('操作系统', '09:40'), 'finished');
+  assert.equal(phase('编译原理', '09:40'), '');
+  assert.equal(phase('明天的课', '09:00'), '');
+  assert.equal(planningCoursePhase(rows.find(row => row.kind === 'task'), Date.parse(stamp('10:30'))), '');
+});
+
+test('task status caption distinguishes empty, open and all-done lists', () => {
+  assert.deepEqual(planningTaskStatus([], 0), { total: 0, done: 0, open: 0, caption: '还没有待办 · 课表和目标都在这里' });
+  assert.equal(planningTaskStatus([task(), task({ task_id: 'b', status: 'completed' })], 0).caption, '还有 1 项未完成');
+  assert.equal(planningTaskStatus([task(), task({ task_id: 'b' })], 1).caption, '还有 2 项未完成 · 今天到期 1');
+  const done = planningTaskStatus([task({ status: 'completed' }), task({ task_id: 'b', status: 'completed' }),
+    task({ task_id: 'c', status: 'archived' })], 0);
+  assert.deepEqual(done, { total: 2, done: 2, open: 0, caption: '2 项全部完成' });
 });
