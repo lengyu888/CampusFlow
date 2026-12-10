@@ -16,6 +16,19 @@ struct Card<Content: View>: View {
     }
 }
 
+/// 编辑表单统一使用主题画布与卡片色。系统 Form 在深色下行背景是中性灰，
+/// 与夜幕黑的蓝黑卡片不一致；这里把每行背景换成 palette.surface。
+struct ThemedForm<Content: View>: View {
+    @Environment(\.palette) private var p
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Form { Group { content }.listRowBackground(p.surface) }
+            .scrollContentBackground(.hidden)
+            .background(p.canvas.ignoresSafeArea())
+    }
+}
+
 struct SectionHeader: View {
     @Environment(\.palette) private var p
     var title: String

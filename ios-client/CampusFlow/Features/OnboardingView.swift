@@ -209,10 +209,24 @@ struct OnboardingView: View {
     }
 }
 
+/// 当天课程所处的阶段；只在查看“今天”时传入，其余日期为 nil。
+enum CoursePhase { case upcoming, ongoing, finished }
+
+extension TimetableEntry {
+    func phase(at now: Date = Date()) -> CoursePhase? {
+        guard let start = CFDate.combine(day: date, time: startTime),
+              let end = CFDate.combine(day: date, time: endTime),
+              CFDate.isToday(start) else { return nil }
+        if now >= end { return .finished }
+        return now >= start ? .ongoing : .upcoming
+    }
+}
+
 struct CourseRow: View {
     @Environment(\.palette) private var p
     var entry: TimetableEntry
     var showDate = false
+    var phase: CoursePhase? = nil
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .trailing, spacing: 2) {
@@ -220,7 +234,8 @@ struct CourseRow: View {
                 Text(entry.endTime).font(.caption.monospacedDigit()).foregroundStyle(p.secondary)
             }
             .frame(width: 46)
-            RoundedRectangle(cornerRadius: 2).fill(p.courseTint).frame(width: 3, height: 34)
+            RoundedRectangle(cornerRadius: 2).fill(phase == .finished ? p.outline : p.courseTint)
+                .frame(width: phase == .ongoing ? 4 : 3, height: 34)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title).font(.body).foregroundStyle(p.ink)
                 let meta = [showDate ? CFDate.day(entry.date).map { CFDate.monthDayFormatter.string(from: $0) } : nil,
@@ -229,7 +244,15 @@ struct CourseRow: View {
                 if !meta.isEmpty { Text(meta.joined(separator: " · ")).font(.caption).foregroundStyle(p.secondary) }
             }
             Spacer()
+            if phase == .ongoing {
+                Pill(text: "进行中", tint: p.courseTint)
+            } else if phase == .finished {
+                Text("已结束").font(.caption).foregroundStyle(p.outline)
+            }
         }
+        // 已经上完的课淡一些，视线自然落到接下来的课上。
+        .opacity(phase == .finished ? 0.55 : 1)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -250,7 +273,7 @@ struct CourseEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField("课程名称", text: $title)
                     TextField("上课地点（可选）", text: $location)

@@ -148,7 +148,7 @@ struct TaskEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField("想做什么？如：复习线性代数第三章", text: $title, axis: .vertical)
                         .focused($focused).lineLimit(1...3)

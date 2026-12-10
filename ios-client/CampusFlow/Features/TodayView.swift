@@ -380,12 +380,15 @@ struct NextUpCard: View {
     @Environment(\.palette) private var p
     var item: AgendaItem
 
-    private var countdown: String {
-        let now = Date()
+    private func countdown(at now: Date) -> String {
         if item.contains(now), let end = item.end { return "进行中 · 还剩 \(max(1, Int(end.timeIntervalSince(now) / 60))) 分钟" }
-        let minutes = Int(item.start.timeIntervalSince(now) / 60)
-        if minutes < 0 { return "已开始" }
+        let seconds = item.start.timeIntervalSince(now)
+        if seconds < 0 { return "已开始" }
+        // 向上取整，避免开课前几十秒显示“0 分钟后开始”。
+        let minutes = Int((seconds / 60).rounded(.up))
+        if minutes <= 1 { return "马上开始" }
         if minutes < 60 { return "\(minutes) 分钟后开始" }
+        if minutes % 60 == 0 { return "\(minutes / 60) 小时后开始" }
         return "\(minutes / 60) 小时 \(minutes % 60) 分后开始"
     }
 
@@ -396,9 +399,13 @@ struct NextUpCard: View {
                 Image(systemName: item.isCourse ? "book.closed.fill" : "checklist")
                 Text(item.isCourse ? "接下来 · 课程" : "接下来 · 待办")
                 Spacer(minLength: 8)
-                Text(countdown).foregroundStyle(tint)
-                    .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(p.isDark ? p.canvas : .white, in: Capsule())
+                // 每分钟刷新一次，停留在今日页时倒计时也会走。
+                TimelineView(.everyMinute) { context in
+                    Text(countdown(at: context.date)).foregroundStyle(tint)
+                        .contentTransition(.numericText())
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(p.isDark ? p.canvas : .white, in: Capsule())
+                }
             }
             .font(.caption.weight(.semibold)).foregroundStyle(p.onHero.opacity(0.9))
             Text(item.title).font(.title2.weight(.bold)).foregroundStyle(p.onHero).lineLimit(2)

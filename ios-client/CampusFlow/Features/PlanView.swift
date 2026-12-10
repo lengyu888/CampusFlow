@@ -70,19 +70,45 @@ struct PlanView: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("计划").font(.system(size: 34, weight: .bold)).foregroundStyle(p.ink)
-                Text("\(overview.completedTasks)/\(overview.totalTasks) 项已完成 · 今日到期 \(overview.dueToday)")
+                Text(headerCaption)
                     .font(.subheadline).foregroundStyle(p.secondary)
+                    .contentTransition(.numericText())
             }
             Spacer()
-            ZStack {
-                ProgressRing(progress: Double(overview.progress) / 100, lineWidth: 5)
-                Text("\(overview.progress)%").font(.caption2.weight(.bold)).foregroundStyle(p.accent)
+            // 没有待办时，0% 圆环只会让人误以为“落后了”，所以不显示。
+            if overview.totalTasks > 0 {
+                ZStack {
+                    ProgressRing(progress: Double(overview.progress) / 100, lineWidth: 5)
+                    if overview.progress >= 100 {
+                        // “100%” 在 44pt 圆环里太挤，全部完成时换成对勾。
+                        Image(systemName: "checkmark").font(.system(size: 16, weight: .bold)).foregroundStyle(p.success)
+                            .transition(.scale.combined(with: .opacity))
+                    } else {
+                        Text("\(overview.progress)%").font(.caption2.weight(.bold)).foregroundStyle(p.accent)
+                            .contentTransition(.numericText())
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("待办完成 \(overview.progress)%")
+                .transition(.scale.combined(with: .opacity))
             }
-            .frame(width: 44, height: 44)
             ProfileButton()
         }
         .padding(.top, 8)
     }
+
+    private var headerCaption: String {
+        if overview.totalTasks == 0 { return loading ? "正在同步待办…" : "还没有待办 · 课表和目标都在这里" }
+        let open = overview.totalTasks - overview.completedTasks
+        if open == 0 { return "\(overview.totalTasks) 项全部完成" }
+        var text = "还有 \(open) 项未完成"
+        if overview.dueToday > 0 { text += " · 今天到期 \(overview.dueToday)" }
+        return text
+    }
+
+    private var doneCount: Int { overview.tasks.filter(\.isDone).count }
+    private var openCount: Int { overview.tasks.count - doneCount }
 
     // MARK: 待办
 
@@ -118,11 +144,12 @@ struct PlanView: View {
                 Button { captureOpen = true } label: { Label("记一件事", systemImage: "plus") }.buttonStyle(SoftButtonStyle())
                 Button { model.askAssistant("帮我把未安排的待办排进本周空档") } label: { Label("请助手排期", systemImage: "sparkles") }
                     .buttonStyle(SoftButtonStyle(tint: p.courseTint))
-                Spacer()
-                Toggle("已完成", isOn: $showDone.animation(model.animation)).toggleStyle(.button).font(.footnote).tint(p.success)
+                Spacer(minLength: 0)
             }
             if overview.tasks.isEmpty && !loading {
                 EmptyHint(symbol: "checklist", text: "还没有待办，记下第一件事吧")
+            } else if openCount == 0 && !loading {
+                EmptyHint(symbol: "checkmark.seal", text: "待办都完成了，休息一下吧")
             }
             ForEach(groups) { group in
                 VStack(alignment: .leading, spacing: 8) {
@@ -142,8 +169,30 @@ struct PlanView: View {
                     }
                 }
             }
-            Text("长按待办可开始专注、请助手安排或删除。").font(.caption).foregroundStyle(p.outline).padding(.horizontal, 4)
+            if doneCount > 0 { doneToggle }
+            if openCount > 0 {
+                Text("长按待办可开始专注、请助手安排或删除。").font(.caption).foregroundStyle(p.outline).padding(.horizontal, 4)
+            }
         }
+    }
+
+    /// 已完成事项默认收起；用一个带数量的按钮展开，比原来的“已完成”开关更容易看出能点。
+    private var doneToggle: some View {
+        Button {
+            withAnimation(model.animation) { showDone.toggle() }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: showDone ? "chevron.up" : "checkmark.circle")
+                Text(showDone ? "收起已完成" : "查看已完成 \(doneCount) 项")
+            }
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(p.success)
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(p.successSoft, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+        .sensoryFeedback(.selection, trigger: showDone)
     }
 
     @ViewBuilder
@@ -212,13 +261,27 @@ struct PlanView: View {
         let dayEntries = entries.filter { $0.date == dayString }.sorted { $0.startTime < $1.startTime }
         return VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Button { weekOffset -= 1; selectedDay = weekDays[0] } label: { Image(systemName: "chevron.left") }
+                Button { shiftWeek(-1) } label: {
+                    Image(systemName: "chevron.left").frame(width: 36, height: 36).contentShape(Rectangle())
+                }
+                .accessibilityLabel("上一周")
                 Spacer()
-                Text(weekOffset == 0 ? "本周" : weekOffset == 1 ? "下周" : weekOffset == -1 ? "上周" :
-                        "\(CFDate.monthDayFormatter.string(from: weekDays[0])) 起")
-                    .font(.headline).foregroundStyle(p.ink)
+                VStack(spacing: 2) {
+                    Text(weekOffset == 0 ? "本周" : weekOffset == 1 ? "下周" : weekOffset == -1 ? "上周" :
+                            "\(CFDate.monthDayFormatter.string(from: weekDays[0])) 起")
+                        .font(.headline).foregroundStyle(p.ink)
+                        .contentTransition(.numericText(value: Double(weekOffset)))
+                    if weekOffset != 0 {
+                        Button("回到本周") { backToToday() }
+                            .font(.caption.weight(.medium)).foregroundStyle(p.accent)
+                            .transition(.opacity)
+                    }
+                }
                 Spacer()
-                Button { weekOffset += 1; selectedDay = weekDays[0] } label: { Image(systemName: "chevron.right") }
+                Button { shiftWeek(1) } label: {
+                    Image(systemName: "chevron.right").frame(width: 36, height: 36).contentShape(Rectangle())
+                }
+                .accessibilityLabel("下一周")
             }
             .padding(.horizontal, 4)
             HStack(spacing: 6) {
@@ -239,6 +302,14 @@ struct PlanView: View {
                     .buttonStyle(.plain)
                 }
             }
+            // 左右滑动日期条即可切换周，和日历类应用的习惯一致。
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 24).onEnded { value in
+                guard abs(value.translation.width) > abs(value.translation.height) * 1.5,
+                      abs(value.translation.width) > 50 else { return }
+                shiftWeek(value.translation.width < 0 ? 1 : -1)
+            })
+            .sensoryFeedback(.selection, trigger: selectedDay)
             HStack {
                 Text(CFDate.title(selectedDay)).font(.subheadline.weight(.semibold)).foregroundStyle(p.secondary)
                 Spacer()
@@ -248,9 +319,10 @@ struct PlanView: View {
             if dayEntries.isEmpty {
                 EmptyHint(symbol: "cup.and.saucer", text: "这天没有课程")
             } else {
+                TimelineView(.everyMinute) { context in
                 Card(padding: 0) {
                     ForEach(dayEntries) { entry in
-                        CourseRow(entry: entry)
+                        CourseRow(entry: entry, phase: entry.phase(at: context.date))
                             .padding(.horizontal, p.cardInset).padding(.vertical, 12)
                             .contentShape(Rectangle())
                             .contextMenu {
@@ -260,10 +332,23 @@ struct PlanView: View {
                         if entry.id != dayEntries.last?.id { Divider().padding(.leading, 70) }
                     }
                 }
+                }
             }
             Text("课表共 \(entries.count) 节。长按课程可编辑或删除；保存时会核对版本，避免覆盖其他设备的修改。")
                 .font(.caption).foregroundStyle(p.outline)
         }
+    }
+
+    private func shiftWeek(_ delta: Int) {
+        withAnimation(model.animation) {
+            weekOffset += delta
+            // 回到本周时选中今天，其余周默认选周一。
+            selectedDay = weekOffset == 0 ? Date() : weekDays[0]
+        }
+    }
+
+    private func backToToday() {
+        withAnimation(model.animation) { weekOffset = 0; selectedDay = Date() }
     }
 
     // MARK: 数据

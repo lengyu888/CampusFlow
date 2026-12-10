@@ -245,7 +245,7 @@ private struct CountdownEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField("名称，例如 高数期末", text: $draft.title)
                     DatePicker("日期", selection: $draft.date, displayedComponents: .date)
@@ -263,8 +263,6 @@ private struct CountdownEditor: View {
                     Section { Button("删除这个倒数日", role: .destructive) { confirmDelete = true } }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(p.canvas.ignoresSafeArea())
             // 与其他编辑页一致：日期按北京时间显示和保存，避免设备在其他时区时日期差一天。
             .environment(\.timeZone, CFDate.zone)
             .navigationTitle(draft.existing == nil ? "添加倒数日" : "编辑倒数日")
@@ -493,7 +491,7 @@ private struct HabitEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section { TextField("习惯名称，例如 背 20 个单词", text: $draft.title) }
                 Section("颜色") {
                     HStack(spacing: 12) {
@@ -519,8 +517,6 @@ private struct HabitEditor: View {
                     Section { Button("删除这个习惯", role: .destructive) { confirmDelete = true } }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(p.canvas.ignoresSafeArea())
             .navigationTitle(draft.existing == nil ? "添加习惯" : "编辑习惯")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -758,7 +754,7 @@ private struct GradeEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField("学期，例如 大一上", text: $draft.semester)
                     if !semesters.isEmpty {
@@ -789,8 +785,6 @@ private struct GradeEditor: View {
                     Section { Button("删除这门课", role: .destructive) { confirmDelete = true } }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(p.canvas.ignoresSafeArea())
             .navigationTitle(draft.existing == nil ? "添加成绩" : "编辑成绩")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1086,7 +1080,7 @@ private struct RecallEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     TextField("课程（可选）", text: $draft.course)
                     if !choices.isEmpty {
@@ -1120,8 +1114,6 @@ private struct RecallEditor: View {
                     Section { Button("删除这张卡", role: .destructive) { confirmDelete = true } }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(p.canvas.ignoresSafeArea())
             .navigationTitle(draft.existing == nil ? "写回忆卡" : "编辑回忆卡")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

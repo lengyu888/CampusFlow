@@ -20,7 +20,7 @@ struct ProfileView: View {
     var body: some View {
         @Bindable var model = model
         NavigationStack {
-            Form {
+            ThemedForm {
                 Section {
                     HStack(spacing: 14) {
                         Avatar(name: model.user?.displayName ?? "行", size: 56)
@@ -87,8 +87,6 @@ struct ProfileView: View {
                     Button("退出登录", role: .destructive) { confirmLogout = true }
                 }
             }
-            .scrollContentBackground(.hidden)
-            .background(p.canvas.ignoresSafeArea())
             .navigationTitle("个人设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
