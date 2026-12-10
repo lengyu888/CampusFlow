@@ -2,6 +2,7 @@ import { ReviewPeriod } from '../model/ReviewModels';
 import { validCourseAcknowledgements } from '../utils/CourseReview';
 import { TaskCaptureIntent } from '../utils/TaskCaptureTypes';
 import { QuickCaptureIssue, parseQuickCapture, captureEndAt } from '../utils/QuickCaptureParser';
+import { QuickCaptureHint, quickCaptureHint } from '../utils/QuickCaptureHint';
 import { CourseAcknowledgement, CourseOverlap } from '../model/ApiModels';
 import {
   PendingAction,
@@ -1266,6 +1267,34 @@ export struct PlanCenterPage {
     if (this.active && !this.mutationBusy && !this.captureOnly) { this.onOpenReview('week', this.selectedDate); }
   }
 
+  // 边输入边识别：识别到日期时给出可点按的摘要（与 iOS「记一件事」一致），点按即执行“提取时间”。
+  @Builder
+  LiveCaptureHint(hint: QuickCaptureHint) {
+    if (hint.kind === 'candidate') {
+      Row({ space: 10 }) {
+        AppIcon({ name: 'sparkles', iconSize: 18, color: this.palette.accent })
+        Column({ space: 2 }) {
+          Text(hint.summary).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
+            .width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+          Text(hint.detail).fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
+            .width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+        }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+        Text('应用').fontSize(this.palette.metaSize).fontWeight(FontWeight.Bold).fontColor(this.palette.onAccent)
+          .padding({ left: 12, right: 12, top: 6, bottom: 6 }).backgroundColor(this.palette.accent).borderRadius(16)
+      }.width('100%').constraintSize({ minHeight: 48 }).padding({ left: 12, right: 12, top: 8, bottom: 8 })
+        .backgroundColor(this.palette.accentSoft).borderRadius(this.palette.controlRadius).margin({ top: 4 })
+        .enabled(!this.writesBlocked()).opacity(this.writesBlocked() ? 0.6 : 1)
+        .accessibilityGroup(true).accessibilityText(`${hint.summary}，应用到时间设置`)
+        .onClick(() => this.parseCapture())
+    } else if (hint.kind === 'issue') {
+      Row({ space: 6 }) {
+        AppIcon({ name: 'info', iconSize: 14, color: this.palette.secondary })
+        Text(hint.summary).fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
+          .layoutWeight(1).wordBreak(WordBreak.BREAK_WORD)
+      }.width('100%').margin({ top: 4 }).alignItems(VerticalAlign.Top)
+    }
+  }
+
   @Builder
   private SourceStatus() {
     Column({ space: 8 }) {
@@ -1672,6 +1701,9 @@ export struct PlanCenterPage {
           .backgroundColor(this.palette.field).borderRadius(this.palette.controlRadius)
           .accessibilityText('待办内容').enabled(this.recoveredDraft === null && !this.actionBlocksWrites())
           .onChange((value) => { this.title = value; this.stageTaskDraft(); })
+        if (this.captureOriginalText.length === 0) {
+          this.LiveCaptureHint(quickCaptureHint(this.title, this.draftAnchorDate || shanghaiDate(Date.now()), this.relativeDate(0)))
+        }
         if (this.captureOriginalText.length > 0) {
           Column({ space: 5 }) {
             if (this.captureOriginalText !== this.title) {

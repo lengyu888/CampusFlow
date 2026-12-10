@@ -76,6 +76,20 @@ enum CFDate {
         return short(date)
     }
 
+    static let weekdayDayFormatter = formatter("M月d日 EEE")
+
+    /// 只说日期：今天 / 明天 / 后天，其余为“12月14日 周一”。
+    static func relativeDay(_ date: Date) -> String {
+        let start = calendar.startOfDay(for: Date())
+        let days = calendar.dateComponents([.day], from: start, to: calendar.startOfDay(for: date)).day ?? 99
+        switch days {
+        case 0: return "今天"
+        case 1: return "明天"
+        case 2: return "后天"
+        default: return weekdayDayFormatter.string(from: date)
+        }
+    }
+
     /// 18:00 之后视为晚间：首页预告明天，助手建议改为准备明天。凌晨不算，避免“明天”指向用户心中的后天。
     static func isEvening(_ date: Date = Date()) -> Bool { calendar.component(.hour, from: date) >= 18 }
 

@@ -159,11 +159,19 @@ export function labelNext(row: AgendaRow, nowMs: number): string {
   return remainder === 0 ? `${hours} 小时后开始` : `${hours} 小时 ${remainder} 分钟后开始`;
 }
 
+/** 明天没有课时，卡片直接展示第一项待办（与 iOS 一致）：定时待办在前，全天事项在后。 */
+export interface TomorrowTask {
+  time: string; // 'HH:mm' 或 '全天'
+  title: string;
+  location: string;
+}
+
 export interface TomorrowPreview {
   date: string;
   courses: AgendaRow[];
   taskCount: number;
   summary: string;
+  leadTask: TomorrowTask | null;
 }
 
 /** 18:00 之后视为晚间；凌晨不算，避免“明天”指向用户心中的后天。 */
@@ -177,12 +185,21 @@ export function buildTomorrowPreview(courses: TimetableEntry[], tasks: PlanningT
   const agenda = buildDailyAgenda(courses, tasks, tomorrowMs);
   const courseRows = agenda.rows.filter((row: AgendaRow) => row.kind === 'course' && row.date === agenda.today)
     .sort((left: AgendaRow, right: AgendaRow) => left.startMs - right.startMs);
-  const taskCount = agenda.rows.filter((row: AgendaRow) => row.kind === 'task' && !row.done && row.date === agenda.today).length +
-    agenda.allDay.filter((task: PlanningTask) => task.status === 'pending').length;
+  const timedTasks = agenda.rows.filter((row: AgendaRow) => row.kind === 'task' && !row.done && row.date === agenda.today)
+    .sort((left: AgendaRow, right: AgendaRow) => left.startMs - right.startMs);
+  const allDayTasks = agenda.allDay.filter((task: PlanningTask) => task.status === 'pending');
+  const taskCount = timedTasks.length + allDayTasks.length;
   const parts: string[] = [];
   if (courseRows.length > 0) { parts.push(`${courseRows.length} 节课`); }
   if (taskCount > 0) { parts.push(`${taskCount} 项待办`); }
-  return { date: agenda.today, courses: courseRows, taskCount: taskCount, summary: parts.length > 0 ? parts.join(' · ') : '暂无安排' };
+  let leadTask: TomorrowTask | null = null;
+  if (timedTasks.length > 0) {
+    leadTask = { time: timedTasks[0].startTime, title: timedTasks[0].title, location: timedTasks[0].location };
+  } else if (allDayTasks.length > 0) {
+    leadTask = { time: '全天', title: allDayTasks[0].title, location: allDayTasks[0].location ?? '' };
+  }
+  return { date: agenda.today, courses: courseRows, taskCount: taskCount,
+    summary: parts.length > 0 ? parts.join(' · ') : '暂无安排', leadTask: leadTask };
 }
 
 /** Label under today's course count: plain before class, remaining count mid-day, finished after the last class. */

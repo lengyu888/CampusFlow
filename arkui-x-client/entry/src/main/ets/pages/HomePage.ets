@@ -669,6 +669,18 @@ export struct HomePage {
       .accessibilityText(`${name()}，${value() === '—' ? '尚未读取' : value()}`).onClick(() => action())
   }
 
+  private tomorrowLeadCaption(): string {
+    const location = this.tomorrow().leadTask?.location ?? '';
+    return location.length > 0 ? `明天没有课 · ${location}` : '明天没有课';
+  }
+
+  private tomorrowLeadSpeech(): string {
+    const preview = this.tomorrow();
+    if (preview.courses.length > 0) { return `，第一节 ${preview.courses[0].startTime} ${preview.courses[0].title}`; }
+    if (preview.leadTask !== null) { return `，明天没有课，第一项 ${preview.leadTask.time} ${preview.leadTask.title}`; }
+    return '';
+  }
+
   @Builder
   private TomorrowCard() {
     Button({ type: ButtonType.Normal }) {
@@ -691,15 +703,25 @@ export struct HomePage {
                 .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
             }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           }.width('100%')
+        } else if (this.tomorrow().leadTask !== null) {
+          // 明天没有课：直接展示第一项待办，与 iOS 明日预告一致。
+          Row({ space: 12 }) {
+            Text(this.tomorrow().leadTask?.time ?? '').fontSize(20).fontWeight(FontWeight.Bold).fontColor(this.palette.accent)
+            Column({ space: 2 }) {
+              Text(this.tomorrow().leadTask?.title ?? '').fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium)
+                .fontColor(this.palette.ink).width('100%').maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+              Text(this.tomorrowLeadCaption()).fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
+                .maxLines(1).textOverflow({ overflow: TextOverflow.Ellipsis })
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+          }.width('100%')
         } else {
-          Text(this.tomorrow().taskCount > 0 ? '明天没有课，记得留意待办时间。' : '明天没有课，也没有定时待办，可以提前安排复习。')
+          Text('明天没有课，也没有定时待办，可以提前安排复习。')
             .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').wordBreak(WordBreak.BREAK_WORD)
         }
       }.width('100%').alignItems(HorizontalAlign.Start)
     }.width('100%').padding(this.palette.cardInset).backgroundColor(this.palette.surface)
       .borderRadius(this.palette.cardRadius).border({ width: 0.5, color: this.palette.line })
-      .accessibilityText(`${this.tomorrowLabel()}，${this.tomorrow().summary}${this.tomorrow().courses.length > 0 ?
-        `，第一节 ${this.tomorrow().courses[0].startTime} ${this.tomorrow().courses[0].title}` : ''}，打开计划`)
+      .accessibilityText(`${this.tomorrowLabel()}，${this.tomorrow().summary}${this.tomorrowLeadSpeech()}，打开计划`)
       .onClick(() => this.onOpenPlan('tomorrow'))
   }
 

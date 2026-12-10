@@ -96,14 +96,14 @@ struct CampusView: View {
                     .padding(12)
                     .background(p.accentSoft, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PressScaleStyle())
             }
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(services, id: \.title) { item in
                     NavigationLink(value: connected ? item.route : "hduhelp") {
                         ServiceTile(symbol: item.symbol, title: item.title, subtitle: item.detail, tint: item.tint, locked: !connected)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PressScaleStyle())
                     .accessibilityLabel(connected ? "\(item.title)，\(item.detail)" : "\(item.title)，需先连接 HDUHelp")
                 }
             }

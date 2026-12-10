@@ -198,6 +198,22 @@ test('tomorrow preview lists only next-day courses in order and counts pending n
   assert.equal(preview.summary, '2 节课 · 2 项待办');
   const empty = buildTomorrowPreview([course()], [], Date.parse('2026-12-31T20:00:00+08:00'));
   assert.equal(empty.date, '2027-01-01'); assert.equal(empty.summary, '暂无安排');
+  assert.equal(empty.leadTask, null);
+  assert.deepEqual(preview.leadTask, { time: '19:00', title: '完成实验', location: '实验室' }, 'timed tasks lead');
+});
+
+test('tomorrow preview without classes leads with the first task, timed before all-day', () => {
+  const evening = Date.parse('2026-10-19T21:00:00+08:00');
+  const allDayOnly = buildTomorrowPreview([], [task({ task_id: 'all-day', title: '交报告', start_at: '2026-10-20', end_at: null, location: null })], evening);
+  assert.deepEqual(allDayOnly.leadTask, { time: '全天', title: '交报告', location: '' });
+  const manualAllDay = buildTomorrowPreview([], [task({ task_id: 'manual', title: '取快递', source: 'manual',
+    start_at: '2026-10-20T23:59:00+08:00', end_at: null, location: '菜鸟驿站' })], evening);
+  assert.deepEqual(manualAllDay.leadTask, { time: '全天', title: '取快递', location: '菜鸟驿站' });
+  const mixed = buildTomorrowPreview([], [task({ task_id: 'all-day', title: '交报告', start_at: '2026-10-20', end_at: null }),
+    task({ task_id: 'late', title: '复习线代', start_at: '2026-10-20T20:00:00+08:00', end_at: '2026-10-20T21:00:00+08:00', location: '' }),
+    task({ task_id: 'early', title: '晨读', start_at: '2026-10-20T07:30:00+08:00', end_at: null, location: '' })], evening);
+  assert.equal(mixed.taskCount, 3);
+  assert.deepEqual(mixed.leadTask, { time: '07:30', title: '晨读', location: '' });
 });
 
 test('course label shows remaining classes and a finished state after the last class', () => {

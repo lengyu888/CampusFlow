@@ -143,6 +143,70 @@ struct SoftButtonStyle: ButtonStyle {
             .foregroundStyle(tint ?? p.accent)
             .padding(.horizontal, 14).frame(minHeight: 38)
             .background((tint ?? p.accent).opacity(configuration.isPressed ? 0.2 : 0.1), in: Capsule())
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+    }
+}
+
+/// 卡片、图标按钮等自带外观的可点区域：按下时轻微缩小，松手回弹，让“点到了”有触感。
+struct PressScaleStyle: ButtonStyle {
+    var scale: CGFloat = 0.97
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? scale : 1)
+            .opacity(configuration.isPressed ? 0.92 : 1)
+            .animation(.snappy(duration: 0.18), value: configuration.isPressed)
+    }
+}
+
+// MARK: - 骨架屏（对应鸿蒙端 AppSkeleton）
+
+/// 加载时先画出内容的轮廓，比转圈更能预告页面结构，数据到了也不会整页跳动。
+struct SkeletonBlock: View {
+    @Environment(\.palette) private var p
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var rows: Int = 3
+    var label: String = "正在读取"
+    @State private var phase: CGFloat = -1
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            ForEach(0..<rows, id: \.self) { index in
+                HStack(spacing: 12) {
+                    RoundedRectangle(cornerRadius: 10, style: .continuous).frame(width: 36, height: 36)
+                    VStack(alignment: .leading, spacing: 7) {
+                        Capsule().frame(width: index == 0 ? 180 : 140, height: 11)
+                        Capsule().frame(width: index == 0 ? 110 : 90, height: 9).opacity(0.7)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .foregroundStyle(p.line.opacity(p.isDark ? 0.9 : 0.75))
+        .overlay {
+            if !reduceMotion {
+                GeometryReader { geo in
+                    LinearGradient(colors: [.clear, p.surface.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing)
+                        .frame(width: geo.size.width * 0.6)
+                        .offset(x: phase * geo.size.width)
+                }
+                .mask {
+                    VStack(alignment: .leading, spacing: 14) {
+                        ForEach(0..<rows, id: \.self) { _ in Rectangle().frame(height: 36) }
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+        }
+        .padding(p.cardInset)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardSurface()
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.linear(duration: 1.3).repeatForever(autoreverses: false)) { phase = 1.4 }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
     }
 }
 

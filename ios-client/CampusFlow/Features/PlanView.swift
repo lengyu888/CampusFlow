@@ -14,6 +14,7 @@ struct PlanView: View {
     @State private var error = ""
     @State private var notice = ""
     @State private var showDone = false
+    @State private var query = ""
     @State private var captureOpen = false
     @State private var courseEditorOpen = false
     @State private var editingCourse: TimetableEntry?
@@ -32,7 +33,6 @@ struct PlanView: View {
                     ThemedSegmented(selection: $section.animation(model.animation),
                                     options: Section.allCases.map { ($0, $0.rawValue) })
                     if !error.isEmpty { Banner(kind: .error, text: error, actionTitle: "重试") { Task { await load() } } }
-                    if !notice.isEmpty { Banner(kind: .success, text: notice) }
                     switch section {
                     case .tasks: tasksSection
                     case .goals: goalsSection
@@ -41,6 +41,8 @@ struct PlanView: View {
                 }
                 .padding(.horizontal, p.pageInset).padding(.top, 8).padding(.bottom, 32)
             }
+            // 搜索时向下滑动列表即可收起键盘，与系统搜索的手感一致。
+            .scrollDismissesKeyboard(.interactively)
             .pageBackground()
             .edgeScrims()
             .refreshable { await load() }
@@ -60,6 +62,8 @@ struct PlanView: View {
                                 titleVisibility: .visible, presenting: deletingPlan) { plan in
                 Button("删除「\(plan.title)」及其待办", role: .destructive) { Task { await deletePlan(plan) } }
             }
+            // 操作回执用底部浮动轻提示，不再插入页面顶部把列表往下推。
+            .toast($notice)
             .onChange(of: statusFlow.message) { _, value in flash(value) }
             .sensoryFeedback(.success, trigger: statusFlow.message) { _, new in new.hasPrefix("已完成") }
         }
@@ -115,25 +119,39 @@ struct PlanView: View {
 
     private struct TaskGroup: Identifiable { var id: String; var title: String; var tint: Color?; var tasks: [PlanningTask] }
 
+    private var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+    private var searching: Bool { !searchText.isEmpty }
+
+    /// 与鸿蒙端 filterPlanningTasks 一致：标题或地点包含关键字（不区分大小写）。
+    private func matches(_ task: PlanningTask) -> Bool {
+        guard searching else { return true }
+        return task.title.lowercased().contains(searchText) || (task.location ?? "").lowercased().contains(searchText)
+    }
+
     private var groups: [TaskGroup] {
         let cal = CFDate.calendar
-        let open = overview.tasks.filter { !$0.isDone }
+        let open = overview.tasks.filter { !$0.isDone && matches($0) }
         var overdue: [PlanningTask] = [], today: [PlanningTask] = [], tomorrow: [PlanningTask] = [], later: [PlanningTask] = [], none: [PlanningTask] = []
         for t in open {
-            guard let s = t.start else { none.append(t); continue }
+            guard let s = t.scheduleDate else { none.append(t); continue }
             if t.isOverdue && !CFDate.isToday(s) { overdue.append(t) }
             else if CFDate.isToday(s) { today.append(t) }
             else if let tm = cal.date(byAdding: .day, value: 1, to: Date()), cal.isDate(s, inSameDayAs: tm) { tomorrow.append(t) }
             else if s > Date() { later.append(t) } else { overdue.append(t) }
         }
-        let sort: ([PlanningTask]) -> [PlanningTask] = { $0.sorted { ($0.start ?? .distantFuture) < ($1.start ?? .distantFuture) } }
+        // 同一天里定时事项按时刻排在前，全天事项排在后。
+        let key: (PlanningTask) -> (Date, Int, Date) = { t in
+            (t.scheduleDate.map { cal.startOfDay(for: $0) } ?? .distantFuture, t.isAllDay ? 1 : 0, t.start ?? .distantFuture)
+        }
+        let sort: ([PlanningTask]) -> [PlanningTask] = { $0.sorted { key($0) < key($1) } }
         var result = [TaskGroup(id: "overdue", title: "已逾期", tint: p.warning, tasks: sort(overdue)),
                       TaskGroup(id: "today", title: "今天", tint: p.accent, tasks: sort(today)),
                       TaskGroup(id: "tomorrow", title: "明天", tint: nil, tasks: sort(tomorrow)),
                       TaskGroup(id: "later", title: "之后", tint: nil, tasks: sort(later)),
                       TaskGroup(id: "none", title: "待安排", tint: nil, tasks: none)]
-        if showDone {
-            let done = overview.tasks.filter(\.isDone).sorted { ($0.completedAt ?? "") > ($1.completedAt ?? "") }
+        // 搜索时已完成的也一并查找，免得“找不到”其实是被收起了。
+        if showDone || searching {
+            let done = overview.tasks.filter { $0.isDone && matches($0) }.sorted { ($0.completedAt ?? "") > ($1.completedAt ?? "") }
             result.append(TaskGroup(id: "done", title: "已完成", tint: p.success, tasks: done))
         }
         return result.filter { !$0.tasks.isEmpty }
@@ -147,7 +165,16 @@ struct PlanView: View {
                     .buttonStyle(SoftButtonStyle(tint: p.courseTint))
                 Spacer(minLength: 0)
             }
-            if overview.tasks.isEmpty && !loading {
+            if overview.tasks.count > 3 || searching { searchField }
+            if searching {
+                let found = groups.reduce(0) { $0 + $1.tasks.count }
+                if found == 0 {
+                    EmptyHint(symbol: "magnifyingglass", text: "没有标题或地点包含「\(query.trimmingCharacters(in: .whitespaces))」的待办")
+                } else {
+                    Text("找到 \(found) 项").font(.footnote).foregroundStyle(p.secondary).padding(.horizontal, 4)
+                        .contentTransition(.numericText())
+                }
+            } else if overview.tasks.isEmpty && !loading {
                 EmptyHint(symbol: "checklist", text: "还没有待办，记下第一件事吧")
             } else if openCount == 0 && !loading {
                 EmptyHint(symbol: "checkmark.seal", text: "待办都完成了，休息一下吧")
@@ -170,11 +197,30 @@ struct PlanView: View {
                     }
                 }
             }
-            if doneCount > 0 { doneToggle }
+            if doneCount > 0 && !searching { doneToggle }
             if openCount > 0 {
                 Text("长按待办可开始专注、请助手安排或删除。").font(.caption).foregroundStyle(p.outline).padding(.horizontal, 4)
             }
         }
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass").font(.subheadline).foregroundStyle(p.outline)
+            TextField("搜索标题或地点", text: $query.animation(model.animation))
+                .font(.subheadline).foregroundStyle(p.ink)
+                .submitLabel(.search).autocorrectionDisabled()
+            if !query.isEmpty {
+                Button { withAnimation(model.animation) { query = "" } } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(p.outline)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("清除搜索")
+            }
+        }
+        .padding(.horizontal, 14).frame(minHeight: 42)
+        .background(p.surface, in: Capsule())
+        .overlay(Capsule().strokeBorder(p.line.opacity(p.isDark ? 1 : 0.8), lineWidth: 0.5))
     }
 
     /// 已完成事项默认收起；用一个带数量的按钮展开，比原来的“已完成”开关更容易看出能点。
@@ -366,12 +412,8 @@ struct PlanView: View {
 
     private func flash(_ text: String) {
         guard !text.isEmpty else { return }
-        withAnimation(model.animation) { notice = text }
-        Task {
-            try? await Task.sleep(for: .seconds(2.5))
-            withAnimation(model.animation) { if notice == text { notice = "" } }
-            statusFlow.message = ""
-        }
+        notice = text
+        statusFlow.message = ""
     }
 
     private func delete(_ task: PlanningTask) async {
@@ -392,7 +434,7 @@ struct PlanView: View {
             entries.filter { $0.date == new.date && $0.startTime < new.endTime && new.startTime < $0.endTime }.map(\.title)
         }
         entries.append(contentsOf: added)
-        var message = replacing == nil ? "已添加 \(added.count) 节课" : "课程已更新"
+        var message = replacing == nil ? "已添加 \(added.count) 节课" : "已更新课程"
         if !clashes.isEmpty { message += "；注意与「\(Array(Set(clashes)).sorted().joined(separator: "、"))」时间重叠" }
         await persist(entries, revision: snapshot.revision, message: message)
     }

@@ -12,6 +12,7 @@ struct TodayView: View {
     @State private var loading = true
     @State private var error = ""
     @State private var captureOpen = false
+    @State private var capturePrefill: TaskPrefill?
     @State private var focusOpen = false
     @State private var focusTask: PlanningTask?
     @State private var reviewOpen = false
@@ -28,9 +29,7 @@ struct TodayView: View {
                         Banner(kind: .error, text: error, actionTitle: "重试") { Task { await load() } }
                     }
                     if loading && courses.isEmpty && overview.tasks.isEmpty {
-                        HStack(spacing: 12) { ProgressView(); Text("正在读取今日安排…").foregroundStyle(p.secondary) }
-                            .padding(p.cardInset).frame(maxWidth: .infinity, alignment: .leading)
-                            .cardSurface()
+                        SkeletonBlock(rows: 3, label: "正在读取今日安排")
                     } else {
                         summaryStrip
                         if let next = agenda.next { NextUpCard(item: next) }
@@ -52,7 +51,7 @@ struct TodayView: View {
             .navigationDestination(for: String.self) { StudyRoute.destination($0) }
             .task(id: model.planningRevision) { await load() }
             .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { now = $0 }
-            .sheet(isPresented: $captureOpen) { TaskEditorSheet() }
+            .sheet(isPresented: $captureOpen, onDismiss: { capturePrefill = nil }) { TaskEditorSheet(prefill: capturePrefill) }
             .sheet(isPresented: $reviewOpen) { ReviewView() }
             .fullScreenCover(isPresented: $focusOpen) { FocusView(initialTask: focusTask) }
             .taskStatusAlerts(statusFlow, model: model)
@@ -88,10 +87,11 @@ struct TodayView: View {
 
     private var summaryStrip: some View {
         let todayTasks = agenda.timed.filter { !$0.isCourse }
-        let done = todayTasks.filter { $0.done }.count
+        let done = todayTasks.filter { $0.done }.count + agenda.allDay.filter(\.isDone).count
+        let total = todayTasks.count + agenda.allDay.count
         return HStack(spacing: 10) {
             StatTile(value: "\(courses.count)", label: courseProgressLabel, symbol: "book.closed.fill", tint: p.courseTint)
-            StatTile(value: "\(done)/\(todayTasks.count)", label: "今日待办", symbol: "checklist", tint: p.accent)
+            StatTile(value: "\(done)/\(total)", label: "今日待办", symbol: "checklist", tint: p.accent)
             let overdue = overview.tasks.filter(\.isOverdue).count
             StatTile(value: "\(overdue)", label: "已逾期", symbol: "clock.badge.exclamationmark.fill",
                      tint: overdue > 0 ? p.warning : p.success)
@@ -104,11 +104,21 @@ struct TodayView: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "今日日程", action: "查看日历") { model.tab = .plan }
             let groups = agenda
-            if groups.upcoming.isEmpty && groups.earlier.isEmpty {
+            if groups.upcoming.isEmpty && groups.earlier.isEmpty && groups.allDay.isEmpty {
                 EmptyHint(symbol: "calendar", text: "今天没有课程或定时安排")
             }
             if !groups.upcoming.isEmpty {
                 Card(padding: 0) { timelineRows(groups.upcoming) }
+            }
+            if !groups.allDay.isEmpty {
+                Text("今天 · 未指定时刻").font(.subheadline.weight(.semibold)).foregroundStyle(p.secondary).padding(.horizontal, 4)
+                Card(padding: 0) {
+                    ForEach(groups.allDay) { task in
+                        TaskRow(task: task, caption: "全天事项，未占用具体时段") { Task { await statusFlow.toggle(task, model: model) } }
+                            .padding(.horizontal, p.cardInset)
+                        if task.id != groups.allDay.last?.id { Divider().padding(.leading, 50) }
+                    }
+                }
             }
             if !groups.overdue.isEmpty {
                 Text("更早逾期 \(groups.overdue.count) 项").font(.subheadline.weight(.semibold)).foregroundStyle(p.warning).padding(.horizontal, 4)
@@ -201,18 +211,39 @@ struct TodayView: View {
         }
     }
 
+    /// 今日最长空档。与鸿蒙端一致：主操作直接把这段时间记成一项 25 分钟的复习待办（可在表单里改），
+    /// 想让助手统筹时再点右侧的助手按钮。
     @ViewBuilder
     private var freeTime: some View {
         if let window = FreeWindow.largest(courses: courses, tasks: overview.tasks, now: now) {
-            HStack(spacing: 12) {
-                IconBadge(symbol: "leaf.fill", tint: p.success)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("今日空档 \(window.label)").font(.subheadline.weight(.semibold)).foregroundStyle(p.ink)
-                    Text("约 \(window.minutes) 分钟，前后已预留 10 分钟缓冲").font(.caption).foregroundStyle(p.secondary)
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 12) {
+                    IconBadge(symbol: "leaf.fill", tint: p.success)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("今日空档 \(window.label)").font(.subheadline.weight(.semibold)).foregroundStyle(p.ink)
+                            .monospacedDigit()
+                        Text("约 \(window.minutes) 分钟，前后已预留 10 分钟缓冲").font(.caption).foregroundStyle(p.secondary)
+                    }
+                    Spacer(minLength: 0)
                 }
-                Spacer()
-                Button("安排") { model.askAssistant("我今天 \(window.label) 有空，帮我安排一段学习") }
-                    .buttonStyle(SoftButtonStyle(tint: p.success))
+                HStack(spacing: 10) {
+                    Button {
+                        capturePrefill = TaskPrefill(title: "复习", start: window.start, durationMinutes: 25)
+                        captureOpen = true
+                    } label: {
+                        Label("留 25 分钟复习", systemImage: "plus")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(p.onAccent)
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .background(p.success, in: Capsule())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    Button { model.askAssistant("我今天 \(window.label) 有空，帮我安排一段学习") } label: {
+                        Image(systemName: "sparkles").font(.subheadline.weight(.semibold)).foregroundStyle(p.success)
+                            .frame(width: 40, height: 40).background(p.success.opacity(0.14), in: Circle())
+                    }
+                    .buttonStyle(PressScaleStyle())
+                    .accessibilityLabel("请助手安排这段空档")
+                }
             }
             .padding(p.cardInset)
             .background(p.successSoft, in: RoundedRectangle(cornerRadius: p.cardRadius, style: .continuous))
@@ -258,8 +289,19 @@ struct TodayView: View {
                                     .font(.caption).foregroundStyle(p.secondary).lineLimit(1)
                             }
                         }
+                    } else if let task = preview.tasks.first {
+                        // 明天没课时，把最早的一项待办直接列出来，不只给一个数字。
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text(task.isAllDay ? "全天" : task.start.map(CFDate.time) ?? "")
+                                .font(.title3.weight(.bold).monospacedDigit()).foregroundStyle(p.accent)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(task.title).font(.body.weight(.medium)).foregroundStyle(p.ink).lineLimit(1)
+                                Text(["明天没有课", task.location ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                                    .font(.caption).foregroundStyle(p.secondary).lineLimit(1)
+                            }
+                        }
                     } else {
-                        Text(preview.tasks.isEmpty ? "明天没有课，也没有定时待办，可以提前安排复习。" : "明天没有课，记得留意待办时间。")
+                        Text("明天没有课，也没有定时待办，可以提前安排复习。")
                             .font(.footnote).foregroundStyle(p.secondary)
                     }
                 }
@@ -267,8 +309,8 @@ struct TodayView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .cardSurface()
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("明天\(preview.summary)\(preview.courses.first.map { "，第一节 \($0.startTime) \($0.title)" } ?? "")，打开计划")
+            .buttonStyle(PressScaleStyle())
+            .accessibilityLabel("明天\(preview.summary)\(preview.courses.first.map { "，第一节 \($0.startTime) \($0.title)" } ?? preview.tasks.first.map { "，\($0.title)" } ?? "")，打开计划")
         }
     }
 
@@ -306,9 +348,9 @@ struct TomorrowPreview {
         date = day
         self.courses = courses.filter { $0.date == key }.sorted { $0.startTime < $1.startTime }
         self.tasks = tasks.filter { t in
-            guard !t.isDone, let s = t.start else { return false }
+            guard !t.isDone, let s = t.scheduleDate else { return false }
             return CFDate.calendar.isDate(s, inSameDayAs: day)
-        }
+        }.sorted { ($0.isAllDay ? 1 : 0, $0.start ?? .distantFuture) < ($1.isAllDay ? 1 : 0, $1.start ?? .distantFuture) }
     }
 
     var summary: String {
@@ -339,6 +381,8 @@ struct AgendaItem: Identifiable, Hashable {
 
 struct Agenda {
     var timed: [AgendaItem] = []
+    /// 今天的全天事项：不占具体时段，单独列出（对应鸿蒙端“今天 · 未指定时刻”）。
+    var allDay: [PlanningTask] = []
     var upcoming: [AgendaItem] = []
     var earlier: [AgendaItem] = []
     var overdue: [PlanningTask] = []
@@ -352,6 +396,10 @@ struct Agenda {
                               isCourse: true, done: false, task: nil)
         }
         for t in tasks {
+            if let day = t.allDayDate {
+                if CFDate.isToday(day) { allDay.append(t) }
+                continue
+            }
             guard let s = t.start, CFDate.isToday(s) else { continue }
             items.append(AgendaItem(id: t.taskId, title: t.title, start: s, end: t.end, subtitle: t.location ?? "",
                                     isCourse: false, done: t.isDone, task: t))
@@ -360,7 +408,7 @@ struct Agenda {
         timed = items
         let startOfDay = CFDate.calendar.startOfDay(for: now)
         overdue = tasks.filter { t in
-            guard !t.isDone, let s = t.start else { return false }
+            guard !t.isDone, let s = t.scheduleDate else { return false }
             return s < startOfDay
         }
         for item in items {
@@ -387,7 +435,7 @@ struct FreeWindow {
             return (s, e)
         }
         busy += tasks.compactMap { t in
-            guard !t.isDone, let s = t.start, CFDate.isToday(s) else { return nil }
+            guard !t.isDone, !t.isAllDay, let s = t.start, CFDate.isToday(s) else { return nil }
             return (s, t.end ?? s.addingTimeInterval(3600))
         }
         busy = busy.map { ($0.0.addingTimeInterval(-600), $0.1.addingTimeInterval(600)) }.sorted { $0.0 < $1.0 }

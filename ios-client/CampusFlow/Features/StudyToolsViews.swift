@@ -36,9 +36,7 @@ private struct LoadState: View {
         if !error.isEmpty {
             Banner(kind: .error, text: error, actionTitle: "重试", action: retry)
         } else if loading {
-            HStack(spacing: 12) { ProgressView(); Text("正在读取…").foregroundStyle(p.secondary) }
-                .padding(p.cardInset).frame(maxWidth: .infinity, alignment: .leading)
-                .cardSurface()
+            SkeletonBlock(rows: 2, label: "正在读取")
         }
     }
 }
@@ -1179,8 +1177,8 @@ struct StudyGlanceSection: View {
         VStack(alignment: .leading, spacing: 10) {
             SectionHeader(title: "学习工具")
             HStack(alignment: .top, spacing: 10) {
-                NavigationLink(value: StudyRoute.countdowns) { countdownTile }.buttonStyle(.plain)
-                NavigationLink(value: StudyRoute.recall) { recallTile }.buttonStyle(.plain)
+                NavigationLink(value: StudyRoute.countdowns) { countdownTile }.buttonStyle(PressScaleStyle())
+                NavigationLink(value: StudyRoute.recall) { recallTile }.buttonStyle(PressScaleStyle())
             }
             habitsStrip
         }
@@ -1288,7 +1286,7 @@ struct StudyGlanceSection: View {
             .background(done ? tint : p.canvas.opacity(p.isDark ? 0.55 : 0.7), in: Capsule())
             .overlay(Capsule().strokeBorder(done ? Color.clear : tint.opacity(0.45), lineWidth: 1))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle(scale: 0.94))
         .disabled(busyHabit != nil)
         .sensoryFeedback(.success, trigger: habit.doneToday) { _, new in new }
         .accessibilityLabel(habit.doneToday ? "\(habit.title)，今天已打卡，点按取消" : "\(habit.title)，点按打卡")
