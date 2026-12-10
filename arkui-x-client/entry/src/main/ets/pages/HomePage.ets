@@ -44,6 +44,7 @@ export struct HomePage {
   onOpenFocus: (task: PlanningTask) => void = () => {};
   onOpenReview: (period: ReviewPeriod, anchor: string) => void = () => {};
   onOpenFocusRecords: () => void = () => {};
+  onOpenCountdown: () => void = () => {};
   @State private courses: TimetableEntry[] = [];
   @State private overview: PlanningOverview = {
     plans: [], tasks: [], total_tasks: 0, completed_tasks: 0, due_today: 0, overdue_tasks: 0, progress: 0
@@ -613,8 +614,11 @@ export struct HomePage {
           iconTint: this.palette.accent, iconBackground: this.palette.accentSoft, divider: true,
           onAction: () => this.onOpenAgent() })
         AppActionRow({ icon: 'history', title: '日 / 周回顾', subtitle: '查看完成情况和专注时长',
-          iconTint: this.palette.courseInk, iconBackground: this.palette.courseSoft,
+          iconTint: this.palette.courseInk, iconBackground: this.palette.courseSoft, divider: true,
           onAction: () => this.reviewRequested() })
+        AppActionRow({ icon: 'calendar', title: '倒数日', subtitle: '查看考试、截止日和重要安排',
+          iconTint: this.palette.accent, iconBackground: this.palette.accentSoft,
+          onAction: () => this.onOpenCountdown() })
       }.width('100%').backgroundColor(this.palette.surface).borderRadius(MobileRootLayout.surfaceRadius).clip(true)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }

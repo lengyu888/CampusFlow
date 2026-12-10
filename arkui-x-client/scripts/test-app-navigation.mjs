@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 // Exercise production navigation transitions; page lifecycle/rendering remains native QA.
 const source = readFileSync(new URL('../entry/src/main/ets/utils/AppNavigation.ets', import.meta.url), 'utf8');
-const { createNavigation, currentRoute, selectRoot, openSecondary, backNavigation, isRootRoute, hasBack } =
+const { COUNTDOWN_ROUTE, createNavigation, currentRoute, selectRoot, openSecondary, backNavigation, isRootRoute, hasBack } =
   await import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)).toString('base64')}`);
 
 test('the four root identifiers preserve existing route numbers and independent initial stacks', () => {
@@ -64,8 +64,19 @@ test('secondary navigation pushes and back pops one frame while preserving the r
 test('duplicate taps do not grow a stack and unsupported routes do not alter navigation', () => {
   const state = openSecondary(createNavigation(), 5);
   assert.deepEqual(openSecondary(state, 5), state);
-  for (const route of [-1, 11, NaN, 0, 1, 2, 8]) assert.deepEqual(openSecondary(state, route), state);
+  for (const route of [-1, 12, NaN, 0, 1, 2, 8]) assert.deepEqual(openSecondary(state, route), state);
   for (const route of [-1, 9, NaN, 3, 4, 5, 6, 7]) assert.deepEqual(selectRoot(state, route, true), state);
+});
+
+test('countdown opens as a secondary page and returns to Today', () => {
+  const today = createNavigation();
+  const countdown = openSecondary(today, COUNTDOWN_ROUTE);
+  assert.equal(countdown.root, 0);
+  assert.equal(currentRoute(countdown), COUNTDOWN_ROUTE);
+  assert.equal(isRootRoute(COUNTDOWN_ROUTE), false);
+  assert.equal(hasBack(countdown), true);
+  assert.deepEqual(openSecondary(countdown, COUNTDOWN_ROUTE), countdown);
+  assert.deepEqual(backNavigation(countdown), today);
 });
 
 test('every transition returns independent objects and never mutates frozen input state', () => {
