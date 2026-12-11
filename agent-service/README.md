@@ -16,6 +16,25 @@ python -m uvicorn campusflow_agent.main:app --host 0.0.0.0 --port 8000
 后续启动只需激活 `.venv` 并执行最后一行。详细环境变量、客户端联调和测试说明见仓库根目录
 的 `README.md`。服务启动后访问：
 
+## MySQL 数据库迁移
+
+开发和生产后端必须通过本地 `.env` 的 `DATABASE_URL` 连接 MySQL。测试环境可以显式使用隔离的
+SQLite 文件；非测试服务在缺少 `DATABASE_URL` 时会停止启动，避免回退连接旧 SQLite 数据库：
+
+```dotenv
+DATABASE_URL=mysql+mysqlconnector://root:替换为本机密码@localhost:3306/campusflow
+```
+
+连接账户需要访问 `campusflow` 数据库，并具备建表、建索引和创建触发器的权限。服务启动时
+Alembic 会应用版本化 schema。当前版本覆盖 SQLite 数据文件定义的 58 张业务表及其索引、约束和
+数据库触发器。数据库另外包含 Alembic 版本表和记录 SQLite 隐式行顺序的
+`campusflow_row_order` 辅助表。
+
+这是 schema-only 迁移流程。它只补齐 MySQL 表和数据库规则，不复制 SQLite 业务记录，也不会清空
+或覆盖 MySQL 中已有记录。原 SQLite 文件保持不变。当前 SQLite 导入脚本属于单独的数据导入流程，
+不属于本次迁移步骤。请保留对应的 `.campusflow.key` 或 `APP_SECRET_KEY`，确保已有加密凭据仍可读取。
+后端切换到 MySQL 后，应使用合成账号核验登录、历史、课表、计划、回执、专注和回看。
+
 - 健康检查：`GET /health`
 - 注册/登录：`POST /api/v1/auth/register`、`POST /api/v1/auth/login`
 - 当前用户：`GET /api/v1/me`

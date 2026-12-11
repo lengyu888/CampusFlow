@@ -18,7 +18,7 @@ CampusFlow 是面向高校学生的跨端 AI Agent。客户端采用 ArkUI-X/Ark
 - 事务创建/修改/删除的“提案—确认”安全流程
 - FastAPI HTTP+JSON 接口
 - 不调用真实模型即可运行的单元测试
-- SQLite 账户、登录会话与首次配置状态
+- MySQL 账户、登录会话与首次配置状态
 - DeepSeek Flash 课表/校园地图视觉解析与人工确认
 - HDUHelp iCalendar 课表订阅、预览导入与一键同步
 - HDUHelp PAT / OAuth2 + PKCE 校园档案连接（学籍、成绩、考试、校园卡、图书馆预约）
@@ -30,8 +30,8 @@ CampusFlow 是面向高校学生的跨端 AI Agent。客户端采用 ArkUI-X/Ark
 - API Key 注册时加密保存，后续登录免重复配置
 - 用户设置、学习数据视图与管理员用户总览
 - 今日 / 助手 / 计划 / 校园四主入口，头像进入用户设置；校园中进入能力管理及校园服务
-- SQLite 持久历史会话、搜索、改名与跨重启续聊
-- SQLite 持久目标、里程碑、待办、提醒与完成进度
+- MySQL 持久历史会话、搜索、改名与跨重启续聊
+- MySQL 持久目标、里程碑、待办、提醒与完成进度
 - 课程/既有待办时间冲突检测
 - Agent 完整计划提案与用户确认写入
 - 四个首批官方校园 Skills，支持分类搜索、详情与版本展示
@@ -118,7 +118,7 @@ python -m uvicorn campusflow_agent.main:app --host 0.0.0.0 --port 8000
 
 首次使用请注册账户，再确认学校/校区、学期及至少一门课程。DeepSeek API Key 可在注册时
 添加，也可稍后从用户设置补充；没有 Key 仍可维护课表、手动待办和查看已同步数据。
-原图不持久化；API Key 使用 Fernet 加密后写入 SQLite，后续登录无需再次填写。生产环境必须
+原图不持久化；API Key 使用 Fernet 加密后写入 MySQL，后续登录无需再次填写。生产环境必须
 通过 `APP_SECRET_KEY` 注入独立主密钥，并使用 HTTPS。
 
 如果出现 `ModuleNotFoundError: campusflow_agent`，请确认当前目录是 `agent-service`，激活虚拟

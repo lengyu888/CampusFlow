@@ -255,6 +255,8 @@ class FakeHDUHelpService:
 async def client() -> AsyncIterator[AsyncClient]:
     store = CampusStore()
     settings = Settings(
+        _env_file=None,
+        database_url=None,
         app_env="test", database_path=":memory:",
         baidu_map_browser_ak=None, baidu_map_server_ak=None,
         baidu_map_place_overrides_json="{}",

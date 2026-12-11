@@ -15,7 +15,7 @@ class ApiKeyVault:
         if not key:
             if settings.app_env == "production":
                 raise ValueError("生产环境必须配置 APP_SECRET_KEY。")
-            key = self._development_key(settings.database_path)
+            key = self._development_key(settings.database_target)
         try:
             self._fernet = Fernet(key.encode("ascii"))
         except (ValueError, TypeError) as exc:
@@ -25,7 +25,10 @@ class ApiKeyVault:
     def _development_key(database_path: str) -> str:
         if database_path == ":memory:":
             return Fernet.generate_key().decode("ascii")
-        key_path = Path(database_path).with_name(".campusflow.key")
+        if database_path.startswith(("mysql://", "mysql+mysqlconnector://")):
+            key_path = Path("data/.campusflow.key")
+        else:
+            key_path = Path(database_path).with_name(".campusflow.key")
         key_path.parent.mkdir(parents=True, exist_ok=True)
         if key_path.exists():
             return key_path.read_text(encoding="ascii").strip()

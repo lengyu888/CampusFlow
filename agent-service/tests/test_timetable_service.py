@@ -320,6 +320,7 @@ async def api(scene, monkeypatch):
     app = create_app(
         settings=Settings(
             _env_file=None,
+            app_env="test",
             database_path=scene.database,
             api_key_encryption_key=Fernet.generate_key().decode(),
         ),
