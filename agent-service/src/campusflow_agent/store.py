@@ -6,7 +6,6 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta, timezone
-from pathlib import Path
 from threading import RLock
 from time import monotonic
 from typing import Any
@@ -15,6 +14,7 @@ from uuid import uuid4
 from .baidu_maps import BaiduMapsError, BaiduMapsService
 from .campus_data import CampusDataStore
 from .config import Settings
+from .database import connect_database
 from .evidence import data_evidence
 from .place_selection import PlaceSelectionTokens
 from .schemas import (
@@ -86,10 +86,7 @@ class CampusStore:
         self._place_selections = PlaceSelectionTokens()
         if not self.database_path:
             return
-        if self.database_path != ":memory:":
-            Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
-        self._connection = sqlite3.connect(self.database_path, check_same_thread=False)
-        self._connection.row_factory = sqlite3.Row
+        self._connection = connect_database(self.database_path)
         with self._connection:
             self._connection.executescript(
                 """

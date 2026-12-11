@@ -4,10 +4,10 @@ import json
 import sqlite3
 from datetime import UTC, datetime, timedelta, timezone
 from heapq import heappop, heappush
-from pathlib import Path
 from threading import RLock
 from uuid import uuid4
 
+from .database import connect_database
 from .evidence import data_evidence
 from .schemas import (
     CampusCorrection,
@@ -364,10 +364,7 @@ class CampusDataStore:
     def __init__(self, database_path: str | None = None) -> None:
         self._lock = RLock()
         path = database_path or ":memory:"
-        if path != ":memory:":
-            Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self._connection = sqlite3.connect(path, check_same_thread=False)
-        self._connection.row_factory = sqlite3.Row
+        self._connection = connect_database(path)
         self._initialize()
 
     def _initialize(self) -> None:

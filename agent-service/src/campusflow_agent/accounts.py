@@ -10,10 +10,11 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from threading import RLock
 from typing import Any
 from uuid import uuid4
+
+from .database import connect_database
 
 EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 PASSWORD_ITERATIONS = 310_000
@@ -47,12 +48,10 @@ class AccountStore:
     """Small SQLite repository for stage-one account and onboarding data."""
 
     def __init__(self, database_path: str) -> None:
-        if database_path != ":memory:":
-            Path(database_path).parent.mkdir(parents=True, exist_ok=True)
         self._lock = RLock()
-        self._connection = sqlite3.connect(database_path, check_same_thread=False)
-        self._connection.row_factory = sqlite3.Row
-        self._connection.execute("PRAGMA foreign_keys = ON")
+        self._connection = connect_database(database_path)
+        if isinstance(self._connection, sqlite3.Connection):
+            self._connection.execute("PRAGMA foreign_keys = ON")
         self._create_schema()
         from .course_policy import ensure_schema
 

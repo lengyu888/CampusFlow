@@ -3,11 +3,11 @@ from __future__ import annotations
 import json
 import sqlite3
 from datetime import UTC, datetime
-from pathlib import Path
 from threading import RLock
 from typing import Any
 from uuid import uuid4
 
+from .database import connect_database
 from .schemas import SkillAuditEntry, SkillPermission, SkillSummary
 
 OFFICIAL_SKILLS: tuple[dict[str, Any], ...] = (
@@ -166,10 +166,7 @@ class SkillStore:
         self._connection: sqlite3.Connection | None = None
         if not database_path:
             return
-        if database_path != ":memory:":
-            Path(database_path).parent.mkdir(parents=True, exist_ok=True)
-        self._connection = sqlite3.connect(database_path, check_same_thread=False)
-        self._connection.row_factory = sqlite3.Row
+        self._connection = connect_database(database_path)
         with self._connection:
             self._connection.executescript(
                 """

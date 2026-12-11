@@ -15,6 +15,7 @@ from uuid import UUID
 from pydantic import ValidationError
 
 from .action_service import SHANGHAI
+from .database import MySQLConnection
 from .focus_schemas import FocusGap, FocusInterval, FocusRecord
 from .focus_service import FocusService
 from .review_schemas import (
@@ -87,8 +88,25 @@ def _date(value: Any, *, nullable: bool = True) -> datetime | None:
         raise bad_data() from exc
 
 
-def _utc_second(stamp: str) -> str:
+def _utc_second(stamp: str, *, mysql: bool = False) -> str:
     prefix = f"substr({stamp},1,19)"
+    if mysql:
+        prefix = f"SUBSTRING({stamp},1,19)"
+        comparable_prefix = (
+            f"CONVERT({prefix} USING utf8mb4) COLLATE utf8mb4_0900_bin"
+        )
+        timestamp_text = (
+            f"CONCAT({comparable_prefix},_utf8mb4'Z' COLLATE utf8mb4_0900_bin)"
+        )
+        parsed = f"STR_TO_DATE({timestamp_text},'%Y-%m-%dT%H:%i:%sZ')"
+        return (
+            f"CASE WHEN BINARY RIGHT({stamp},1)=BINARY 'Z' "
+            f"AND CHAR_LENGTH({stamp}) IN (20,27) "
+            f"AND BINARY SUBSTRING({stamp},1,4)<>BINARY '0000' "
+            f"AND BINARY DATE_FORMAT({parsed},'%Y-%m-%dT%H:%i:%s')=BINARY {prefix} "
+            f"THEN {comparable_prefix} "
+            "ELSE _utf8mb4'' COLLATE utf8mb4_0900_bin END"
+        )
     return (
         f"CASE WHEN typeof({stamp})='text' AND substr({stamp},-1)='Z' "
         f"AND length({stamp}) IN (20,27) AND substr({stamp},1,4)!='0000' "
@@ -97,20 +115,44 @@ def _utc_second(stamp: str) -> str:
     )
 
 
-def _start_second(alias: str = "") -> str:
+def _start_second(alias: str = "", *, mysql: bool = False) -> str:
     p, kind = alias + "payload_json", alias + "kind"
     # Native SQLite expressions, no per-connection UDF. Invalid labels have a
     # searchable sentinel; the microsecond suffix never enters SQLite date math.
-    stamp = (
-        f"json_extract({p},CASE {kind} WHEN 'interval' THEN '$.started_at' "
-        "ELSE '$.observed_start_at' END)"
-    )
-    first = _utc_second(stamp)
-    last = _utc_second(f"json_extract({p},'$.ended_at')")
+    if mysql:
+        stamp = (
+            f"JSON_UNQUOTE(JSON_EXTRACT({p},CASE {kind} "
+            "WHEN 'interval' THEN '$.started_at' ELSE '$.observed_start_at' END))"
+        )
+        last_stamp = f"JSON_UNQUOTE(JSON_EXTRACT({p},'$.ended_at'))"
+    else:
+        stamp = (
+            f"json_extract({p},CASE {kind} WHEN 'interval' THEN '$.started_at' "
+            "ELSE '$.observed_start_at' END)"
+        )
+        last_stamp = f"json_extract({p},'$.ended_at')"
+    first = _utc_second(stamp, mysql=mysql)
+    last = _utc_second(last_stamp, mysql=mysql)
     span = (
-        f"CAST(strftime('%s',({last})||'Z') AS INTEGER)"
-        f"-CAST(strftime('%s',({first})||'Z') AS INTEGER)"
+        f"UNIX_TIMESTAMP(STR_TO_DATE(CONCAT(CONVERT(({last}) USING utf8mb4) "
+        f"COLLATE utf8mb4_0900_bin,_utf8mb4'Z' COLLATE utf8mb4_0900_bin),"
+        "'%Y-%m-%dT%H:%i:%sZ'))"
+        f"-UNIX_TIMESTAMP(STR_TO_DATE(CONCAT(CONVERT(({first}) USING utf8mb4) "
+        f"COLLATE utf8mb4_0900_bin,_utf8mb4'Z' COLLATE utf8mb4_0900_bin),"
+        "'%Y-%m-%dT%H:%i:%sZ'))"
+        if mysql
+        else (
+            f"CAST(strftime('%s',({last})||'Z') AS INTEGER)"
+            f"-CAST(strftime('%s',({first})||'Z') AS INTEGER)"
+        )
     )
+    if mysql:
+        return (
+            f"CASE WHEN JSON_VALID({p}) THEN CASE "
+            f"WHEN BINARY {kind}=BINARY 'gap' THEN ({first}) "
+            f"WHEN BINARY {kind}=BINARY 'interval' AND BINARY ({last})<>BINARY '' "
+            f"AND ({span}) BETWEEN 0 AND 86402 THEN ({first}) ELSE '' END ELSE '' END"
+        )
     return (
         f"CASE WHEN json_valid({p}) THEN CASE WHEN {kind}='gap' THEN ({first}) "
         f"WHEN {kind}='interval' AND ({last})!='' AND ({span}) BETWEEN 0 AND 86402 "
@@ -118,10 +160,20 @@ def _start_second(alias: str = "") -> str:
     )
 
 
-def _normalized_stamp(path: str) -> str:
-    stamp = f"json_extract(f.payload_json,{path})"
+def _normalized_stamp(path: str, *, mysql: bool = False) -> str:
+    extract = "JSON_UNQUOTE(JSON_EXTRACT" if mysql else "json_extract"
+    stamp = f"{extract}(f.payload_json,{path})" + (")" if mysql else "")
     # Stored focus values use UTC Z with either zero or six fractional digits.
     # Fixed-width normalization keeps .000001 and .000000 in the correct order.
+    if mysql:
+        return (
+            f"CONCAT(CONVERT(SUBSTRING({stamp},1,19) USING utf8mb4) "
+            f"COLLATE utf8mb4_0900_bin, _utf8mb4'.' COLLATE utf8mb4_0900_bin, "
+            f"CASE WHEN CHAR_LENGTH({stamp})=20 "
+            "THEN _utf8mb4'000000' COLLATE utf8mb4_0900_bin "
+            f"ELSE CONVERT(SUBSTRING({stamp},21,6) USING utf8mb4) "
+            "COLLATE utf8mb4_0900_bin END)"
+        )
     return (
         f"substr({stamp},1,19)||'.'||CASE WHEN length({stamp})=20 THEN '000000' "
         f"ELSE substr({stamp},21,6) END"
@@ -212,7 +264,8 @@ class ReviewService:
                     if len(rows) > self.limits.sources:
                         raise limited()
             return rows
-        stamp = _start_second("f.")
+        mysql = isinstance(conn, MySQLConnection)
+        stamp = _start_second("f.", mysql=mysql)
         common = (
             "SELECT f.*,r.payload_json AS record_json,r.task_id AS record_task_id,"
             "r.revision AS record_revision,r.state AS record_state,t.record_id AS deleted_id "
@@ -243,12 +296,13 @@ class ReviewService:
         rows = []
         for kind, low in (("interval", lower), ("gap", a)):
             first = _normalized_stamp(
-                "'$.started_at'" if kind == "interval" else "'$.observed_start_at'"
+                "'$.started_at'" if kind == "interval" else "'$.observed_start_at'",
+                mysql=mysql,
             )
             condition = f"AND ({stamp})>=? AND ({stamp})<=? AND ({first})<? "
             params = (user_id, kind, low, b, exact_b)
             if kind == "interval":
-                last = _normalized_stamp("'$.ended_at'")
+                last = _normalized_stamp("'$.ended_at'", mysql=mysql)
                 condition += f"AND ({last})>? "
             else:
                 condition += f"AND ({first})>=? "

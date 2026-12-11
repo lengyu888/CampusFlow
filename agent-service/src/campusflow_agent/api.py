@@ -48,6 +48,7 @@ from .campus_services import (
 )
 from .config import Settings, get_settings
 from .countdowns import register_countdowns
+from .database import MySQLConnection, run_database_migrations
 from .evidence import campus_supported
 from .focus_schemas import (
     FocusActive,
@@ -277,17 +278,21 @@ def create_app(
     weather_service: WeatherService | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
+    if not settings.database_url and settings.app_env != "test":
+        raise ValueError("非测试环境必须配置 DATABASE_URL，后端不再回退到 SQLite。")
+    if settings.database_url:
+        run_database_migrations(settings.database_url)
     model_catalog = ModelCatalog(settings)
-    store = store or CampusStore(settings.database_path)
+    store = store or CampusStore(settings.database_target)
     store.configure_baidu_maps(settings)
-    account_store = account_store or AccountStore(settings.database_path)
+    account_store = account_store or AccountStore(settings.database_target)
     replanning_service = replanning_service or ReplanningService(account_store, store)
     timetable_service = timetable_service or TimetableService(account_store, store)
     action_service = action_service or ActionService(account_store, store)
     task_status_service = action_service.task_status_service()
     focus_service = FocusService(action_service)
     review_service = ReviewService(focus_service, task_status_service)
-    skill_store = skill_store or SkillStore(settings.database_path)
+    skill_store = skill_store or SkillStore(settings.database_target)
     api_key_vault = api_key_vault or ApiKeyVault(settings)
 
     def decrypt_map_key(entry: tuple[str, str] | None) -> str | None:
@@ -329,6 +334,8 @@ def create_app(
     schedule_subscription_service = schedule_subscription_service or ScheduleSubscriptionService()
 
     run_service = RunService(store, agent_service, settings)
+    if isinstance(store._connection, MySQLConnection):
+        store._connection.ensure_course_triggers()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):

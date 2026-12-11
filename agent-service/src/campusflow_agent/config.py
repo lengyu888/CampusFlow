@@ -16,8 +16,13 @@ class Settings(BaseSettings):
     app_host: str = "0.0.0.0"
     app_port: int = 8000
     database_path: str = "data/campusflow.db"
+    database_url: str | None = Field(default=None, repr=False)
     app_secret_key: str | None = None
     knowledge_local_catalog: str | None = None
+
+    @property
+    def database_target(self) -> str:
+        return self.database_url or self.database_path
 
     # Additional providers are opt-in; key_env is read only from the server process environment.
     model_catalog_json: str = Field(default="[]", max_length=32000, repr=False)
