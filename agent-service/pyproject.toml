@@ -16,6 +16,8 @@ dependencies = [
   "langchain-openai>=1.0,<2.0",
   "langgraph>=1.0,<2.0",
   "langmem==0.0.30",
+  # langmem.utils imports orjson directly even when the other dependencies omit it.
+  "orjson>=3.10,<4.0",
   "trustcall==0.0.39",
   "langchain-anthropic==1.7.5",
   "openai>=2.0,<3.0",
