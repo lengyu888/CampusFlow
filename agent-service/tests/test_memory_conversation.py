@@ -66,6 +66,7 @@ def test_snapshot_budget_never_truncates_a_pair_or_crosses_an_unsafe_gap():
 
 def test_snapshot_after_boundary_excludes_whole_straddling_pair():
     assert context(after=NOW - timedelta(minutes=1, seconds=30)) is None
+    assert context(after=NOW - timedelta(minutes=2)) is None
     assert context(after=NOW - timedelta(minutes=3)) is not None
     assert context(after="invalid") is None
 

@@ -42,7 +42,7 @@ from .memory_policy import (
 from .memory_receipts import Action, MemoryWriteOutcome, record_inner, status_text
 from .memory_review import review_authorized
 from .memory_store import MemoryError, MemoryStore
-from .memory_types import MemoryCandidate, MemoryExtractionResultV2, MemoryKey
+from .memory_types import MemoryCandidate, MemoryExtractionResultV2, MemoryKey, MemorySnapshot
 
 
 class Extractor(Protocol):
@@ -177,8 +177,16 @@ class MemoryService:
             "DELETE FROM memory_run_context WHERE user_id=? AND run_id=?", (user_id, run_id),
         )
 
+    def _agent_snapshot(self, user_id: str) -> MemorySnapshot:
+        """Gate model reads independently of the owner's settings and deletion API."""
+        if self.settings.agent_memory_enabled:
+            snapshot = self.store.snapshot(user_id)
+            if snapshot.enabled:
+                return snapshot
+        return MemorySnapshot(enabled=False, revision=0, items=[])
+
     def agent_query(self, user_id: str) -> dict:
-        return {**self.store.snapshot(user_id).model_dump(mode="json"),
+        return {**self._agent_snapshot(user_id).model_dump(mode="json"),
                 "usage_notice": MEMORY_USAGE_NOTICE}
 
     def reply_for_turn(self, user_id, turn_id, message, reply, *, pending_extraction=False):
@@ -401,9 +409,7 @@ class MemoryService:
             )
 
     def prompt_context(self, user_id: str, message: str | None = None) -> str:
-        if not self.settings.agent_memory_enabled:
-            return ""
-        snapshot = self.store.snapshot(user_id)
+        snapshot = self._agent_snapshot(user_id)
         if not snapshot.enabled:
             return ""
         if message is None:

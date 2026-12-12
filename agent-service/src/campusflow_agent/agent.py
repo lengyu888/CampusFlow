@@ -42,6 +42,7 @@ from .memory_tools import (
     MemoryPromptMiddleware,
     memory_execution,
     memory_intent_present,
+    unavailable_memory_query,
 )
 from .model_catalog import AgentConfigurationError as AgentConfigurationError
 from .model_catalog import ModelCatalog
@@ -252,7 +253,11 @@ class AgentService:
             )
         middleware = []
         if system_prompt_refresh is not None:
-            middleware.append(MemoryPromptMiddleware(system_prompt_refresh))
+            middleware.append(MemoryPromptMiddleware(
+                system_prompt_refresh,
+                lambda: self.long_term_memory is not None
+                and self.long_term_memory.capture(user_id) is not None,
+            ))
         middleware.extend([ContextBudgetMiddleware(self.settings.agent_max_context_chars),
                            LegacyReceiptMiddleware()])
         return create_agent(
@@ -708,6 +713,13 @@ class AgentService:
 
         def current_context() -> list[dict]:
             system["content"] = self._build_user_system_prompt(user_id) + constraints
+            # A settings change can revoke a query already held in this turn.
+            queries = {t.tool_call_id for t in traces if t.tool_name == "query_memories"}
+            if queries and (self.long_term_memory is None
+                            or self.long_term_memory.capture(user_id) is None):
+                for item in turn:
+                    if item.get("role") == "tool" and item["tool_call_id"] in queries:
+                        item["content"] = self._runtime_json(unavailable_memory_query())
             remaining = self.settings.agent_max_tool_calls - tool_count
             current_system = {
                 **system,

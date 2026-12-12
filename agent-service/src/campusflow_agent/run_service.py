@@ -25,7 +25,7 @@ from openai import (
 
 from .agent import AgentBudgetExceeded, AgentConfigurationError, AgentService
 from .config import Settings
-from .memory_tools import memory_turn_context
+from .memory_tools import MEMORY_TOOL_NAMES, memory_turn_context
 from .model_catalog import ModelCatalog
 from .run_budget import CURRENT_RUN_BUDGET, RunBudget
 from .schemas import (
@@ -90,6 +90,22 @@ class RunError(RuntimeError):
         self.status_code, self.code, self.detail = status_code, code, detail
 
 
+def _strip_memory_payloads(snapshot: RunSnapshot) -> RunSnapshot:
+    """Keep server-rendered summaries, never duplicate memory values in run history."""
+    if snapshot.result:
+        for index, trace in enumerate(snapshot.result.tool_traces):
+            if trace.tool_name in MEMORY_TOOL_NAMES:
+                snapshot.result.tool_traces[index] = trace.model_copy(
+                    update={"arguments": {}, "result": None}
+                )
+    return snapshot
+
+
+def _load_snapshot(payload: str) -> RunSnapshot:
+    # Also protect idempotent retries if a previous worker wrote after migration.
+    return _strip_memory_payloads(RunSnapshot.model_validate_json(payload))
+
+
 class RunService:
     def __init__(self, store: CampusStore, agent: AgentService, settings: Settings):
         self.store, self.agent, self.settings = store, agent, settings
@@ -120,7 +136,27 @@ class RunService:
                     run_id TEXT PRIMARY KEY, user_id TEXT NOT NULL
                 );
             """)
+            self._purge_legacy_memory_payloads()
         self.sessions = SessionService(store, self.connection)
+
+    def _purge_legacy_memory_payloads(self) -> None:
+        """Remove only raw memory tool fields; preserve messages and unrelated trace data."""
+        self.connection.execute("BEGIN IMMEDIATE")
+        slots = ",".join("?" for _ in MEMORY_TOOL_NAMES)
+        rows = self.connection.execute(
+            "SELECT r.run_id, t.key FROM agent_runs r, "
+            "json_each(CASE WHEN json_valid(r.snapshot) THEN r.snapshot END, "
+            "'$.result.tool_traces') t WHERE t.type='object' "
+            f"AND json_extract(t.value, '$.tool_name') IN ({slots}) "
+            "AND (json_extract(t.value, '$.result') IS NOT NULL "
+            "OR json_extract(t.value, '$.arguments') <> '{}')",
+            tuple(MEMORY_TOOL_NAMES),
+        ).fetchall()
+        self.connection.executemany(
+            "UPDATE agent_runs SET snapshot=json_remove(snapshot, ?, ?) WHERE run_id=?",
+            ((f"$.result.tool_traces[{index}].arguments", f"$.result.tool_traces[{index}].result",
+              run_id) for run_id, index in rows),
+        )
 
     def _row(self, user_id: str, run_id: str):
         row = self.connection.execute(
@@ -145,7 +181,7 @@ class RunService:
             raise RunError(409, "RUN_ID_REUSED", "运行标识已使用，请发起新的运行。")
 
     def _read(self, user_id: str, run_id: str) -> RunSnapshot:
-        value = RunSnapshot.model_validate_json(self._row(user_id, run_id)["snapshot"])
+        value = _load_snapshot(self._row(user_id, run_id)["snapshot"])
         return self._memory_result(user_id, value)
 
     def _memory_result(self, user_id, snapshot):
@@ -157,7 +193,7 @@ class RunService:
     def _write(self, snapshot: RunSnapshot) -> None:
         self.connection.execute(
             "UPDATE agent_runs SET snapshot=?,status=? WHERE run_id=?",
-            (snapshot.model_dump_json(), snapshot.status, snapshot.run_id),
+            (_strip_memory_payloads(snapshot).model_dump_json(), snapshot.status, snapshot.run_id),
         )
 
     def _event(self, snapshot: RunSnapshot, kind: str, data: dict) -> None:
@@ -180,7 +216,7 @@ class RunService:
             "SELECT snapshot FROM agent_runs WHERE status IN ('queued','running')"
         ).fetchall()
         for row in rows:
-            snapshot = RunSnapshot.model_validate_json(row["snapshot"])
+            snapshot = _load_snapshot(row["snapshot"])
             snapshot.status = "interrupted"
             snapshot.error_code = "RUN_INTERRUPTED"
             snapshot.error_message = "运行服务已中断，保留已有片段。本次未自动重新执行。"
@@ -221,7 +257,7 @@ class RunService:
                 raise RunError(409, "RUN_ID_REUSED", "运行标识已使用，请发起新的运行。")
             if row["fingerprint"] != self._fingerprint(request):
                 raise RunError(409, "RUN_ID_REUSED", "同一运行标识不能用于不同请求。")
-            return RunSnapshot.model_validate_json(row["snapshot"])
+            return _load_snapshot(row["snapshot"])
 
     def start(self, user_id: str, request: AgentRunRequest, api_key: str) -> RunSnapshot:
         if self.closed:
@@ -240,7 +276,7 @@ class RunService:
                         request
                     ):
                         raise RunError(409, "RUN_ID_REUSED", "同一运行标识不能用于不同请求。")
-                    result = RunSnapshot.model_validate_json(row["snapshot"])
+                    result = _load_snapshot(row["snapshot"])
                     self.connection.commit()
                     return result
                 # Validate before saving a new run; duplicate receipts remain queryable above.
@@ -334,7 +370,7 @@ class RunService:
                 "SELECT snapshot FROM agent_runs WHERE user_id=? ORDER BY rowid DESC LIMIT ?",
                 (user_id, min(max(limit, 1), 50)),
             ).fetchall()
-            return [self._memory_result(user_id, RunSnapshot.model_validate_json(row["snapshot"]))
+            return [self._memory_result(user_id, _load_snapshot(row["snapshot"]))
                     for row in rows]
 
     def events(self, user_id: str, run_id: str, after_seq: int) -> RunEventsPage:

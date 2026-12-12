@@ -1,15 +1,19 @@
 """Conservative weekly intent routing and real pending-plan integration, offline."""
 
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
-from test_agent_runtime import Client, chunk
-from test_staged_planning import proposal_turn
+from test_agent_runtime import Client, chunk, run, setup, tool_turn
+from test_memory_tools import scene as memory_scene
+from test_proposal_context_budget import weekly_plan
+from test_staged_planning import proposal_turn, seed
 
 import campusflow_agent.planning_workflow as workflow
 from campusflow_agent.accounts import AccountStore
 from campusflow_agent.agent import AgentService
 from campusflow_agent.config import Settings
+from campusflow_agent.memory_types import MemoryOperation
 from campusflow_agent.store import CampusStore
 
 RECOMMENDED_PROMPT = "结合我的近期课程，帮我制定一周复习计划，分解为里程碑和待办，先生成提案。"
@@ -124,16 +128,68 @@ def test_reviewed_quoted_negative_and_conflicting_starts_do_not_create_a_plan(me
     assert workflow.planning_window(message, datetime(2030, 11, 1, tzinfo=UTC)) is None
 
 
-@pytest.mark.parametrize("stale", [False, True], ids=["current-timetable", "stale-timetable"])
-async def test_recommended_prompt_uses_real_timetable_and_only_prepares_verified_plan(
-    monkeypatch, tmp_path, stale,
-):
+@pytest.fixture
+def fixed_planning_date(monkeypatch):
     class FixedDateTime(datetime):
         @classmethod
         def now(cls, tz=None):
             return datetime(2030, 11, 1, 8, tzinfo=workflow.ZONE).astimezone(tz)
 
     monkeypatch.setattr(workflow, "datetime", FixedDateTime)
+
+
+@pytest.mark.parametrize("mode", ["enabled", "account-off", "server-off"])
+@pytest.mark.parametrize("preference", [
+    "我喜欢早上安排", "我习惯早上学习", "我偏好早上复习", "按已保存的偏好安排",
+])
+async def test_weekly_plan_keeps_current_preferences_in_staged_request(
+    monkeypatch, fixed_planning_date, mode, preference,
+):
+    # November 1–3 belong to the same Shanghai calendar week.
+    plan = weekly_plan(3)
+    plan["target_date"] = "2030-11-03"
+    service, client = setup(
+        monkeypatch, [proposal_turn(plan), [chunk("普通路径", finish="stop")]],
+        agent_memory_enabled=mode != "server-off",
+    )
+    seed(service, task_count=0, course_count=1)
+    _, memory = memory_scene(service.store)
+    memory.settings = service.settings
+    service.long_term_memory = memory
+    if mode == "account-off":
+        memory.store.operate("student-001", MemoryOperation(
+            operation_id=uuid4(), base_revision=1, action="settings", enabled=False))
+
+    message = f"生成本周学习计划，{preference}"
+    reply, _ = await run(service, message=message)
+    assert [trace.tool_name for trace in reply.tool_traces[:2]] == ["get_schedule", "get_planning"]
+    assert len(client.requests) == 1
+    assert message in client.requests[0]["messages"][-1]["content"]
+    assert [tool["function"]["name"] for tool in client.requests[0]["tools"]] == ["propose_plan"]
+    assert len(reply.pending_actions) == 1 and reply.pending_actions[0].status == "pending"
+    assert not service.store.list_tasks("student-001")
+
+
+@pytest.mark.parametrize("command", [
+    "查询我的学习偏好", "请保存我喜欢早上学习的习惯", "我喜欢早上学习，请保存",
+])
+async def test_explicit_preference_management_keeps_the_tool_loop(monkeypatch, command):
+    service, client = setup(monkeypatch, [
+        tool_turn("query_memories", {}),
+        [chunk("已核对偏好。", finish="stop")],
+    ])
+    _, service.long_term_memory = memory_scene(service.store)
+    message = f"{command}，再帮我安排本周学习计划"
+    assert workflow.planning_window(message) is not None
+    reply, _ = await run(service, message=message)
+    assert [trace.tool_name for trace in reply.tool_traces] == ["query_memories"]
+    assert "manage_memory" in {tool["function"]["name"] for tool in client.requests[0]["tools"]}
+
+
+@pytest.mark.parametrize("stale", [False, True], ids=["current-timetable", "stale-timetable"])
+async def test_recommended_prompt_uses_real_timetable_and_only_prepares_verified_plan(
+    monkeypatch, tmp_path, stale, fixed_planning_date,
+):
     path = str(tmp_path / "planning-route.sqlite3")
     accounts, store = AccountStore(path), CampusStore(path)
     user = accounts.register(

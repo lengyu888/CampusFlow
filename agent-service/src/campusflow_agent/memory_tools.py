@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -12,7 +13,7 @@ from typing import TYPE_CHECKING, Annotated, Literal
 from uuid import uuid4
 
 from langchain.agents.middleware import AgentMiddleware
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import SystemMessage, ToolMessage
 from langchain_core.tools import tool
 from pydantic import Field
 
@@ -35,12 +36,18 @@ CURRENT_MEMORY_TURN: ContextVar[MemoryTurn | None] = ContextVar(
     "campusflow_memory_turn", default=None)
 MEMORY_TOOL_NAMES = frozenset({"query_memories", "manage_memory", "resolve_memory_conflict"})
 _MEMORY_INTENT = re.compile(
-    r"记忆|记住|忘记|遗忘|清空|删除|移除|删掉|偏好|习惯|喜欢|"
+    r"记忆|记住|忘记|遗忘|清空|删除|移除|删掉|"
+    r"(?:保存|记录|设置|修改|更新|查询|查看|列出|确认|复核)(?!的)"
+    r"[^，,。；;\n]{0,16}(?:偏好|习惯|喜欢)|"
+    r"(?:偏好|习惯|喜欢)[^。；;\n]{0,16}(?:保存|记录下来)(?!的)|"
     r"以后.{0,16}(?:回答|回复)|不再|改为|改成")
 
 
 def memory_intent_present(message: str) -> bool:
-    """Keep mixed memory requests out of shortcuts which cannot execute write tools."""
+    """Reserve the tool loop for memory requests, not ordinary planning preferences.
+
+    Staged planning still sees the full request and normal post-turn extraction.
+    """
     return bool(_MEMORY_INTENT.search(message))
 
 
@@ -88,17 +95,36 @@ def memory_execution(method):
     return wrapped
 
 
+def unavailable_memory_query() -> dict:
+    return {"enabled": False, "revision": 0, "items": [], "proposals": [],
+            "matched_total": 0, "next_offset": None, "available": False,
+            "notice": "当前无法使用长期记忆，请勿重复查询；本人仍可在设置中管理。"}
+
+
 class MemoryPromptMiddleware(AgentMiddleware):
     """Refresh the legacy graph's projection before context budgeting on every request."""
 
-    def __init__(self, builder):
+    def __init__(self, builder, can_recall):
         self.builder = builder
+        self.can_recall = can_recall
+
+    def _refresh(self, request):
+        messages = request.messages
+        queries = [i for i, item in enumerate(messages)
+                   if isinstance(item, ToolMessage) and item.name == "query_memories"]
+        if queries and not self.can_recall():
+            messages = list(messages)
+            unavailable = json.dumps(unavailable_memory_query(), ensure_ascii=False)
+            for i in queries:
+                messages[i] = messages[i].model_copy(update={"content": unavailable})
+        return request.override(system_message=SystemMessage(content=self.builder()),
+                                messages=messages)
 
     def wrap_model_call(self, request, handler):
-        return handler(request.override(system_message=SystemMessage(content=self.builder())))
+        return handler(self._refresh(request))
 
     async def awrap_model_call(self, request, handler):
-        return await handler(request.override(system_message=SystemMessage(content=self.builder())))
+        return await handler(self._refresh(request))
 
 
 def _rejected(message="缺少有效的当前对话，未执行记忆操作。") -> dict:
@@ -143,10 +169,9 @@ def build_memory_tools(service: MemoryService) -> list:
         needs_review和expired仅用于复核或管理，不能作为当前事实或规划约束。
         """
         turn = owner()
-        if turn is None:
-            return {"enabled": False, "revision": 0, "items": [], "proposals": [],
-                    "matched_total": 0, "next_offset": None, "available": False}
-        snapshot = service.agent_query(turn.user_id)
+        snapshot = service.agent_query(turn.user_id) if turn is not None else None
+        if snapshot is None or not snapshot["enabled"]:
+            return unavailable_memory_query()
         items = [item for item in snapshot["items"]
                  if (key is None or item["key"] == key)
                  and (not query or query.casefold() in item["value"].casefold())]

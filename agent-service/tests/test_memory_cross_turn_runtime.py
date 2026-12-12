@@ -5,6 +5,7 @@ import json
 import sqlite3
 from datetime import UTC, datetime, timedelta
 from threading import RLock
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -35,14 +36,22 @@ class ContextExtractor:
         }]}
 
 
+def earlier_enablement():
+    # Windows may give consecutive events the same timestamp. Keep the consent
+    # boundary strictly before the first synthetic message without sleeping.
+    return patch("campusflow_agent.memory_lifecycle.utc_now",
+                 return_value=datetime.now(UTC) - timedelta(minutes=1))
+
+
 @pytest.fixture
 def scene():
     connection = sqlite3.connect(":memory:", check_same_thread=False)
     store = MemoryStore(connection, RLock())
     extractor = ContextExtractor()
     service = MemoryService(store, Settings(_env_file=None), extractor)
-    store.operate("u", MemoryOperation(operation_id=uuid4(), base_revision=0,
-                                      action="settings", enabled=True))
+    with earlier_enablement():
+        store.operate("u", MemoryOperation(operation_id=uuid4(), base_revision=0,
+                                          action="settings", enabled=True))
     yield store, service, extractor
     connection.close()
 
@@ -166,8 +175,9 @@ async def test_durable_run_uses_the_history_from_before_its_current_answer(tmp_p
     extractor = ContextExtractor()
     memory = MemoryService(MemoryStore(runs.connection, campus._lock), settings, extractor)
     runs.memory_service = memory
-    memory.store.operate("u", MemoryOperation(operation_id=uuid4(), base_revision=0,
-                                              action="settings", enabled=True))
+    with earlier_enablement():
+        memory.store.operate("u", MemoryOperation(operation_id=uuid4(), base_revision=0,
+                                                  action="settings", enabled=True))
     first = runs.start("u", AgentRunRequest(run_id=uuid4(), session_id="s",
                        message="我晚上经常有社团活动"), "offline")
     await runs.tasks[first.run_id]
@@ -263,9 +273,10 @@ async def test_legacy_http_chat_freezes_previous_pair_for_background_adoption(cl
 
     monkeypatch.setattr(app.state.agent_service, "chat", reply)
     initial = (await client.get("/api/v1/memories")).json()
-    enabled = await client.post("/api/v1/memories/operations", json={
-        "operation_id": str(uuid4()), "base_revision": initial["revision"],
-        "action": "settings", "enabled": True})
+    with earlier_enablement():
+        enabled = await client.post("/api/v1/memories/operations", json={
+            "operation_id": str(uuid4()), "base_revision": initial["revision"],
+            "action": "settings", "enabled": True})
     assert enabled.status_code == 200
     first = await client.post("/api/v1/chat", json={
         "session_id": "cross-http", "message": "我晚上经常有社团活动", "model": "deepseek-v4-pro"})
@@ -344,10 +355,14 @@ async def test_run_started_before_clear_cannot_return_as_post_clear_history(tmp_
     memory = MemoryService(MemoryStore(runs.connection, campus._lock), runs.settings,
                            ContextExtractor())
     runs.memory_service = memory
-    memory.store.operate("u", MemoryOperation(operation_id=uuid4(), base_revision=0,
-                                              action="settings", enabled=True))
-    first = runs.start("u", AgentRunRequest(run_id=uuid4(), session_id="s",
-                       message="我习惯上午学习"), "offline")
+    with earlier_enablement():
+        memory.store.operate("u", MemoryOperation(operation_id=uuid4(), base_revision=0,
+                                                  action="settings", enabled=True))
+    # Model a request already in flight before the clear, even on coarse clocks.
+    with patch("campusflow_agent.run_service.datetime") as clock:
+        clock.now.return_value = datetime.now(UTC) - timedelta(seconds=1)
+        first = runs.start("u", AgentRunRequest(run_id=uuid4(), session_id="s",
+                           message="我习惯上午学习"), "offline")
     await runtime.started.wait()
     memory.store.operate("u", MemoryOperation(operation_id=uuid4(),
         base_revision=memory.store.snapshot("u").revision, action="clear"))
@@ -360,7 +375,7 @@ async def test_run_started_before_clear_cannot_return_as_post_clear_history(tmp_
     if await memory.process_once():
         assert memory.store.snapshot("u").items == []
     assert memory.store.snapshot("u").items == []
-    assert campus.get_history("u", "s")[0].created_at < boundary
+    assert campus.get_history("u", "s")[0].created_at == first.created_at < boundary
     await runs.shutdown()
 
 

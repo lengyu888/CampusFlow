@@ -121,6 +121,107 @@ def test_querying_latest_revision_can_recover_a_rejected_initial_version():
     assert memory.store.snapshot("student-001").items[0].value == "concise"
 
 
+@pytest.mark.parametrize("switch", ["account", "server"])
+async def test_disabled_recall_hides_items_and_proposals_from_model_only(monkeypatch, switch):
+    service, provider = setup(monkeypatch, [
+        tool_turn("query_memories", {}, "read-while-disabled"),
+        [chunk("当前无法查询长期记忆。", finish="stop")],
+    ])
+    _, memory = scene(service.store)
+    service.long_term_memory = memory
+    user = "student-001"
+    goal = "合成目标蓝鲸测绘"
+    memory.store.operate(user, MemoryOperation(
+        operation_id=uuid4(), base_revision=1, action="save", key="long_term_goal", value=goal))
+    pending = memory.agent_manage(
+        user, session_id="session", turn_id="pending", message="请记住我有长期失眠",
+        action="create", key="health", value="长期失眠",
+    )
+    assert pending["status"] == "pending"
+    enabled = memory.agent_query(user)
+    assert enabled["items"] and enabled["proposals"]
+    if switch == "account":
+        memory.store.operate(user, MemoryOperation(
+            operation_id=uuid4(), base_revision=enabled["revision"],
+            action="settings", enabled=False))
+    else:
+        memory.settings.agent_memory_enabled = False
+
+    reply, _ = await run(service, message="我的长期目标和记忆有哪些？")
+    assert len(provider.requests) == 2
+    assert provider.requests[1]["messages"][-1]["role"] == "tool"
+    for secret in (goal, "长期失眠", pending["proposal_id"]):
+        assert secret not in json.dumps(provider.requests, ensure_ascii=False)
+        assert secret not in repr(reply.tool_traces)
+    result = reply.tool_traces[0].result
+    assert result["enabled"] is False and result["available"] is False
+    assert result["items"] == result["proposals"] == []
+    assert reply.tool_traces[0].display.state == "unavailable"
+
+    # The authenticated settings page retains ownership and deletion rights.
+    snapshot = memory.store.snapshot(user)
+    saved = next(item for item in snapshot.items if item.value == goal)
+    after = memory.store.operate(user, MemoryOperation(
+        operation_id=uuid4(), base_revision=snapshot.revision,
+        action="delete", memory_id=saved.memory_id))
+    assert all(item.memory_id != saved.memory_id for item in after.items)
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_revocation_after_query_hides_inflight_result_from_next_call(monkeypatch, legacy):
+    from campusflow_agent import agent as agent_module
+
+    service, provider = setup(monkeypatch, [
+        tool_turn("query_memories", {}, "inflight-query"),
+        [chunk("已关闭。", finish="stop")],
+    ])
+    _, memory = scene(service.store)
+    service.long_term_memory = memory
+    goal = "合成目标蓝鲸测绘"
+    memory.store.operate("student-001", MemoryOperation(
+        operation_id=uuid4(), base_revision=1, action="save", key="long_term_goal", value=goal))
+    query = memory.agent_query
+
+    def revoke_after_query(user):
+        result = query(user)
+        assert result["items"][0]["value"] == goal
+        memory.store.operate(user, MemoryOperation(
+            operation_id=uuid4(), base_revision=result["revision"],
+            action="settings", enabled=False))
+        return result
+
+    monkeypatch.setattr(memory, "agent_query", revoke_after_query)
+    message = "我的长期目标和记忆有哪些？"
+    if legacy:
+        async def handler(request):
+            provider.requests.append(json.loads(request.content))
+            first = len(provider.requests) == 1
+            answer = {"role": "assistant", "content": None if first else "已关闭。"}
+            if first:
+                answer["tool_calls"] = [{"id": "inflight-query", "type": "function",
+                    "function": {"name": "query_memories", "arguments": "{}"}}]
+            return httpx.Response(200, json={"id": "offline", "object": "chat.completion",
+                "created": 1, "model": "deepseek-v4-flash", "choices": [{"index": 0,
+                    "message": answer, "finish_reason": "tool_calls" if first else "stop"}]})
+
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            monkeypatch.setattr(agent_module, "ChatOpenAI",
+                lambda **options: ChatOpenAI(**options, http_async_client=client))
+            await service.chat(
+                user_id="student-001", session_id="session", message=message,
+                api_key="offline", model_name="deepseek-flash", persist_history=False,
+            )
+    else:
+        await run(service, message=message)
+    assert len(provider.requests) == 2
+    assert goal in provider.requests[0]["messages"][0]["content"]
+    assert memory.capture("student-001") is None
+    assert goal not in json.dumps(provider.requests[1], ensure_ascii=False)
+    result = provider.requests[1]["messages"][-1]
+    assert result["tool_call_id"] == "inflight-query"
+    assert json.loads(result["content"])["available"] is False
+
+
 async def test_streaming_tool_update_refreshes_recall_before_next_model_request(monkeypatch):
     service, _ = setup(monkeypatch, [])
     _, memory = scene(service.store)

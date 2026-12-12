@@ -6,8 +6,9 @@ import pytest
 from test_memory_runtime import operation, scene
 
 from campusflow_agent.agent import AgentReply
-from campusflow_agent.memory_tools import CURRENT_MEMORY_TURN
+from campusflow_agent.memory_tools import CURRENT_MEMORY_TURN, build_memory_tools
 from campusflow_agent.schemas import AgentRunRequest, ToolTrace
+from campusflow_agent.tools import CURRENT_USER_ID
 
 
 async def test_receipt_endpoint_is_owner_scoped_and_old_runs_are_unavailable(client):
@@ -140,3 +141,79 @@ def test_mixed_natural_language_answer_is_preserved_without_business_tool(tmp_pa
         tool_call_id="memory")])
     assert memory.reply_for_turn("u", "mixed", message, reply) == reply.message
     runs.connection.close()
+
+
+@pytest.mark.parametrize("erase", ["delete", "clear"])
+async def test_memory_trace_bodies_are_transient_even_for_old_runs(tmp_path, erase):
+    runs, runtime, memory = scene(tmp_path)
+    value = "准备参加算法竞赛"
+    operation(memory, "save", key="long_term_goal", value=value)
+    item = memory.store.snapshot("u").items[0]
+    request = AgentRunRequest(run_id=uuid4(), session_id="s", message="核对目标和课表")
+    traces = []
+
+    async def run(**_):
+        owner = CURRENT_USER_ID.set("u")
+        try:
+            query = next(t for t in build_memory_tools(memory) if t.name == "query_memories")
+            result = query.invoke({"query": value})
+        finally:
+            CURRENT_USER_ID.reset(owner)
+        assert result["items"][0]["value"] == value
+        traces.extend([
+            ToolTrace(tool_call_id="q", tool_name="query_memories", status="success",
+                      arguments={"query": value}, result=result),
+            ToolTrace(tool_call_id="m", tool_name="manage_memory", status="success",
+                      arguments={"value": value}, result={"revision": 2, "status": "pending",
+                          "memory_operation": True, "after_value": value}),
+            ToolTrace(tool_call_id="r", tool_name="resolve_memory_conflict", status="error",
+                      arguments={"proposal_id": "p"}, result={"error": value}),
+            ToolTrace(tool_call_id="other", tool_name="get_schedule", status="success",
+                      arguments={"days": 1}, result={"items": []}),
+        ])
+        return AgentReply(message="核对完毕。", tool_traces=traces)
+
+    def saved():
+        return runs.connection.execute(
+            "SELECT snapshot FROM agent_runs WHERE run_id=?", (str(request.run_id),)
+        ).fetchone()[0]
+
+    runtime.run = run
+    try:
+        run_id = runs.start("u", request, "offline").run_id
+        await runs.tasks[run_id]
+        final = runs.get("u", run_id)
+        assert final.status == "succeeded"
+        assert value not in saved()
+        assert traces[0].result["items"][0]["value"] == value
+        assert [t.display.state for t in final.result.tool_traces[:3]] == [
+            "success", "pending", "error"
+        ]
+        assert all(t.arguments == {} and t.result is None for t in final.result.tool_traces[:3])
+        assert final.result.tool_traces[3] == traces[3]
+
+        # Simulate an older worker persisting all tool arguments and results.
+        final.result.tool_traces = traces
+        with runs.connection:
+            runs.connection.execute("UPDATE agent_runs SET snapshot=? WHERE run_id=?",
+                                    (final.model_dump_json(), run_id))
+        assert value in saved()
+        operation(memory, erase, **({"memory_id": item.memory_id} if erase == "delete" else {}))
+        assert memory.store.snapshot("u").items == []
+        assert value not in str(runs.store.get_history("u", "s"))
+        for snapshot in (runs.get("u", run_id), runs.recent("u")[0],
+                         runs.events("u", run_id, 0).snapshot, runs.existing("u", request),
+                         runs.start("u", request, "offline")):
+            assert value not in snapshot.model_dump_json()
+            assert snapshot.result.tool_traces[3] == traces[3]
+        await runs.shutdown()
+        runs.connection.close()
+        runs, _, _ = scene(tmp_path)
+        assert value not in saved()
+        restored = runs.get("u", run_id)
+        assert restored.result.tool_traces[3] == traces[3]
+        assert restored.result.tool_traces[0].display == traces[0].display
+        assert restored.result.message == "核对完毕。"
+    finally:
+        await runs.shutdown()
+        runs.connection.close()
