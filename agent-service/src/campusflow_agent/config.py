@@ -36,6 +36,12 @@ class Settings(BaseSettings):
     agent_max_tokens: int = Field(default=4096, ge=256, le=16384)
     # Instant operational rollback: false preserves the original conversational runtime.
     agent_staged_planning_enabled: bool = True
+    agent_memory_enabled: bool = True
+    agent_memory_context_pairs: int = Field(default=3, ge=1, le=3)
+    agent_memory_context_max_chars: int = Field(default=8000, ge=1000, le=8000)
+    agent_memory_timeout_seconds: float = Field(
+        default=30, gt=0, le=60, allow_inf_nan=False)
+    agent_memory_poll_seconds: float = Field(default=1, ge=0.05, le=30, allow_inf_nan=False)
     agent_hduhelp_auto_refresh_enabled: bool = True
     hduhelp_refresh_concurrency: int = Field(default=3, ge=1, le=8)
     hduhelp_refresh_request_seconds: float = Field(default=20, gt=0, le=60, allow_inf_nan=False)

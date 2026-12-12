@@ -1,10 +1,12 @@
 import { RunSnapshot, RunEvent, RunEventsPage, RunStartRequest } from '../model/ApiModels';
 import { CampusFlowRequestError, localRequestFailure } from './AgentFeedback';
 import { validActionPreview } from './ActionReliability';
+import { MemoryTurnReceipt, MemoryWriteOutcome } from '../model/MemoryModels';
 
 export interface AgentRunGateway {
   startAgentRun(request: RunStartRequest): Promise<RunSnapshot>;
   agentRun(id: string): Promise<RunSnapshot>;
+  agentRunMemory(id: string): Promise<MemoryTurnReceipt>;
   agentRunEvents(id: string, afterSeq: number): Promise<RunEventsPage>;
   cancelAgentRun(id: string): Promise<RunSnapshot>;
   recentAgentRuns(limit: number): Promise<RunSnapshot[]>;
@@ -33,6 +35,7 @@ export interface AgentRunState {
   listLoading: boolean;
   lastAppliedSeq: number;
   canRetryStart: boolean;
+  memoryMessage?: string;
 }
 
 function blankState(): AgentRunState {
@@ -62,6 +65,38 @@ export function isRunTerminal(status: string): boolean {
   return ['succeeded', 'failed', 'cancelled', 'timed_out', 'budget_exceeded', 'interrupted'].includes(status);
 }
 
+export function validMemoryTurnReceipt(value: MemoryTurnReceipt): boolean {
+  return value !== null && typeof value === 'object' && text(value.turn_id) &&
+    ['processing', 'completed', 'blocked', 'failed', 'unavailable'].includes(value.state) && count(value.revision) &&
+    stamp(value.updated_at) && Array.isArray(value.outcomes) && value.outcomes.every((outcome: MemoryWriteOutcome): boolean =>
+      outcome !== null && typeof outcome === 'object' && (outcome.key === null || text(outcome.key)) &&
+      ['applied', 'unchanged', 'pending', 'blocked', 'failed'].includes(outcome.state) && text(outcome.reason_code) &&
+      (outcome.attempt === undefined || typeof outcome.attempt === 'boolean') &&
+      (outcome.memory_id === undefined || nullableText(outcome.memory_id)) &&
+      (outcome.proposal_id === undefined || nullableText(outcome.proposal_id)) &&
+      (outcome.action === undefined || ['create', 'update', 'delete', 'clear', 'review', 'resolve', 'extract'].includes(outcome.action)));
+}
+
+export function memoryReceiptMessage(receipt: MemoryTurnReceipt): string {
+  if (receipt.state === 'processing') { return '本轮长期记忆仍在处理中；聊天结果已可查看。'; }
+  if (receipt.state === 'unavailable') { return '本轮没有可查询的长期记忆回执。'; }
+  const facts = receipt.outcomes.filter((outcome: MemoryWriteOutcome): boolean => outcome.attempt !== true);
+  const parts: string[] = [];
+  const removed = facts.filter((outcome: MemoryWriteOutcome): boolean => outcome.state === 'applied' && ['delete', 'clear'].includes(outcome.action ?? '')).length;
+  const applied = facts.filter((outcome: MemoryWriteOutcome): boolean => outcome.state === 'applied').length - removed;
+  if (applied > 0) { parts.push(`已处理 ${applied} 项`); }
+  if (removed > 0) { parts.push(`已删除 ${removed} 项`); }
+  for (const state of ['unchanged', 'pending', 'blocked', 'failed']) {
+    const total = facts.filter((outcome: MemoryWriteOutcome): boolean => outcome.state === state).length;
+    if (total > 0) { parts.push(`${state === 'unchanged' ? '无变化' : state === 'pending' ? '待确认' : state === 'blocked' ? '未获允许' : '处理失败'} ${total} 项`); }
+  }
+  if (receipt.outcomes.some((outcome: MemoryWriteOutcome): boolean => outcome.attempt === true && ['blocked', 'failed'].includes(outcome.state))) {
+    parts.push(receipt.outcomes.some((outcome: MemoryWriteOutcome): boolean => outcome.attempt === true && outcome.reason_code === 'VALUE_NOT_SUPPORTED')
+      ? '原文未支持改写值，相关写入尝试未被接受' : '部分写入尝试未被接受');
+  }
+  return `本轮长期记忆：${parts.length > 0 ? parts.join('；') : receipt.state === 'failed' ? '处理失败，可重新查询回执' : receipt.state === 'blocked' ? '未获允许' : '已结束，没有记忆变更'}。`;
+}
+
 export function validRunSnapshot(value: RunSnapshot): boolean {
   if (value === null || typeof value !== 'object' || Array.isArray(value) || !uuid(value.run_id) || !text(value.session_id) ||
     !text(value.model) || typeof value.message !== 'string' || !stamp(value.created_at) || !stamp(value.updated_at) ||
@@ -69,6 +104,7 @@ export function validRunSnapshot(value: RunSnapshot): boolean {
     !count(value.seq) || !count(value.model_calls) || !count(value.tool_calls) || typeof value.partial_answer !== 'string' ||
     !nullableText(value.error_code) || !nullableText(value.error_message) || !Array.isArray(value.tool_progress)) { return false; }
   if (value.session_mode !== undefined && value.session_mode !== null && value.session_mode !== 'new' && value.session_mode !== 'continue') { return false; }
+  if (value.memory_receipt !== undefined && value.memory_receipt !== null && !validMemoryTurnReceipt(value.memory_receipt)) { return false; }
   if (value.input_context_revision !== undefined && value.input_context_revision !== null && !contextRevision(value.input_context_revision)) { return false; }
   if ((value.session_mode === 'new' || value.session_mode === 'continue') && !contextRevision(value.input_context_revision)) { return false; }
   if (value.prepared_actions !== undefined) {
@@ -126,6 +162,11 @@ export class AgentRunController {
   private notified: string[] = [];
   private state: AgentRunState = blankState();
   private beforeSubmit: ((request: RunStartRequest) => Promise<void>) | null = null;
+  private memoryTimer: number = -1;
+  private memoryRevision: number = 0;
+  private memoryTicks: number = 0;
+  private memoryStartedAt: number = 0;
+  private memoryInFlight: boolean = false;
 
   constructor(api: AgentRunGateway, onChange: (state: AgentRunState) => void,
     onSucceeded: (run: RunSnapshot) => void, makeRunId: () => string,
@@ -141,12 +182,54 @@ export class AgentRunController {
   private current(revision: number): boolean { return !this.disposed && this.active && revision === this.revision; }
   private available(): boolean { return !this.disposed && this.active && this.scope.length > 0; }
   private stopTimer(): void { if (this.timer >= 0) { this.scheduler.clearTimeout(this.timer); this.timer = -1; } }
+  private stopMemoryTimer(): void {
+    if (this.memoryTimer >= 0) { this.scheduler.clearTimeout(this.memoryTimer); this.memoryTimer = -1; }
+    this.memoryRevision++; this.memoryInFlight = false;
+  }
+
+  private scheduleMemory(): void {
+    const snapshot = this.state.snapshot;
+    if (!this.available() || snapshot === null || !isRunTerminal(snapshot.status) || snapshot.memory_receipt?.state !== 'processing' || this.memoryTimer >= 0) { return; }
+    const revision = this.revision; const memoryRevision = this.memoryRevision; const runId = snapshot.run_id;
+    this.memoryTimer = this.scheduler.setTimeout(() => {
+      this.memoryTimer = -1;
+      if (!this.current(revision) || memoryRevision !== this.memoryRevision || this.state.runId !== runId) { return; }
+      this.memoryTicks++;
+      if (this.memoryTicks >= 20 || Date.now() - this.memoryStartedAt >= 15000) {
+        this.stopMemoryTimer(); this.state.memoryMessage = '本轮长期记忆仍在处理，自动查询已暂停；可核对同一次运行，不会重新写入。'; this.publish(); return;
+      }
+      this.scheduleMemory();
+      if (!this.memoryInFlight) { this.pollMemory(revision, memoryRevision, runId); }
+    }, 750);
+  }
+
+  private async pollMemory(revision: number, memoryRevision: number, runId: string): Promise<void> {
+    this.memoryInFlight = true;
+    try {
+      const receipt = await this.api.agentRunMemory(runId);
+      if (!this.current(revision) || memoryRevision !== this.memoryRevision || this.state.runId !== runId) { return; }
+      if (Date.now() - this.memoryStartedAt >= 15000) {
+        this.stopMemoryTimer(); this.state.memoryMessage = '本轮长期记忆仍在处理，自动查询已暂停；可核对同一次运行，不会重新写入。'; this.publish(); return;
+      }
+      const previous = this.state.snapshot?.memory_receipt;
+      if (!validMemoryTurnReceipt(receipt) || previous === undefined || previous === null || receipt.turn_id !== previous.turn_id || receipt.revision < previous.revision) { throw new Error('invalid memory receipt'); }
+      const snapshot = this.state.snapshot as RunSnapshot;
+      snapshot.memory_receipt = JSON.parse(JSON.stringify(receipt)) as MemoryTurnReceipt;
+      this.state.memoryMessage = memoryReceiptMessage(receipt);
+      if (receipt.state !== 'processing') { this.stopMemoryTimer(); }
+      this.publish();
+    } catch {
+      if (this.current(revision) && memoryRevision === this.memoryRevision) {
+        this.state.memoryMessage = '本轮长期记忆结果暂未核对，仍在查询同一次运行；不会重发写入。'; this.publish();
+      }
+    } finally { if (memoryRevision === this.memoryRevision) { this.memoryInFlight = false; } }
+  }
 
   configure(scope: string, api: AgentRunGateway): void {
     if (this.disposed) { return; }
     this.api = api;
     if (scope === this.scope) { return; }
-    this.stopTimer(); this.revision++; this.listRevision++; this.inFlight = false; this.failures = 0;
+    this.stopTimer(); this.stopMemoryTimer(); this.revision++; this.listRevision++; this.inFlight = false; this.failures = 0;
     this.scope = scope; this.notified = []; this.state = blankState(); this.publish();
   }
 
@@ -157,7 +240,7 @@ export class AgentRunController {
 
   setActive(active: boolean): void {
     if (this.disposed || this.active === active) { return; }
-    this.active = active; this.stopTimer(); this.revision++; this.listRevision++; this.inFlight = false;
+    this.active = active; this.stopTimer(); this.stopMemoryTimer(); this.revision++; this.listRevision++; this.inFlight = false;
     this.state.listLoading = false;
     if (!active) {
       if (this.state.phase !== 'error' && this.state.runId.length > 0 && (this.state.snapshot === null || !isRunTerminal(this.state.snapshot.status))) {
@@ -171,7 +254,7 @@ export class AgentRunController {
   }
 
   dispose(): void {
-    this.stopTimer(); this.disposed = true; this.active = false; this.revision++; this.listRevision++;
+    this.stopTimer(); this.stopMemoryTimer(); this.disposed = true; this.active = false; this.revision++; this.listRevision++;
     this.inFlight = false; this.scope = ''; this.notified = []; this.state = blankState();
   }
 
@@ -230,6 +313,16 @@ export class AgentRunController {
     if (previous !== null && isRunTerminal(previous.status) && value.status !== previous.status) { throw new Error('terminal regression'); }
     const revision = this.revision;
     this.state.snapshot = JSON.parse(JSON.stringify(value)) as RunSnapshot;
+    const earlierReceipt = previous?.memory_receipt;
+    if (earlierReceipt !== undefined && earlierReceipt !== null &&
+      (value.memory_receipt === undefined || value.memory_receipt === null ||
+        value.memory_receipt.turn_id === earlierReceipt.turn_id && (value.memory_receipt.revision < earlierReceipt.revision ||
+          value.memory_receipt.revision === earlierReceipt.revision && earlierReceipt.state !== 'processing' && value.memory_receipt.state === 'processing'))) {
+      this.state.snapshot.memory_receipt = JSON.parse(JSON.stringify(earlierReceipt)) as MemoryTurnReceipt;
+    }
+    this.stopMemoryTimer(); this.memoryTicks = 0; this.memoryStartedAt = Date.now();
+    const acceptedReceipt = this.state.snapshot.memory_receipt;
+    this.state.memoryMessage = acceptedReceipt === undefined || acceptedReceipt === null ? '' : memoryReceiptMessage(acceptedReceipt);
     this.state.lastAppliedSeq = value.seq;
     this.state.phase = isRunTerminal(value.status) ? 'terminal' : 'running';
     this.state.errorCode = '';
@@ -250,6 +343,7 @@ export class AgentRunController {
       this.state.message = localRequestFailure(value.error_code).message;
     }
     this.publish();
+    this.scheduleMemory();
     if (this.current(revision) && value.status === 'succeeded' && !this.notified.includes(value.run_id)) {
       this.notified.push(value.run_id);
       try { this.onSucceeded(JSON.parse(JSON.stringify(value)) as RunSnapshot); }
@@ -270,7 +364,7 @@ export class AgentRunController {
     let id = '';
     try { id = this.makeRunId().toLowerCase(); } catch { id = ''; }
     if (!uuid(id)) { this.state.message = '未能生成有效运行标识，本次未发送。'; this.publish(); return; }
-    this.stopTimer(); this.revision++; this.failures = 0;
+    this.stopTimer(); this.stopMemoryTimer(); this.revision++; this.failures = 0;
     const recent = this.state.recent;
     this.state = blankState(); this.state.recent = recent;
     this.state.runId = id; this.state.request = { run_id: id, session_id: sessionId, model: model, message: message };
@@ -333,7 +427,7 @@ export class AgentRunController {
       !text(request.session_id) || Array.from(request.session_id).length > 128 || !text(request.model) ||
       !text(request.message) || Array.from(request.message).length > 8000 ||
       !validSessionRequest(request.session_mode, request.expected_context_revision)) { return; }
-    this.stopTimer(); this.revision++; this.inFlight = false; this.failures = 0;
+    this.stopTimer(); this.stopMemoryTimer(); this.revision++; this.inFlight = false; this.failures = 0;
     const recent = this.state.recent;
     this.state = blankState(); this.state.recent = recent; this.state.runId = request.run_id;
     this.state.request = copyRunRequest(request);
@@ -344,7 +438,7 @@ export class AgentRunController {
     if (!this.available() || ['creating', 'cancelling'].includes(this.state.phase) || !uuid(runId)) { return; }
     if (this.state.runId === runId) { await this.refresh(); return; }
     // Switching records is read-only. The server continues any other run independently.
-    this.stopTimer(); this.revision++; this.inFlight = false; this.failures = 0;
+    this.stopTimer(); this.stopMemoryTimer(); this.revision++; this.inFlight = false; this.failures = 0;
     const recent = this.state.recent;
     this.state = blankState(); this.state.recent = recent; this.state.runId = runId;
     await this.refresh();

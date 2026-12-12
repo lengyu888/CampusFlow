@@ -20,6 +20,8 @@ from pydantic import (
     model_validator,
 )
 
+from .memory_receipts import MemoryTurnReceipt
+
 
 class ChatRequest(BaseModel):
     session_id: str = Field(min_length=1, max_length=128, examples=["session-001"])
@@ -247,6 +249,12 @@ class RunPhaseDiagnostic(BaseModel):
     answer_chars: int = Field(default=0, ge=0, le=200000)
     argument_chars: int = Field(default=0, ge=0, le=200000)
     requested_calls: int = Field(default=0, ge=0, le=50)
+    checkpoint: Literal["", "before_model", "before_tools", "before_tool", "context_limit"] = ""
+    limit_chars: int = Field(default=0, ge=0, le=200000)
+    history_chars: int = Field(default=0, ge=0, le=200000)
+    tool_result_chars: int = Field(default=0, ge=0, le=200000)
+    before_context_chars: int = Field(default=0, ge=0, le=200000)
+    after_context_chars: int = Field(default=0, ge=0, le=200000)
 
 
 class RunSnapshot(BaseModel):
@@ -267,6 +275,7 @@ class RunSnapshot(BaseModel):
     tool_calls: int = 0
     phase: Literal["refreshing", "reading", "planning", "proposal", "finished"] | None = None
     diagnostics: list[RunPhaseDiagnostic] = Field(default_factory=list, max_length=16)
+    memory_receipt: MemoryTurnReceipt | None = None
     result: ChatResponse | None = None
     error_code: str | None = None
     error_message: str | None = None

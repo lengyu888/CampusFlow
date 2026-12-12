@@ -16,7 +16,7 @@ import { validModelCatalog, modelUnavailableReason, modelLabel } from '../utils/
 import { AppIcon } from '../components/AppIcon';
 import { TaskScheduleDetails } from '../components/TaskScheduleDetails';
 import { formatPlanDateTime } from '../utils/PlanPresentation';
-import { CampusFlowRequestError, displayToolTraces, mergeActions, restoreDraft, localRequestFailure } from '../utils/AgentFeedback';
+import { CampusFlowRequestError, displayToolTraces, mergeActions, restoreDraft, localRequestFailure, runDiagnosticSummary } from '../utils/AgentFeedback';
 import common from '@ohos.app.ability.common';
 import { PlatformVoiceDriver } from '../services/PlatformVoiceDriver';
 import { VoiceInteraction, VoiceState, VoiceCapabilities } from '../utils/VoiceInteraction';
@@ -27,6 +27,7 @@ import { conversationTitle, proposalOverview, proposalSources, validSessionConte
 import { AgentProposalSummary } from '../components/AgentProposalSummary';
 import { CourseReviewPanel } from '../components/CourseReviewPanel';
 import { courseCandidates, validCourseAcknowledgements } from '../utils/CourseReview';
+import { MemoryChangesPanel } from '../components/MemoryChangesPanel';
 
 interface ConversationEntry {
   id: string;
@@ -1354,6 +1355,13 @@ export struct AgentPage {
       !['creating', 'cancelling'].includes(this.runState.phase);
   }
 
+  private runDiagnosticText(): string {
+    return runDiagnosticSummary(this.runState.snapshot?.diagnostics);
+  }
+  private runMemoryText(): string {
+    return this.runState.snapshot?.session_id === this.sessionId ? this.runState.memoryMessage ?? '' : '';
+  }
+
   private async toggleRunRecords(): Promise<void> {
     this.scrollForNewMessage = false;
     this.runRecordsExpanded = !this.runRecordsExpanded;
@@ -2497,9 +2505,16 @@ export struct AgentPage {
         Text(this.runState.message).fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
           .wordBreak(WordBreak.BREAK_WORD)
       }
+      if ((this.runState.memoryMessage ?? '').length > 0) {
+        Text(this.runState.memoryMessage ?? '').fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
+      }
       if (this.runState.snapshot !== null) {
         Text(`实际模型调用 ${this.runState.snapshot.model_calls} 次 · 工具调用 ${this.runState.snapshot.tool_calls} 次`)
           .fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
+        if (this.runDiagnosticText().length > 0) {
+          Text(this.runDiagnosticText()).fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
+            .wordBreak(WordBreak.BREAK_WORD)
+        }
         if (this.restoredRunIds.includes(this.runState.runId)) {
           Text(this.runState.snapshot.session_id === this.sessionId ? '已回到这次运行所属的会话，后续输入沿用该会话。' : '这是恢复查看的运行，后续输入仍属于当前会话。')
             .fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
@@ -2875,6 +2890,17 @@ export struct AgentPage {
                 this.rememberMessageAnchor(message.id, Number(newArea.position.y));
               })
           }, (message: ConversationEntry) => `${message.id}-${message.revision ?? 0}`)
+          MemoryChangesPanel({ baseUrl: this.baseUrl, token: this.token, userId: this.userId, sessionId: this.sessionId,
+            active: this.voiceActive && !this.sessionLoading && !this.deletionBusy,
+            refreshKey: `${this.runState.runId}|${this.runState.snapshot?.status ?? this.runState.phase}|${this.contextRevision}|${this.runState.snapshot?.memory_receipt?.revision ?? -1}` })
+          if (this.runMemoryText().length > 0) {
+            Column({ space: 6 }) {
+              Text(this.runMemoryText()).fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').wordBreak(WordBreak.BREAK_WORD)
+              Button('核对本轮记忆结果', { type: ButtonType.Normal }).constraintSize({ minHeight: 44 })
+                .fontSize(this.palette.metaSize).fontColor(this.palette.accent).backgroundColor(Color.Transparent)
+                .enabled(!this.deletionBusy && !['creating', 'checking', 'cancelling'].includes(this.runState.phase)).onClick(() => this.refreshRun())
+            }.width('100%').alignItems(HorizontalAlign.Start)
+          }
           if (this.loading || this.showRunRecovery()) {
             Row({ space: 10 }) {
               if (this.loading) { LoadingProgress().width(18).height(18).color(this.palette.accent) }

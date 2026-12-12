@@ -18,7 +18,7 @@ const controllerSource = source.slice(0, source.indexOf('\n  @Builder')).replace
   .replace(/^@Component\r?\n/m, '').replace(/@(Prop|State)\s+|@Watch\('[^']+'\)\s*/g, '')
   .replace('export struct AgentPage', 'class AgentPage') + '\n}\n';
 const makePage = new Function('CampusFlowApi', 'Scroller', 'CampusFlowRequestError', 'displayToolTraces', 'mergeActions',
-  'restoreDraft', 'localRequestFailure', 'AppTheme', 'localHistory', 'AgentRunController', 'localDrafts', 'shanghaiDate', ...Object.keys(reliability), ...Object.keys(conversationDependencies),
+  'restoreDraft', 'localRequestFailure', 'runDiagnosticSummary', 'AppTheme', 'localHistory', 'AgentRunController', 'localDrafts', 'shanghaiDate', ...Object.keys(reliability), ...Object.keys(conversationDependencies),
   stripTypeScriptTypes(controllerSource) + '\nreturn AgentPage;');
 const now = '2028-10-20T08:00:00+08:00';
 const oldId = '11111111-1111-4111-8111-111111111111';
@@ -48,6 +48,30 @@ test('running refresh phase is visible while terminal statuses retain their mean
   assert.equal(page.runStatusLabel({ status: 'succeeded', phase: 'refreshing' }), '已完成');
   assert.equal(page.runStatusLabel({ status: 'cancelled', phase: 'refreshing' }), '已取消');
   assert.equal(page.runStatusLabel({ status: 'running' }), '正在运行');
+});
+
+test('run detail metrics follow the current snapshot and remain absent on legacy snapshots', async () => {
+  const { page } = await harness();
+  assert.equal(typeof page.runDiagnosticText, 'function');
+  assert.equal(page.runDiagnosticText(), '');
+  page.runState = { ...page.runState, snapshot: { diagnostics: [{ phase: 'proposal', checkpoint: 'context_limit',
+    context_chars: 48001, limit_chars: 48000, argument_chars: 123, reasoning: 'private-reasoning' }] } };
+  assert.match(page.runDiagnosticText(), /提案.*容量检查.*48001.*48000.*参数 123/);
+  assert.doesNotMatch(page.runDiagnosticText(), /private-/);
+  page.runState = { ...page.runState, snapshot: {} };
+  assert.equal(page.runDiagnosticText(), '');
+});
+
+test('independent memory receipt is visible only in its own conversation and never substitutes the business answer', async () => {
+  const { page } = await harness();
+  assert.equal(typeof page.runMemoryText, 'function');
+  assert.equal(page.runMemoryText(), '');
+  const request = {run_id: oldId, session_id: page.sessionId, model: 'deepseek-flash', message: '记住目标并安排复习'};
+  page.runChanged({...page.runState, runId: oldId, memoryMessage: '本轮长期记忆：待确认 1 项。',
+    snapshot: runSnapshot(request, turn('这是应保留的学习安排'))});
+  assert.equal(page.runMemoryText(), '本轮长期记忆：待确认 1 项。');
+  assert.equal(page.messages.find(message => message.id === `run-${oldId}-assistant`).content, '这是应保留的学习安排');
+  page.sessionId = 'other-session'; assert.equal(page.runMemoryText(), '');
 });
 
 test('conversation confirmation from a long reply scrolls into view without switching, sending or replacing drafts', async () => {
@@ -181,7 +205,7 @@ async function harness(handlers = {}) {
   }
   const drafts = await makeDraftFixture();
   const Page = makePage(Api, class {}, feedback.CampusFlowRequestError, feedback.displayToolTraces, feedback.mergeActions,
-    feedback.restoreDraft, feedback.localRequestFailure, {}, { save: async (...args) => { saves.push(args); return true; } },
+    feedback.restoreDraft, feedback.localRequestFailure, feedback.runDiagnosticSummary, {}, { save: async (...args) => { saves.push(args); return true; } },
     makeRunController(feedback.CampusFlowRequestError, feedback.localRequestFailure), drafts.store, shanghaiDate, ...Object.values(reliability), ...Object.values(conversationDependencies));
   const page = new Page(); page.baseUrl = 'https://fixture.invalid'; page.token = 'secret-token'; page.voiceActive = true;
   page.historyScope = 'account-a';

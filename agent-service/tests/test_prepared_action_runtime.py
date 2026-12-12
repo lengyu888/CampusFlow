@@ -46,7 +46,8 @@ async def finish(service, run_id):
 
 
 def request(session="synthetic"):
-    return AgentRunRequest(run_id=uuid4(), session_id=session, message="制定七天复习计划")
+    # Exercise the ordinary runtime, independently of explicit staged-plan routing.
+    return AgentRunRequest(run_id=uuid4(), session_id=session, message="请准备合成方案")
 
 
 @pytest.mark.parametrize("stop_after_proposal", [True, False])
@@ -84,6 +85,8 @@ async def test_real_runtime_preparation_survives_context_stop_and_normal_complet
     if stop_after_proposal:
         assert final.status == "budget_exceeded" and final.error_code == "RUN_CONTEXT_LIMIT"
         assert final.result is None
+        assert "已保留 1 份待确认提案" in final.partial_answer
+        assert "尚未生成提案" not in final.partial_answer
     else:
         assert final.status == "succeeded"
         assert final.result.pending_actions == final.prepared_actions

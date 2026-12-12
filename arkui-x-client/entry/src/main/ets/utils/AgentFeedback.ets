@@ -1,4 +1,4 @@
-import { PendingAction, ToolDisplaySummary, ToolTrace } from '../model/ApiModels';
+import { PendingAction, RunPhaseDiagnostic, ToolDisplaySummary, ToolTrace } from '../model/ApiModels';
 
 interface ErrorCodePayload {
   code?: string | null;
@@ -159,7 +159,7 @@ function knownErrorMessage(code: string): string {
     case 'RUN_INPUT_LIMIT':
       return '本次输入过长，请精简问题后再发送，原文字仍保留。';
     case 'RUN_CONTEXT_LIMIT':
-      return '本轮资料过多，暂时无法继续。请缩小日期范围，或新建对话。';
+      return '本轮资料与工具处理容量不足，暂时无法继续。请先核对已有提案，再缩小日期范围或分步安排。';
     case 'RUN_OUTPUT_LIMIT':
       return '本轮生成内容达到上限，回答尚未完成。请先核对已有提案，再减少计划天数或任务数量。';
     case 'RUN_MODEL_CALL_LIMIT':
@@ -286,6 +286,64 @@ export function localRequestFailure(code: string, statusCode: number = 0): Campu
   const message = knownErrorMessage(code);
   return new CampusFlowRequestError(statusCode, message.length > 0 ? code : 'NETWORK_ERROR',
     message.length > 0 ? message : knownErrorMessage('NETWORK_ERROR'));
+}
+
+function diagnosticPhaseLabel(phase: string): string {
+  switch (phase) {
+    case 'refreshing': return '更新资料';
+    case 'reading': return '读取资料';
+    case 'planning': return '分析';
+    case 'proposal': return '生成提案';
+    case 'finished': return '运行结束';
+    default: return '';
+  }
+}
+
+function diagnosticCheckpointLabel(checkpoint?: string): string {
+  switch (checkpoint) {
+    case 'before_model': return '模型请求前';
+    case 'before_tools': return '工具批次前';
+    case 'before_tool': return '工具调用前';
+    case 'context_limit': return '容量检查';
+    default: return '';
+  }
+}
+
+function diagnosticCounter(value?: number): boolean {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+function appendDiagnosticCounter(parts: string[], label: string, value?: number): void {
+  if (diagnosticCounter(value) && (value ?? 0) > 0) { parts.push(`${label} ${value}`); }
+}
+
+// Optional diagnostics never invalidate an otherwise usable run or expose raw provider fields.
+export function runDiagnosticSummary(diagnostics?: RunPhaseDiagnostic[] | null): string {
+  if (!Array.isArray(diagnostics)) { return ''; }
+  for (let index = diagnostics.length - 1; index >= 0; index--) {
+    const item = diagnostics[index];
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) { continue; }
+    const phase = diagnosticPhaseLabel(item.phase);
+    if (phase.length === 0 || !diagnosticCounter(item.context_chars) || item.context_chars === 0) { continue; }
+    const parts: string[] = [phase];
+    const checkpoint = diagnosticCheckpointLabel(item.checkpoint);
+    if (checkpoint.length > 0) { parts.push(checkpoint); }
+    const limit = diagnosticCounter(item.limit_chars) && (item.limit_chars ?? 0) > 0 ? ` / ${item.limit_chars}` : '';
+    parts.push(`上下文 ${item.context_chars}${limit} 字`);
+    appendDiagnosticCounter(parts, '系统', item.system_chars);
+    appendDiagnosticCounter(parts, '工具定义', item.schema_chars);
+    appendDiagnosticCounter(parts, '历史', item.history_chars);
+    appendDiagnosticCounter(parts, '资料', item.data_chars);
+    appendDiagnosticCounter(parts, '工具结果', item.tool_result_chars);
+    appendDiagnosticCounter(parts, '参数', item.argument_chars);
+    appendDiagnosticCounter(parts, '推理', item.reasoning_chars);
+    if (diagnosticCounter(item.before_context_chars) && (item.before_context_chars ?? 0) > 0 &&
+      diagnosticCounter(item.after_context_chars)) {
+      parts.push(`处理前后 ${item.before_context_chars} → ${item.after_context_chars} 字`);
+    }
+    return parts.join(' · ');
+  }
+  return '';
 }
 
 export function displayToolTraces(traces?: ToolTrace[]): ToolDisplaySummary[] {

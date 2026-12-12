@@ -35,6 +35,18 @@ test('run API uses the frozen request, cursor and escaped paths with explicit em
   assert.ok(calls.every(c => c.options.header.Authorization === 'Bearer test-token')); assert.equal(destroyed(), 5);
 });
 
+test('memory receipts are read-only and goal merges use the exact explicitly confirmed versioned operation', async () => {
+  const {client, calls, destroyed} = setup();
+  const operation = {operation_id: '11111111-1111-4111-8111-111111111111', base_revision: 7,
+    memory_ids: ['m1', 'm2'], keep_memory_id: 'm2'};
+  await client.agentRunMemory('a/b?c'); await client.memoryGoalMerges(); await client.mergeMemoryGoals(operation);
+  assert.deepEqual(calls.map(call => [call.url.replace('https://fixture.invalid', ''), call.options.method]), [
+    ['/api/v1/agent-runs/a%2Fb%3Fc/memory', 'GET'], ['/api/v1/memories/goal-merges', 'GET'], ['/api/v1/memories/goal-merges', 'POST']]);
+  assert.deepEqual(JSON.parse(calls[2].options.extraData), operation);
+  assert.ok(calls.every(call => call.options.header.Authorization === 'Bearer test-token'));
+  assert.equal(destroyed(), 3);
+});
+
 test('run failures keep typed safe codes including deleted IDs without exposing provider/server details', async () => {
   for (const [status, code] of [[409, 'RUN_SESSION_BUSY'], [409, 'RUN_ID_REUSED'], [404, 'RUN_NOT_FOUND'], [410, 'RUN_DELETED']]) {
     const { client, destroyed } = setup({ responseCode: status, result: JSON.stringify({ code, detail: 'private-secret-url' }) });

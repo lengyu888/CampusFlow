@@ -72,6 +72,38 @@ test('a model authentication failure or an old unclassified 401 never implies ap
   }
 });
 
+test('context capacity failures describe this turn and preserve proposal review without prescribing a new chat', () => {
+  for (const failure of [localRequestFailure('RUN_CONTEXT_LIMIT'),
+    requestFailure(503, JSON.stringify({ code: 'RUN_CONTEXT_LIMIT', detail: 'private-provider-detail' }))]) {
+    assert.match(failure.message, /本轮.*资料.*工具.*容量/);
+    assert.match(failure.message, /核对已有提案/);
+    assert.doesNotMatch(failure.message, /新建|对话过长|历史过长|private-/);
+  }
+});
+
+test('run diagnostics format only fixed checkpoints and safe counters while old or malformed entries stay optional', () => {
+  assert.equal(typeof helper.runDiagnosticSummary, 'function');
+  const summary = helper.runDiagnosticSummary;
+  const diagnostic = { phase: 'planning', checkpoint: 'before_tools', context_chars: 25010, limit_chars: 24000,
+    system_chars: 900, schema_chars: 1100, history_chars: 500, data_chars: 18000, tool_result_chars: 3000,
+    argument_chars: 1200, reasoning_chars: 310, before_context_chars: 28500, after_context_chars: 25010,
+    arguments: 'private-arguments', reasoning: 'private-reasoning' };
+  const text = summary([{ phase: 'reading', context_chars: 8000 }, diagnostic]);
+  assert.match(text, /分析.*工具批次前.*25010.*24000/);
+  for (const [label, value] of [['系统', 900], ['工具定义', 1100], ['历史', 500], ['资料', 18000],
+    ['工具结果', 3000], ['参数', 1200], ['推理', 310]]) assert.ok(text.includes(`${label} ${value}`));
+  assert.match(text, /28500.*25010/);
+  assert.doesNotMatch(text, /private-/);
+  assert.match(summary([{ phase: 'reading', context_chars: 8000 }]), /读取.*8000/);
+  for (const diagnostics of [undefined, null, [], {}, [null], [{ phase: 'private-phase', checkpoint: 'private-checkpoint',
+    context_chars: 'private-counter', limit_chars: -1, reasoning_chars: 1.5 }]]) {
+    assert.equal(summary(diagnostics), '');
+  }
+  assert.equal(summary([{ phase: 'reading', context_chars: Number.MAX_SAFE_INTEGER + 1 }]), '');
+  assert.match(summary([diagnostic, { phase: 'private-phase', context_chars: 'private-counter' }]), /25010.*24000/);
+  assert.match(summary([diagnostic, { phase: 'finished', context_chars: 0, limit_chars: 0 }]), /25010.*24000/);
+});
+
 test('raw HTML, sensitive fields, unknown codes and non-object JSON cannot leak through errors', () => {
   const marker = 'sensitive-token-123456';
   const bodies = [`<html>${marker}</html>`, JSON.stringify({ detail: marker, message: marker }),

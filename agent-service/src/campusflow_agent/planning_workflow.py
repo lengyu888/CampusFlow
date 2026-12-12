@@ -39,13 +39,24 @@ if TYPE_CHECKING:
 ZONE = ZoneInfo("Asia/Shanghai")
 _CREATE = re.compile(
     r"(?:制定|创建|生成|安排|做)(?:一[份个项周]|一个|新的|本周|下周|周)?"
-    r"[^。；！？\n]{0,24}学习计划"
+    r"[^。；！？\n]{0,24}(?:学习|复习)计划"
 )
 _EXCLUDE = re.compile(
-    r"修改|调整|更新|删除|取消|不要|不用|无需|别[再给帮制创]|如何|怎么|怎样|能否|是否|"
-    r"[“”\"`]|如果|假如"
+    r"修改|调整|更新|删除|取消|不(?:要|用|需|必|想|是|应|打算|希望|(?:再)?(?:制定|创建|生成|安排|做))|"
+    r"暂不|先不|并非|无需|别|勿|如何|怎么|怎样|能否|是否|"
+    r"[“”‘’「」『』\"'`]|如果|假如|假设|假定|若|除非|当[^。；！？\n]{0,16}时|"
+    r"例如|比如|示例|引用|原话|(?m:^\s*>)"
 )
 _DATES = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
+_WEEK_WINDOWS = re.compile(
+    r"本周|下周|(?:未来|接下来)(?:一周|七天|7天)|(?<![一二三四五六七八九十\d])一周"
+)
+_OTHER_START = re.compile(
+    r"明天|后天|昨天|前天|过去|上周|上月|下月|下个月|上个月|明年|下年|每周|隔周|"
+    r"上星期|下星期|下下周|周[一二三四五六日天]|星期[一二三四五六日天]|"
+    r"\d{1,2}月\d{1,2}[日号]|[一二两三四五六七八九十\d]+(?:周|天)(?:之|以)?[前后]|"
+    r"(?:未来|接下来)(?!(?:一周|七天|7天))[一二两三四五六七八九十\d]+(?:天|周|月)"
+)
 
 
 @dataclass(frozen=True)
@@ -56,23 +67,25 @@ class PlanWindow:
 
 def planning_window(message: str, now: datetime | None = None) -> PlanWindow | None:
     """Conservative routing: uncertain intent/ranges remain with the normal agent."""
-    if not _CREATE.search(message) or _EXCLUDE.search(message):
+    if not _CREATE.search(message) or _EXCLUDE.search(message) or _OTHER_START.search(message):
         return None
     dates = _DATES.findall(message)
+    weeks = _WEEK_WINDOWS.findall(message)
     try:
         if len(dates) == 2:
             # Dates mentioned as separate exam/booking facts are not a plan range.
             interval = re.escape(dates[0]) + r"\s*(?:至|到|~|～|—|–|-)\s*" + re.escape(dates[1])
-            if not re.search(interval, message) or "本周" in message or "下周" in message:
+            if not re.search(interval, message) or weeks:
                 return None
             start, end = map(date.fromisoformat, dates)
-        elif not dates and ("本周" in message or "下周" in message):
-            if "本周" in message and "下周" in message:
-                return None
+        elif not dates and len(weeks) == 1:
             today = (now or datetime.now(ZONE)).astimezone(ZONE).date()
-            start = today - timedelta(days=today.weekday())
-            if "下周" in message:
-                start += timedelta(days=7)
+            if weeks[0] in {"本周", "下周"}:
+                start = today - timedelta(days=today.weekday())
+                if weeks[0] == "下周":
+                    start += timedelta(days=7)
+            else:
+                start = today
             end = start + timedelta(days=6)
         else:
             return None
@@ -464,8 +477,12 @@ async def run_staged_plan(
                 "为避免遗漏冲突，本次没有截取部分资料生成计划。请缩小规划范围或整理待办。"
             )
 
+    context_chars = len(_json({"messages": context, "tools": schemas}))
     sizes = {
-        "context_chars": len(_json({"messages": context, "tools": schemas})),
+        "context_chars": context_chars,
+        "limit_chars": settings.agent_max_context_chars,
+        "before_context_chars": context_chars,
+        "after_context_chars": context_chars,
         "system_chars": len(_json(system)),
         "schema_chars": len(_json(schemas)),
         "data_chars": len(context[-1]["content"]),
