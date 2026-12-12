@@ -13,6 +13,8 @@ import { MemoryGateway, MemoryOperation, MemorySnapshot, MemoryProposalDecision,
 import { ExperienceGateway, ExperienceOperation, ExperienceSnapshot } from '../model/ExperienceModels';
 import { ConnectionProbe, classifyHealthProbe } from '../utils/ConnectionCheck';
 import { normalizeServiceBaseUrl } from '../utils/SessionPersistence';
+import { Countdown, CountdownPinPatch, CountdownWrite } from '../model/CountdownModels';
+import { normalizeCountdownDraft, validCountdown } from '../utils/CountdownPresentation';
 import {
   CourseAcknowledgement,
   CoursePermissionChoice,
@@ -214,6 +216,7 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
 
   private async request<T>(path: string, method: http.RequestMethod, body: string = ''): Promise<T> {
     const client = http.createHttp();
+    const countdownRequest = path.startsWith('/api/v1/toolkit/countdowns');
     const mapRequest = path.startsWith('/api/v1/campus-data/route?') || path.startsWith('/api/v1/campus-data/places/') ||
       path === '/api/v1/maps/baidu/config' || path === '/api/v1/me/baidu-maps' || path === '/api/v1/me/baidu-maps/config';
     const headers: RequestHeaders = {
@@ -229,8 +232,8 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
           header: headers,
           extraData: body,
           expectDataType: http.HttpDataType.STRING,
-          connectTimeout: path.startsWith('/api/v1/auth/') || mapRequest ? 5000 : 12000,
-          readTimeout: path.startsWith('/api/v1/auth/') ? 10000 : mapRequest ? 20000 : 90000,
+          connectTimeout: path.startsWith('/api/v1/auth/') || mapRequest || countdownRequest ? 5000 : 12000,
+          readTimeout: path.startsWith('/api/v1/auth/') || countdownRequest ? 10000 : mapRequest ? 20000 : 90000,
           usingCache: false,
           maxRedirects: 0
         });
@@ -250,7 +253,7 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
           path.startsWith('/api/v1/focus-records') || path.startsWith('/api/v1/focus-operations/') || path.startsWith('/api/v1/reviews?') ||
           path === '/api/v1/tasks' || path.startsWith('/api/v1/tasks/') || path.startsWith('/api/v1/task-status-operations/') ||
           path === '/api/v1/me/timetable' || path.startsWith('/api/v1/me/timetable/') || path.startsWith('/api/v1/weather?') ||
-          mapRequest) {
+          mapRequest || countdownRequest) {
           throw requestFailure(response.responseCode, text);
         }
         throw new CampusFlowRequestError(response.responseCode, 'HTTP_ERROR', this.formatError(response.responseCode, text));
@@ -659,5 +662,48 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
   async classroomUsage(locationId: string): Promise<ClassroomUsageResponse> {
     return this.request<ClassroomUsageResponse>(
       `/api/v1/campus-services/classrooms/${encodeURIComponent(locationId)}/usage`, http.RequestMethod.GET);
+  }
+
+  async countdowns(): Promise<Countdown[]> {
+    const items = await this.request<Countdown[]>('/api/v1/toolkit/countdowns', http.RequestMethod.GET);
+    if (!Array.isArray(items) || !items.every((item: Countdown) => validCountdown(item))) {
+      throw localRequestFailure('INVALID_RESPONSE');
+    }
+    return items;
+  }
+
+  async createCountdown(payload: CountdownWrite): Promise<Countdown> {
+    const draft = normalizeCountdownDraft(payload);
+    const item = await this.request<Countdown>('/api/v1/toolkit/countdowns', http.RequestMethod.POST, JSON.stringify(draft));
+    return this.checkedCountdown(item, draft);
+  }
+
+  async updateCountdown(id: string, payload: CountdownWrite): Promise<Countdown> {
+    const draft = normalizeCountdownDraft(payload);
+    const item = await this.request<Countdown>(`/api/v1/toolkit/countdowns/${encodeURIComponent(id)}`, PATCH_METHOD, JSON.stringify(draft));
+    return this.checkedCountdown(item, draft, id);
+  }
+
+  async pinCountdown(id: string, pinned: boolean): Promise<Countdown> {
+    const payload: CountdownPinPatch = { pinned: pinned };
+    const item = await this.request<Countdown>(`/api/v1/toolkit/countdowns/${encodeURIComponent(id)}`, PATCH_METHOD, JSON.stringify(payload));
+    if (!validCountdown(item) || item.countdown_id !== id || item.pinned !== pinned) {
+      throw localRequestFailure('INVALID_RESPONSE');
+    }
+    return item;
+  }
+
+  async deleteCountdown(id: string): Promise<void> {
+    const receipt = await this.request<void>(`/api/v1/toolkit/countdowns/${encodeURIComponent(id)}`, http.RequestMethod.DELETE, '{}');
+    if (receipt !== undefined) { throw localRequestFailure('INVALID_RESPONSE'); }
+  }
+
+  private checkedCountdown(item: Countdown, payload: CountdownWrite, id: string = ''): Countdown {
+    if (!validCountdown(item) || (id.length > 0 && item.countdown_id !== id) ||
+      item.title !== payload.title || item.target_date !== payload.target_date || item.category !== payload.category ||
+      item.note !== payload.note || item.pinned !== payload.pinned) {
+      throw localRequestFailure('INVALID_RESPONSE');
+    }
+    return item;
   }
 }

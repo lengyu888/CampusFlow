@@ -47,6 +47,7 @@ from .campus_services import (
     electricity_overview,
 )
 from .config import Settings, get_settings
+from .countdowns import register_countdowns
 from .evidence import campus_supported
 from .experience_api import register_experiences
 from .experience_service import ExperienceService
@@ -507,6 +508,7 @@ def create_app(
     app.state.account_store = account_store
     app.state.model_catalog = model_catalog
     register_learning_preferences(app, account_store, _require_user)
+    register_countdowns(app, account_store, _require_user)
     memory_service.preferences = app.state.learning_preferences
     register_memories(app, memory_store, _require_user, memory_service)
     register_experiences(app, experience_service, _require_user)
