@@ -78,7 +78,7 @@ async def test_weekly_plan_survives_shared_reasoning_quota_with_one_request_per_
         events.append((kind, data))
 
     reply = await service.run(user_id="student-001", session_id="session", api_key="synthetic",
-                              model_name="deepseek-v4-pro", message="制定一周复习计划",
+                              model_name="deepseek-v4-pro", message="结合课表给我一些复习安排建议",
                               emit=capture, check_cancelled=lambda: None)
     assert len(requests) == 3
     assert all(body["max_tokens"] == (16384 if thinking else 4096) for body in requests)

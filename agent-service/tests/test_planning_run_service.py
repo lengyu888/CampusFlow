@@ -11,7 +11,7 @@ from campusflow_agent.schemas import AgentRunRequest
 
 
 async def test_staged_plan_is_queryable_with_safe_phase_diagnostics(monkeypatch):
-    agent, _ = setup(monkeypatch, [proposal_turn()])
+    agent, _ = setup(monkeypatch, [proposal_turn()], agent_max_context_chars=48000)
     seed(agent)
     service = RunService(agent.store, agent, agent.settings)
     original_emit = service._emit
@@ -37,6 +37,9 @@ async def test_staged_plan_is_queryable_with_safe_phase_diagnostics(monkeypatch)
     assert len(result.prepared_actions) == len(result.result.pending_actions) == 1
     assert result.tool_calls <= 10 and result.model_calls == 1
     assert any(d.context_chars > 0 for d in result.diagnostics)
+    measured = [d for d in result.diagnostics if d.context_chars > 0]
+    assert all(d.limit_chars == 48000 for d in measured)
+    assert all(d.before_context_chars == d.after_context_chars == d.context_chars for d in measured)
     assert len(agent.store.list_tasks("student-001")) == 27
     # A phase event must never persist arbitrary caller strings or source data.
     public = service.get("student-001", first.run_id).model_dump_json()

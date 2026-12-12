@@ -9,6 +9,8 @@ import { ReplanGateway } from '../utils/PlanningReplan';
 import { TimetableGateway } from '../utils/TimetableMaintenance';
 import { TaskStatusGateway } from '../utils/TaskStatusController';
 import { PreferenceGateway } from '../utils/LearningPreferences';
+import { MemoryGateway, MemoryOperation, MemorySnapshot, MemoryProposalDecision, MemoryTurnReceipt, MemoryGoalMergePreview, MemoryGoalMergeOperation } from '../model/MemoryModels';
+import { ExperienceGateway, ExperienceOperation, ExperienceSnapshot } from '../model/ExperienceModels';
 import { ConnectionProbe, classifyHealthProbe } from '../utils/ConnectionCheck';
 import { normalizeServiceBaseUrl } from '../utils/SessionPersistence';
 import { Countdown, CountdownPinPatch, CountdownWrite } from '../model/CountdownModels';
@@ -97,7 +99,7 @@ interface ProbeTransportError { code?: number; }
 const PATCH_METHOD: http.RequestMethod = 'PATCH' as http.RequestMethod;
 
 export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, FocusGateway, AgentRunGateway, PlanningActionGateway,
-  ReplanGateway, TimetableGateway, TaskStatusGateway, PreferenceGateway {
+  ReplanGateway, TimetableGateway, TaskStatusGateway, PreferenceGateway, MemoryGateway, ExperienceGateway {
   private baseUrl: string;
   private accessToken: string;
 
@@ -153,6 +155,21 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
   }
   async clearLearningPreferences(payload: LearningPreferenceDelete): Promise<LearningPreferenceSnapshot> {
     return this.request('/api/v1/learning-preferences', http.RequestMethod.DELETE, JSON.stringify(payload));
+  }
+  async memories(): Promise<MemorySnapshot> { return this.request('/api/v1/memories', http.RequestMethod.GET); }
+  async memoryGoalMerges(): Promise<MemoryGoalMergePreview> { return this.request('/api/v1/memories/goal-merges', http.RequestMethod.GET); }
+  async mergeMemoryGoals(payload: MemoryGoalMergeOperation): Promise<MemorySnapshot> {
+    return this.request('/api/v1/memories/goal-merges', http.RequestMethod.POST, JSON.stringify(payload));
+  }
+  async experiences(): Promise<ExperienceSnapshot> { return this.request('/api/v1/experiences', http.RequestMethod.GET); }
+  async operateExperience(payload: ExperienceOperation): Promise<ExperienceSnapshot> {
+    return this.request('/api/v1/experiences/operations', http.RequestMethod.POST, JSON.stringify(payload));
+  }
+  async operateMemory(payload: MemoryOperation): Promise<MemorySnapshot> {
+    return this.request('/api/v1/memories/operations', http.RequestMethod.POST, JSON.stringify(payload));
+  }
+  async resolveMemoryProposal(proposalId: string, payload: MemoryProposalDecision): Promise<MemorySnapshot> {
+    return this.request(`/api/v1/memories/proposals/${encodeURIComponent(proposalId)}/resolve`, http.RequestMethod.POST, JSON.stringify(payload));
   }
   async searchKnowledge(query: string): Promise<KnowledgeSearch> {
     return this.request(`/api/v1/knowledge/search?q=${encodeURIComponent(query)}`, http.RequestMethod.GET);
@@ -329,6 +346,9 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
 
   async agentRun(runId: string): Promise<RunSnapshot> {
     return this.request<RunSnapshot>(`/api/v1/agent-runs/${encodeURIComponent(runId)}`, http.RequestMethod.GET);
+  }
+  async agentRunMemory(runId: string): Promise<MemoryTurnReceipt> {
+    return this.request<MemoryTurnReceipt>(`/api/v1/agent-runs/${encodeURIComponent(runId)}/memory`, http.RequestMethod.GET);
   }
 
   async agentRunEvents(runId: string, afterSeq: number): Promise<RunEventsPage> {

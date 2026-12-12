@@ -19,6 +19,8 @@
     <link rel="stylesheet" href="/static/desktop-campus.css?v=3" />
     <link rel="stylesheet" href="/static/desktop-timetable.css?v=1" />
     <link rel="stylesheet" href="/static/desktop-voice.css?v=1" />
+    <link rel="stylesheet" href="/static/memories.css?v=2" />
+    <link rel="stylesheet" href="/static/experiences.css?v=1" />
   </head>
   <body>
     <div class="grain" aria-hidden="true"></div>
@@ -250,6 +252,7 @@
           <div class="messages" id="messages" role="log" aria-label="对话记录">
             <div class="empty-state chat-empty-state" id="emptyState"><span class="brand-mark" aria-hidden="true"></span><h3>今天想安排点什么？</h3><p>可以问课表、校园地点，或请助手帮你做计划。</p><div class="starter-grid"><button type="button" data-starter="请结合我的课表，为今天生成一份可执行的学习安排。"><b>安排今天</b><span>按课表空档排好学习时间</span></button><button type="button" data-starter="查询校园地图中有哪些教学楼和图书馆，并推荐一个适合自习的地点。"><b>找自习地点</b><span>从校园地图里挑一个合适的</span></button><button type="button" data-starter="为我创建一个两小时的复习事务，先生成待确认提案。"><b>新建复习待办</b><span>先生成提案，确认后写入</span></button><button type="button" data-starter="请结合我的课表，把本周学习目标拆成包含里程碑、时间块和提醒的完整计划，并先生成待确认提案。"><b>拆解本周目标</b><span>里程碑、时间块和提醒</span></button></div></div>
           </div>
+          <section class="chat-memory-proposals" id="chatMemoryProposals" aria-label="本会话待确认的记忆变更" hidden></section>
           <form class="composer" id="composer">
             <textarea id="messageInput" rows="1" maxlength="8000" aria-label="消息" placeholder="输入消息…"></textarea>
             <div class="composer-footer"><span><kbd>Enter</kbd> 发送 · <kbd>Shift</kbd> + <kbd>Enter</kbd> 换行</span><button id="sendButton" type="submit"><span>发送</span><i aria-hidden="true">↑</i></button></div>
@@ -387,6 +390,7 @@
             <button class="active" type="button" data-settings-tab="profile">个人设置</button>
             <button type="button" data-settings-tab="data">校园数据</button>
             <button class="windows-only" type="button" data-settings-tab="learning">学习偏好</button>
+            <button type="button" data-settings-tab="memories">长期记忆</button>
             <button id="adminTabButton" type="button" data-settings-tab="admin" hidden>用户管理</button>
           </nav>
         </aside>
@@ -444,6 +448,56 @@
                 <div class="wf-controls"><button class="wf-button primary" type="submit">保存偏好</button><button class="wf-button" id="windowsPreferencesClear" type="button">清除偏好</button></div>
               </fieldset>
               <div class="wf-controls windows-preferences-feedback"><p id="windowsPreferencesStatus" role="status"></p><button class="wf-button" id="windowsPreferencesReload" type="button">读取最新值</button><button class="wf-button" id="windowsPreferencesRetry" type="button" hidden>核对上次保存</button></div>
+            </form>
+          </div>
+
+          <div class="settings-panel memories-panel" data-settings-panel="memories" id="memoriesPanel" hidden>
+            <div class="settings-heading"><h1>长期记忆</h1></div>
+            <p class="memories-lead">开启后，助手会记住对话中的稳定学习偏好。敏感或不确定的内容需你确认后才会使用。这里的记忆与手动学习偏好独立。</p>
+            <section class="memories-card" aria-labelledby="memorySettingsTitle">
+              <h2 id="memorySettingsTitle">记忆管理</h2>
+              <label class="memory-toggle"><input id="memoryEnabled" type="checkbox" disabled /> 开启长期记忆</label>
+              <p>关闭后停止记忆和使用已有内容，已保存的记忆仍可查看和管理。清空只删除记忆，保留开关状态。删除会话时，该会话产生的自动记忆也会删除。</p>
+              <div class="memories-controls"><button class="line-button" id="memoriesReload" type="button">刷新记忆</button><button class="line-button" id="memoriesClear" type="button" disabled>清空记忆</button><button class="line-button" id="memoriesRetry" type="button" hidden>核对上次操作</button></div>
+              <p id="memoriesStatus" role="status" aria-live="polite"></p>
+            </section>
+            <section class="memories-card" aria-labelledby="memoriesListTitle">
+              <h2 id="memoriesListTitle">已保存与待确认</h2>
+              <div id="memoriesList" class="memories-list"></div>
+            </section>
+            <section class="memories-card memory-proposals" id="memoryProposals" aria-label="待确认的记忆变更" hidden></section>
+            <section class="memories-card experiences-panel" id="experiencesPanel" aria-labelledby="experienceSettingsTitle">
+              <h2 id="experienceSettingsTitle">规划经验</h2>
+              <label class="memory-toggle"><input id="experienceEnabled" type="checkbox" disabled /> 积累学习块时长经验</label>
+              <p>默认关闭。开启后，只根据你对新结束专注记录的明确反馈积累经验；至少三个独立任务、跨两个自然日才形成候选。确认后可用于相关规划建议，反馈未知不会算作失败。</p>
+              <div class="memories-controls"><button class="line-button" id="experiencesReload" type="button">刷新经验</button><button class="line-button" id="experiencesClear" type="button" disabled>清空经验</button><button class="line-button" id="experiencesRetry" type="button" hidden>核对上次经验操作</button></div>
+              <p id="experiencesStatus" role="status" aria-live="polite"></p>
+              <form id="experienceFeedbackForm" novalidate>
+                <fieldset id="experienceFeedbackFields" disabled>
+                  <legend>记录或修正反馈</legend>
+                  <label for="experienceSource">已结束的专注记录</label>
+                  <select id="experienceSource"><option value="">请选择专注记录</option></select>
+                  <p id="experienceSourceHint"></p>
+                  <label for="experienceFeedback">这次的目标时长是否合适？</label>
+                  <select id="experienceFeedback"><option value="">请选择反馈</option><option value="suitable">合适</option><option value="too_long">太长</option><option value="too_short">太短</option><option value="unknown">未知 / 无法判断</option></select>
+                  <div class="memories-controls"><button class="primary-action" id="experienceSave" type="submit" disabled>保存反馈</button></div>
+                </fieldset>
+              </form>
+              <h3>经验条目</h3>
+              <div id="experiencesList" class="memories-list"></div>
+              <h3>反馈证据</h3>
+              <div id="experienceObservations" class="memories-list"></div>
+            </section>
+            <form class="memories-card" id="memoryForm" aria-labelledby="memoryFormTitle" novalidate>
+              <h2 id="memoryFormTitle">新增记忆</h2>
+              <fieldset id="memoryDraftFields" disabled>
+                <label for="memoryKey">记忆内容</label>
+                <select id="memoryKey" name="key"><option value="session_minutes">单次学习时长</option><option value="daily_minutes">每日学习时长</option><option value="preferred_period">学习时段</option><option value="response_style">回复风格</option><option value="long_term_goal">长期目标</option><option value="health">健康相关</option></select>
+                <label for="memoryValue">具体内容</label>
+                <div id="memoryValueField"></div>
+                <p id="memoryValueHint"></p>
+                <div class="memories-controls"><button class="primary-action" id="memorySave" type="submit">保存记忆</button><button class="line-button" id="memoryCancel" type="button" hidden>取消编辑</button></div>
+              </fieldset>
             </form>
           </div>
 
@@ -559,7 +613,10 @@
     <script src="/static/vendor/marked-18.1.1.umd.js" defer></script>
     <script src="/static/vendor/purify-3.4.17.min.js" defer></script>
     <script src="/static/markdown.js?v=2" defer></script>
-    <script src="/static/app.js?v=23" defer></script>
+    <script src="/static/app.js?v=26" defer></script>
+    <script src="/static/memories.js?v=2" defer></script>
+    <script src="/static/experiences.js?v=1" defer></script>
+    <script src="/static/memory-proposals.js?v=1" defer></script>
     <script src="/static/desktop-workflow.js?v=2" defer></script>
     <script src="/static/desktop-campus.js?v=3" defer></script>
     <script src="/static/desktop-timetable.js?v=1" defer></script>

@@ -8,8 +8,8 @@ const noImports = source => source.replace(/^import \{[\s\S]*?\} from '[^']+';\r
 const feedback = await import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(noImports(read('AgentFeedback')))).toString('base64')}`);
 const { CampusFlowRequestError, localRequestFailure } = feedback;
 const actual = noImports(read('AgentRun')).replace(/^export /gm, '');
-const { AgentRunController, validRunSnapshot, isRunTerminal } = new Function('CampusFlowRequestError', 'localRequestFailure', 'validActionPreview', stripTypeScriptTypes(actual) +
-  '\nreturn { AgentRunController, validRunSnapshot, isRunTerminal };')(CampusFlowRequestError, localRequestFailure, reliability.validActionPreview);
+const { AgentRunController, validRunSnapshot, isRunTerminal, memoryReceiptMessage } = new Function('CampusFlowRequestError', 'localRequestFailure', 'validActionPreview', stripTypeScriptTypes(actual) +
+  '\nreturn { AgentRunController, validRunSnapshot, isRunTerminal, memoryReceiptMessage: typeof memoryReceiptMessage === "function" ? memoryReceiptMessage : () => "" };')(CampusFlowRequestError, localRequestFailure, reliability.validActionPreview);
 const firstId = '11111111-1111-4111-8111-111111111111';
 const secondId = '22222222-2222-4222-8222-222222222222';
 const when = '2026-10-18T08:00:00+08:00';
@@ -39,7 +39,8 @@ function fixture(handlers = {}) {
     async agentRun(id) { calls.push(['status', id]); return handlers.status ? handlers.status(id) : run({ run_id: id }); },
     async agentRunEvents(id, cursor) { calls.push(['events', id, cursor]); return handlers.events ? handlers.events(id, cursor) : { run_id: id, events: [], snapshot: run({ run_id: id }) }; },
     async cancelAgentRun(id) { calls.push(['cancel', id]); return handlers.cancel ? handlers.cancel(id) : run({ run_id: id, status: 'cancelled', seq: 4, partial_answer: '未完成片段' }); },
-    async recentAgentRuns(limit) { calls.push(['list', limit]); return handlers.list ? handlers.list() : [run()]; }
+    async recentAgentRuns(limit) { calls.push(['list', limit]); return handlers.list ? handlers.list() : [run()]; },
+    async agentRunMemory(id) { calls.push(['memory', id]); return handlers.memory ? handlers.memory(id) : receipt(); }
   };
   controller = new AgentRunController(api, state => { states.push(state); handlers.changed?.(state, controller); }, snapshot => {
     completed.push(snapshot); busyAtSuccess.push(controller.blocksNewRun()); handlers.completed?.(snapshot, controller);
@@ -47,6 +48,96 @@ function fixture(handlers = {}) {
   controller.configure('server/account-a', api);
   return { controller, api, calls, states, completed, busyAtSuccess, clock, idCalls: () => idCalls };
 }
+
+function receipt(extra = {}) {
+  return { turn_id: 'turn-a', state: 'processing', revision: 0, outcomes: [], updated_at: when, ...extra };
+}
+
+test('terminal chat polls only its independent processing receipt without repeating the answer or POST', async () => {
+  const f = fixture({ start: () => succeeded({ memory_receipt: receipt() }), memory: () => receipt({ state: 'completed', revision: 2,
+    outcomes: [{key: 'long_term_goal', state: 'applied', reason_code: 'SAVED', memory_id: 'm1', proposal_id: null, attempt: false}] }) });
+  await f.controller.start('session-a', 'deepseek-flash', '安排复习');
+  assert.equal(f.controller.blocksNewRun(), false); assert.equal(f.completed.length, 1);
+  await f.clock.next();
+  assert.deepEqual(f.calls.map(x => x[0]), ['start', 'memory']);
+  assert.equal(f.controller.snapshot().snapshot.memory_receipt.state, 'completed');
+  assert.match(f.controller.snapshot().memoryMessage, /已处理 1 项/);
+  assert.equal(f.controller.snapshot().snapshot.result.message, '完整回答');
+  assert.equal(f.completed.length, 1); assert.equal(f.clock.jobs.size, 0);
+});
+
+test('receipt polling stops after fifteen seconds even when its GET never resolves', async () => {
+  const late = deferred(); const f = fixture({ start: () => succeeded({ memory_receipt: receipt() }), memory: () => late.promise });
+  await f.controller.start('session-a', 'deepseek-flash', '安排复习');
+  for (let index = 0; index < 20; index++) await f.clock.next();
+  assert.equal(f.clock.jobs.size, 0); assert.equal(f.calls.filter(x => x[0] === 'memory').length, 1);
+  assert.match(f.controller.snapshot().memoryMessage, /仍在处理.*核对/);
+  late.resolve(receipt({state: 'completed', revision: 4})); await tick();
+  assert.equal(f.controller.snapshot().snapshot.memory_receipt.state, 'processing');
+});
+
+test('leaving and account switching cancel receipt polling and ignore late results; returning reads the original run', async () => {
+  const late = deferred(); const f = fixture({start: () => succeeded({memory_receipt: receipt()}), memory: () => late.promise,
+    status: () => succeeded({memory_receipt: receipt({state: 'completed', revision: 2})})});
+  await f.controller.start('session-a', 'deepseek-flash', '安排复习'); await f.clock.next();
+  f.controller.setActive(false); assert.equal(f.clock.jobs.size, 0);
+  late.resolve(receipt({state: 'failed', revision: 3})); await tick();
+  assert.equal(f.controller.snapshot().snapshot.memory_receipt.state, 'processing');
+  f.controller.setActive(true); await tick();
+  assert.deepEqual(f.calls.map(x => x[0]), ['start', 'memory', 'status']);
+  f.controller.configure('server/account-b', f.api);
+  assert.equal(f.controller.snapshot().snapshot, null); assert.equal(f.clock.jobs.size, 0);
+});
+
+test('old snapshots and unavailable receipts preserve final results without new memory polling', async () => {
+  for (const extra of [{}, {memory_receipt: null}, {memory_receipt: receipt({state: 'unavailable'})}]) {
+    const f = fixture({start: () => succeeded(extra)}); await f.controller.start('session-a', 'deepseek-flash', '安排复习');
+    assert.equal(f.completed.length, 1); assert.equal(f.clock.jobs.size, 0);
+  }
+});
+
+test('an old full run snapshot cannot roll a newer independent memory receipt backward', async () => {
+  const f = fixture({start: () => succeeded({memory_receipt: receipt()}),
+    memory: () => receipt({state: 'completed', revision: 5}),
+    status: () => succeeded({memory_receipt: receipt({revision: 1})})});
+  await f.controller.start('session-a', 'deepseek-flash', '安排复习'); await f.clock.next();
+  await f.controller.refresh();
+  assert.equal(f.controller.snapshot().snapshot.memory_receipt.revision, 5);
+  assert.equal(f.controller.snapshot().snapshot.memory_receipt.state, 'completed');
+  assert.equal(f.clock.jobs.size, 0);
+});
+
+test('memory GET rejects a different turn and lower revisions without changing the final chat', async () => {
+  for (const returned of [receipt({turn_id: 'another-turn', state: 'completed', revision: 8}), receipt({state: 'completed', revision: 1})]) {
+    const f = fixture({start: () => succeeded({memory_receipt: receipt({revision: 2})}), memory: () => returned});
+    await f.controller.start('session-a', 'deepseek-flash', '安排复习'); await f.clock.next();
+    assert.equal(f.controller.snapshot().snapshot.memory_receipt.turn_id, 'turn-a');
+    assert.equal(f.controller.snapshot().snapshot.memory_receipt.revision, 2);
+    assert.equal(f.controller.snapshot().snapshot.result.message, '完整回答');
+    assert.match(f.controller.snapshot().memoryMessage, /暂未核对/); f.controller.dispose();
+  }
+});
+
+test('a completed receipt cannot regress to processing at the same memory revision', async () => {
+  const f = fixture({start: () => succeeded({memory_receipt: receipt()}),
+    memory: () => receipt({state: 'completed', revision: 0}), status: () => succeeded({memory_receipt: receipt()})});
+  await f.controller.start('session-a', 'deepseek-flash', '安排复习'); await f.clock.next(); await f.controller.refresh();
+  assert.equal(f.controller.snapshot().snapshot.memory_receipt.state, 'completed');
+  assert.equal(f.clock.jobs.size, 0);
+});
+
+test('receipt copy validation and result wording distinguish applied facts from rejected attempts and deletes', () => {
+  assert.equal(validRunSnapshot(succeeded({memory_receipt: receipt({state: 'invented'})})), false);
+  assert.equal(validRunSnapshot(succeeded({memory_receipt: receipt({outcomes: [{state: 'applied'}]})})), false);
+  const mixed = receipt({state: 'completed', outcomes: [
+    {key: 'long_term_goal', state: 'blocked', reason_code: 'UNSUPPORTED_VALUE', attempt: true},
+    {key: 'long_term_goal', state: 'applied', reason_code: 'SAVED', attempt: false},
+    {key: 'health', state: 'pending', reason_code: 'CONFIRMATION_REQUIRED', attempt: false}]});
+  assert.match(memoryReceiptMessage(mixed), /已处理 1 项.*待确认 1 项.*尝试.*未被接受/);
+  assert.doesNotMatch(memoryReceiptMessage(mixed), /整轮失败|未写入|已保存 3/);
+  assert.match(memoryReceiptMessage(receipt({state: 'processing', outcomes: mixed.outcomes.slice(0, 1)})), /处理中/);
+  assert.match(memoryReceiptMessage(receipt({state: 'completed', outcomes: [{key: null, state: 'applied', reason_code: 'DELETED', action: 'delete'}]})), /已删除 1 项/);
+});
 
 test('publishes immutable UUID request before POST, guards double taps and retains the requested session', async () => {
   const d = deferred(); const f = fixture({ start: request => {

@@ -1,3 +1,5 @@
+import { MemoryTurnReceipt } from './MemoryModels';
+
 export interface DataEvidence {
   source_id: string;
   label: string;
@@ -312,8 +314,29 @@ export interface RunToolProgress {
   summary: string;
 }
 
+export interface RunPhaseDiagnostic {
+  phase: string;
+  elapsed_ms?: number;
+  context_chars?: number;
+  system_chars?: number;
+  schema_chars?: number;
+  data_chars?: number;
+  reasoning_chars?: number;
+  answer_chars?: number;
+  argument_chars?: number;
+  requested_calls?: number;
+  checkpoint?: string;
+  limit_chars?: number;
+  history_chars?: number;
+  tool_result_chars?: number;
+  before_context_chars?: number;
+  after_context_chars?: number;
+}
+
 export interface RunSnapshot {
+  memory_receipt?: MemoryTurnReceipt | null;
   phase?: string | null;
+  diagnostics?: RunPhaseDiagnostic[];
   // Server-owned proposals prepared before an incomplete response; never an execution receipt.
   prepared_actions?: PendingAction[];
   session_mode?: string | null;

@@ -44,6 +44,31 @@ def _size(system: dict, turn: list[dict], tools: list[dict]) -> int:
     return len(_encoded({"messages": [system, *turn], "tools": tools}))
 
 
+def context_measurements(system: dict, turn: list[dict], tools: list[dict]) -> dict[str, int]:
+    """Numeric-only wire measurements, saturated at the public diagnostic ceiling."""
+    assistants = [item for item in turn if item.get("role") == "assistant"]
+    calls = [call for item in assistants for call in item.get("tool_calls", [])]
+    results = sum(len(_encoded(item.get("content", "")))
+                  for item in turn if item.get("role") == "tool")
+    values = {
+        "context_chars": _size(system, turn, tools),
+        "system_chars": len(_encoded(system)),
+        "schema_chars": len(_encoded(tools)),
+        "tool_result_chars": results,
+        "data_chars": results + sum(len(item.get("content") or "")
+                                    for item in turn if item.get("role") == "user"),
+        "reasoning_chars": sum(len(item.get("reasoning_content") or "") for item in assistants),
+        "answer_chars": sum(len(item.get("content") or "") for item in assistants),
+        "argument_chars": sum(len(call.get("function", {}).get("arguments") or "")
+                              for call in calls),
+    }
+    measured = {key: min(value, 200000) for key, value in values.items()}
+    measured["requested_calls"] = (
+        min(len(assistants[-1].get("tool_calls", [])), 50) if assistants else 0
+    )
+    return measured
+
+
 def _compact(value: Any, bounds: tuple[int, int, int], depth: int = 0) -> Any:
     """Use explicit containers for every omitted list, mapping, or text suffix."""
     rows, fields, chars = bounds
@@ -161,13 +186,23 @@ def _read_results(turn: list[dict], traces: list[ToolTrace]) -> dict[int, ToolTr
 
 
 def project_read_context(system: dict, turn: list[dict], tools: list[dict],
-                         limit: int, traces: list[ToolTrace]) -> list[dict]:
+                         limit: int, traces: list[ToolTrace], *,
+                         measurements: dict[str, int] | None = None) -> list[dict]:
     """Return a model-only projection, or retain the existing hard context failure.
 
     Sizing uses the same serialized envelope as bounded_context. Each deterministic
     step reduces the largest remaining eligible result, then measures the entire
     input again; there is no per-tool allowance that can overflow in aggregate.
     """
+    before = min(_size(system, turn, tools), 200000)
+
+    def record(value: list[dict]) -> None:
+        if measurements is not None:
+            measurements.update(context_measurements(system, value, tools))
+            measurements.update(before_context_chars=before,
+                                after_context_chars=measurements["context_chars"])
+
+    record(turn)
     if _size(system, turn, tools) <= limit:
         return turn
     projected = copy.deepcopy(turn)
@@ -181,6 +216,7 @@ def project_read_context(system: dict, turn: list[dict], tools: list[dict],
         # backslashes can make a shorter raw value larger in the actual envelope.
         if len(_encoded(content)) < len(_encoded(projected[index]["content"])):
             projected[index]["content"] = content
+            record(projected)
             if _size(system, projected, tools) <= limit:
                 return projected
         if level > len(_LEVELS):

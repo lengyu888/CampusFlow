@@ -21,6 +21,8 @@ import { AppActionRow } from '../components/AppActionRow';
 import { FeedbackPanel } from '../components/FeedbackPanel';
 import { CampusFlowRequestError } from '../utils/AgentFeedback';
 import { LearningPreferencesPanel } from '../components/LearningPreferencesPanel';
+import { LongTermMemoryPanel } from '../components/LongTermMemoryPanel';
+import { PlanningExperiencesPanel } from '../components/PlanningExperiencesPanel';
 import { ReminderState } from '../utils/ReminderCoordinator';
 import { InfoDisclosure } from '../components/InfoDisclosure';
 import { ConnectionCheckPanel } from '../components/ConnectionCheckPanel';
@@ -30,6 +32,7 @@ import { evidenceTime } from '../utils/EvidencePresentation';
 
 @Component
 export struct ProfilePage {
+  @State private experienceRefreshKey: string = '0';
   @StorageLink('campusflowThemePalette') private palette: ThemePalette = themePalette('paper-green');
   @StorageLink('reduceMotion') private reduceMotion: boolean = false;
   @Prop @Watch('baiduMapAccountChanged') baseUrl: string;
@@ -1007,6 +1010,10 @@ export struct ProfilePage {
           }
           this.groupHeader('learning', '学习偏好', () => '单次时长、休息与每日安排目标')
           LearningPreferencesPanel({ baseUrl: this.baseUrl, token: this.token, userId: this.user.user_id, active: this.active && this.section === 'learning' && !this.showHduHelpData })
+            .visibility(this.section === 'learning' ? Visibility.Visible : Visibility.None)
+          LongTermMemoryPanel({ baseUrl: this.baseUrl, token: this.token, userId: this.user.user_id, active: this.active && this.section === 'learning' && !this.showHduHelpData, onApplied: () => { this.experienceRefreshKey = `${Number(this.experienceRefreshKey) + 1}`; } })
+            .visibility(this.section === 'learning' ? Visibility.Visible : Visibility.None)
+          PlanningExperiencesPanel({ baseUrl: this.baseUrl, token: this.token, userId: this.user.user_id, active: this.active && this.section === 'learning' && !this.showHduHelpData, refreshKey: this.experienceRefreshKey })
             .visibility(this.section === 'learning' ? Visibility.Visible : Visibility.None)
           this.groupHeader('appearance', '外观与动效', () => `${this.palette.name} · 本机偏好`)
           if (this.section === 'appearance') {

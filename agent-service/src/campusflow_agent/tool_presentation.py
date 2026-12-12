@@ -46,6 +46,9 @@ _LABELS = {
     "propose_plan": "计划提案",
     "propose_plan_change": "计划修改提案",
     "get_planning": "计划与待办",
+    "query_memories": "长期记忆",
+    "manage_memory": "长期记忆",
+    "resolve_memory_conflict": "长期记忆",
 }
 
 _SNAPSHOT_FIELDS = {
@@ -637,9 +640,49 @@ def _campus_status_note(trace: ToolTrace, source: DataEvidence) -> str | None:
     ).message
 
 
+def _memory_display(trace: ToolTrace) -> ToolDisplaySummary:
+    """Local memory receipts have their own authority, unrelated to campus evidence."""
+    label = "长期记忆"
+    if trace.status == "error":
+        return ToolDisplaySummary(label=label, state="error",
+                                  summary="记忆操作未完成，请核对当前记录。")
+    result = trace.result
+    if not isinstance(result, dict) or type(result.get("revision")) is not int:
+        return _unverified(label)
+    if trace.tool_name == "query_memories":
+        if result.get("available") is False:
+            return ToolDisplaySummary(label=label, state="unavailable",
+                                      summary="当前对话未能读取长期记忆。")
+        if (not isinstance(result.get("items"), list)
+                or type(result.get("matched_total")) is not int):
+            return _unverified(label)
+        count = len(result["items"])
+        return ToolDisplaySummary(label=label, state="success" if count else "empty",
+            summary=f"已读取 {count} 条匹配的记忆，共 {result['matched_total']} 条符合查询条件。")
+    status = result.get("status")
+    if result.get("memory_operation") is not True or status not in {
+        "applied", "pending", "unchanged", "conflict", "rejected"
+    }:
+        return _unverified(label)
+    if status == "applied":
+        messages = {"create": "长期记忆已新增。", "update": "长期记忆已更新。",
+                    "delete": "指定长期记忆已删除。", "clear": "长期记忆已清空。"}
+        summary = messages.get(result.get("action"), "记忆变更已处理，请核对当前记录。")
+    else:
+        summary = {"pending": "记忆变更待你确认，确认前不生效。",
+                   "unchanged": "记忆无需重复修改，已保留当前记录。",
+                   "conflict": "记忆已变化，本次未覆盖；请刷新后核对。",
+                   "rejected": "未执行记忆操作，请核对要求或选择准确记录。"}[status]
+    state = "success" if status in {"applied", "unchanged"} else (
+        "pending" if status == "pending" else "unavailable")
+    return ToolDisplaySummary(label=label, state=state, summary=summary)
+
+
 def present_tool_trace(
     trace: ToolTrace, pending_actions: list[PendingAction]
 ) -> ToolDisplaySummary:
+    if trace.tool_name in {"query_memories", "manage_memory", "resolve_memory_conflict"}:
+        return _memory_display(trace)
     display = _present_content(trace, pending_actions)
     if trace.tool_name == "search_campus_knowledge":
         # Check results against the configured corpus before displaying citations.

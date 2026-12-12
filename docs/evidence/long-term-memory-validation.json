@@ -1,0 +1,93 @@
+{
+  "checked_at": "2026-11-29T22:53:40.468060+08:00",
+  "baseline": "5ab3aa0f6b5dd06a85689faa225b97a7292d598f",
+  "branch": "codex/langmem-long-term-memory",
+  "scope": "Local implementation; no commit, push, deployment, emulator or device operation",
+  "versions": {
+    "langmem": "0.0.30",
+    "trustcall": "0.0.39",
+    "langchain": "1.4.4",
+    "langchain-core": "1.6.9",
+    "langgraph": "1.2.14",
+    "langgraph-checkpoint": "4.2.0",
+    "langchain-openai": "1.7.0",
+    "openai": "2.54.0",
+    "pydantic": "2.14.0",
+    "langchain-anthropic": "1.7.5"
+  },
+  "checks": {
+    "backend": {
+      "command": "python -m pytest -q -m \"not integration\"",
+      "passed": 1541,
+      "deselected": 2,
+      "warnings": 1,
+      "seconds": 207.39
+    },
+    "web": {
+      "command": "node --test *.test.mjs",
+      "passed": 100,
+      "failed": 0
+    },
+    "arkui_x": {
+      "command": "node scripts/test.mjs",
+      "passed": 1390,
+      "skipped": 19,
+      "failed": 0
+    },
+    "desktop": {
+      "command": "node --test test/*.test.cjs",
+      "passed": 15,
+      "failed": 0
+    },
+    "client_static": {
+      "command": "node scripts/static-check.mjs",
+      "source_files": 115,
+      "configuration_files": 28,
+      "status": "passed"
+    },
+    "arkts_sdk": {
+      "mode": "DevEco SDK syntax/semantic and ArkTS1.1 linter, noEmit",
+      "diagnostics": 0,
+      "scoped_linter_diagnostics": 0,
+      "status": "passed"
+    },
+    "ruff": {
+      "command": "python -m ruff check src tests",
+      "status": "passed"
+    },
+    "pip_check": {
+      "command": "python -m pip check",
+      "status": "passed"
+    },
+    "diff_check": {
+      "command": "git diff --check",
+      "status": "passed"
+    },
+    "original_files": {
+      "sha256_preserved": 10
+    }
+  },
+  "test_notes": [
+    "Client first attempt encountered existing local-drafts test cleanup ENOTEMPTY; targeted and full rerun passed without modifying that source. Local evidence retained.",
+    "19 client tests skipped for native build evidence/macOS-only requirements.",
+    "Trustcall emits one LangGraph Send deprecation warning; no third-party package source modified.",
+    "Offline provider doubles verify implementation behavior; the prior compatibility spike is separate evidence, not a current live integration run."
+  ],
+  "not_executed": [
+    "Real model calls for this implementation",
+    "Production database migration or remote deployment",
+    "Full native package build",
+    "Simulator/device and manual layout/interaction acceptance",
+    "New Windows distributable packaging"
+  ],
+  "security_review_fixes": [
+    "Insert-only extraction without existing IDs",
+    "Prequeue credential and source admission",
+    "Sensitive confirmation independent of model key",
+    "Existing explicit learning preference conflicts remain pending",
+    "Strict string value contract across API/Web/ArkTS",
+    "Nominal ArkTS MemoryGateway implementation",
+    "In-memory history rollback on outbox failure"
+  ],
+  "local_raw_evidence": "output/long-term-memory-checks/"
+}
