@@ -164,6 +164,11 @@ export class LongTermMemoryController {
       mergeLoading: this.state.mergeLoading, mergeUnknown: this.state.mergeUnknown };
   }
   private publish(): void {
+    // A preview embeds full goal text. Drop it as soon as its source revision changes.
+    if (this.state.goalMerges !== null && this.state.goalMerges.revision !== this.state.snapshot?.revision) {
+      this.state.goalMerges = null;
+      if (this.mergeOperation === null) { this.state.mergeMessage = ''; }
+    }
     this.state.canRetry = this.operation !== null && !this.writing;
     this.state.mergeUnknown = this.mergeOperation !== null && !this.mergeWriting;
     if (!this.disposed) { this.notify(this.snapshot()); }
@@ -185,7 +190,10 @@ export class LongTermMemoryController {
       if (this.operation !== null) { this.state.phase = 'unknown'; this.state.message = '本次操作结果待核对，原操作内容已保留；请求完成或超时后可重试核对。'; }
       else if (this.state.phase === 'loading') { this.state.phase = this.needsRefresh ? 'stale' : 'idle'; }
       this.publish();
-    } else if (this.state.snapshot === null && this.operation === null) { this.load(); }
+    } else if (this.operation === null && this.mergeOperation === null && !this.needsRefresh) {
+      // The assistant may have changed the list while settings were hidden.
+      this.load();
+    } else { this.publish(); }
   }
   editable(): boolean { return !this.disposed && this.active && !this.needsRefresh && this.operation === null && !this.writing && this.mergeOperation === null && !this.mergeWriting && !this.state.mergeLoading && this.state.snapshot !== null && !['loading', 'stale'].includes(this.state.phase); }
   private find(memoryId: string): MemoryItem | undefined { return this.state.snapshot?.items.find((item: MemoryItem) => item.memory_id === memoryId); }

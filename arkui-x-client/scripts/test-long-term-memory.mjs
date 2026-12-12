@@ -56,6 +56,20 @@ test('goal merge preview retains every source and sends nothing until an explici
   assert.equal(f.c.snapshot().goalMerges, null);
 });
 
+test('clearing, deleting or refreshing never keeps previous goal text in merge previews', async () => {
+  for (const change of ['clear', 'delete', 'refresh']) {
+    const f = setup({initial: snapshot({revision: 3, items: [goal('g1'), goal('g2')]})});
+    await tick(); await f.c.loadGoalMerges();
+    assert.equal(f.c.snapshot().goalMerges.groups[0].items.length, 2);
+    if (change === 'clear') { f.c.askClear(); await f.c.clear(); }
+    if (change === 'delete') { f.c.askDelete('g1'); await f.c.delete(); }
+    if (change === 'refresh') { f.setLatest(snapshot({revision: 4})); await f.c.load(); }
+    assert.equal(f.c.snapshot().goalMerges, null);
+    assert.equal(f.c.snapshot().mergeMessage, '');
+    assert.doesNotMatch(JSON.stringify(f.c.snapshot()), /g1完整原文/);
+  }
+});
+
 test('possible goals and malformed or stale previews never enable merging', async () => {
   for (const preview of [mergePreview({groups: [{...mergePreview().groups[0], can_merge: false}]}),
     mergePreview({revision: 2}), mergePreview({groups: [{...mergePreview().groups[0], memory_ids: ['g1', 'g1']}]}),
@@ -251,10 +265,37 @@ function panelFixture() {
   const page = new Panel(); page.baseUrl = 'server'; page.token = 'token'; page.userId = 'a'; page.aboutToAppear();
   return { page, calls };
 }
+test('returning to settings refreshes assistant changes before allowing a clear', async () => {
+  const f = setup(); await tick();
+  f.c.setActive(false);
+  f.setLatest(snapshot({revision: 1, enabled: true, items: [item()]}));
+  f.c.setActive(true);
+  assert.equal(f.c.editable(), false);
+  await tick();
+  assert.equal(f.c.editable(), true);
+  assert.equal(f.c.snapshot().snapshot.items.length, 1);
+  f.c.askClear();
+  assert.equal(f.c.snapshot().confirmClear, true);
+  await f.c.clear();
+  assert.equal(f.calls.at(-1)[1].base_revision, 1);
+  assert.equal(f.c.snapshot().snapshot.items.length, 0);
+  assert.equal(f.c.snapshot().snapshot.enabled, true);
+});
+test('a programmatic text reset does not create a phantom draft or cancel a confirmation', async () => {
+  const f = panelFixture(); await tick();
+  f.page.editField('value', '合成目标');
+  f.page.instance().cancelEdit();
+  f.page.instance().askClear();
+  f.page.editField('value', '');
+  assert.equal(f.page.state.dirty, false);
+  assert.equal(f.page.state.confirmClear, true);
+  f.page.aboutToDisappear();
+});
 test('memory panel preserves raw drafts and routes immediate toggle through the validated controller', async () => {
   const f = panelFixture(); await tick(); f.page.editField('key', 'daily_minutes'); f.page.editField('value', '');
   await f.page.instance().save(); assert.equal(f.calls.length, 0); assert.ok(f.page.state.issues.length > 0);
   f.page.editField('value', '120'); f.page.active = false; f.page.activityChanged(); f.page.active = true; f.page.activityChanged();
+  await tick();
   assert.equal(f.page.state.draft.value, '120'); await f.page.instance().setEnabled(true); assert.equal(f.calls[0].action, 'settings'); assert.equal(f.page.state.snapshot.enabled, true);
   assert.equal(f.page.state.draft.value, '120'); f.page.aboutToDisappear(); assert.equal(f.page.controller, null);
 });

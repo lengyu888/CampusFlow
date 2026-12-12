@@ -35,8 +35,12 @@ export struct PlanningExperiencesPanel {
   }
   private activityChanged(): void { if (this.alive) { this.instance().setActive(this.active); } }
   private refreshChanged(): void { if (this.alive && this.active) { this.instance().load(); } }
-  private editable(): boolean { return this.controller !== null && this.controller.editable(); }
-  private canFeedback(): boolean { return this.controller !== null && this.controller.canFeedback(); }
+  private editable(): boolean {
+    return this.active && this.state.snapshot !== null && this.controller !== null && this.controller.editable();
+  }
+  private canFeedback(): boolean {
+    return this.active && this.state.snapshot !== null && this.controller !== null && this.controller.canFeedback();
+  }
   private busy(): boolean { return this.state.phase === 'loading' || this.state.phase === 'saving'; }
   private items(): ExperienceItem[] { return this.state.snapshot?.items ?? []; }
   private observations(): ExperienceObservation[] { return this.state.snapshot?.observations ?? []; }

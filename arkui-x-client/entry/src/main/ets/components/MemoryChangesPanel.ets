@@ -37,7 +37,9 @@ export struct MemoryChangesPanel {
   }
   private activityChanged(): void { if (this.alive) { this.instance().setActive(this.active && this.userId.length > 0); } }
   private refreshChanged(): void { if (this.alive && this.active) { this.instance().load(); } }
-  private editable(): boolean { return this.controller !== null && this.controller.editable(); }
+  private editable(): boolean {
+    return this.active && this.state.snapshot !== null && this.controller !== null && this.controller.editable();
+  }
 
   @Builder
   private ProposalCard(proposal: MemoryProposal) {

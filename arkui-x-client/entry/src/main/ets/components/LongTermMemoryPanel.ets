@@ -38,7 +38,10 @@ export struct LongTermMemoryPanel {
     this.instance().setActive(this.active);
   }
   private activityChanged(): void { if (this.alive) { this.instance().setActive(this.active); } }
-  private editable(): boolean { return this.controller !== null && this.controller.editable(); }
+  private editable(): boolean {
+    // Subscribe each control to the published snapshot, even before the first load.
+    return this.active && this.state.snapshot !== null && this.controller !== null && this.controller.editable();
+  }
   private busy(): boolean { return this.state.phase === 'loading' || this.state.phase === 'saving' || this.state.mergeLoading; }
   private items(): MemoryItem[] { return this.state.snapshot?.items ?? []; }
   private summary(): string {
@@ -50,7 +53,10 @@ export struct LongTermMemoryPanel {
     if (field === 'key') {
       draft.key = value;
       draft.value = value === 'session_minutes' ? '50' : value === 'daily_minutes' ? '120' : value === 'preferred_period' ? 'morning' : value === 'response_style' ? 'concise' : '';
-    } else { draft.value = value; }
+    } else {
+      if (draft.value === value) { return; }
+      draft.value = value;
+    }
     this.instance().edit(draft);
   }
   private choices(): string[] { return this.state.draft.key === 'preferred_period' ? ['morning', 'afternoon', 'evening'] : ['concise', 'detailed', 'examples_first']; }
