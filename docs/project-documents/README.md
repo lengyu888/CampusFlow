@@ -2,8 +2,7 @@
 
 文件夹名称：**项目文档（`docs/project-documents/`）**。
 
-原 `docs/` 中的 46 份 Markdown 已集中到本目录，设计与实施方案保留原有子目录层级。
-正文保留已有成果和历史记录，只跟随目录调整本地引用；图片、原型、证据和 JSON 清单仍放在 `docs/` 的原位置。
+本目录收录架构、功能设计与工程验收文档。安装、连接和使用说明见[行简首页](../../README.md)。
 
 组员先读 [全分支整合与双主题](branch-integration-2026-10-23.md)，再读 [Agent 累计变更说明](agent-improvements-changelog.md)、[会话约束记忆](session-context-memory.md)和[固定验收基线](agent-evaluation-baseline.md)。协作分支的后续使用以仓库根目录 [CONTRIBUTING](../../CONTRIBUTING.md) 为准。
 
@@ -22,7 +21,6 @@
 
 ## 工程与协作
 
-- [CampusFlow 小组会议稿：现有 Agent 展示与下一轮优化分工](2026-10-16-小组会议稿与任务分工.md)
 - [CampusFlow 架构（截至第十六阶段）](architecture.md)
 - [ArkUI-X 与 Agent 服务联调说明](arkui-x-integration.md)
 - [开发日志](development-log.md)

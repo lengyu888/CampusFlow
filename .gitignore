@@ -52,3 +52,11 @@ output/
 
 # Local modification logs (not tracked)
 修改日志/
+
+# Local meeting notes, project analysis and topic inventory
+/9.24晚 会议内容.md
+/docs/project-documents/2026-10-16-小组会议稿与任务分工.md
+/docs/project-documents/2026-12-02-组会.md
+/CampusFlow_跨端AI_Agent项目开发分析.pptx
+/build_campusflow_ppt.js
+/校企合作创新实践课题汇总.xlsx
