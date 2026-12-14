@@ -66,13 +66,21 @@ test('task editor sends all five values, preserves precise unedited timestamps a
   assert.equal(f.page.actionState.phase, 'review');
 });
 
-test('editor rejects invalid intervals/reminders and keeps drafts until fixed', async () => {
+test('editor rejects invalid intervals and keeps drafts until fixed', async () => {
   const f = await fixture(); f.page.beginTaskEdit(sampleTask()); f.page.editTaskStart = '2028-02-30 09:00';
   await f.page.previewTaskEdit(); assert.equal(f.calls.length, 0); assert.match(f.page.errorText, /有效/);
-  f.page.editTaskStart = ''; f.page.editTaskEnd = ''; f.page.editTaskReminder = '-1';
-  await f.page.previewTaskEdit(); assert.equal(f.calls.length, 0); assert.match(f.page.errorText, /提醒/);
-  f.page.editTaskReminder = ''; await f.page.previewTaskEdit(); assert.equal(f.calls[0][1].task.start_at, null);
-  assert.equal(f.calls[0][1].task.reminder_minutes, null);
+  f.page.editTaskStart = ''; f.page.editTaskEnd = '';
+  await f.page.previewTaskEdit(); assert.equal(f.calls[0][1].task.start_at, null);
+  assert.equal(f.calls[0][1].task.reminder_minutes, 0);
+});
+
+test('editing a title preserves hidden server data and offers no reminder input', async () => {
+  for (const value of [null, 15]) {
+    const f = await fixture(); f.page.beginTaskEdit(sampleTask('existing', { reminder_minutes: value }));
+    assert.equal('editTaskReminder' in f.page, false);
+    f.page.editTaskTitle = '修改任务标题'; await f.page.previewTaskEdit();
+    assert.equal(f.calls[0][1].task.reminder_minutes, value);
+  }
 });
 
 test('task/plan drafts survive back, other IDs cannot overwrite them, and discard is explicit', async () => {

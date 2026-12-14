@@ -23,7 +23,6 @@ import { CampusFlowRequestError } from '../utils/AgentFeedback';
 import { LearningPreferencesPanel } from '../components/LearningPreferencesPanel';
 import { LongTermMemoryPanel } from '../components/LongTermMemoryPanel';
 import { PlanningExperiencesPanel } from '../components/PlanningExperiencesPanel';
-import { ReminderState } from '../utils/ReminderCoordinator';
 import { InfoDisclosure } from '../components/InfoDisclosure';
 import { ConnectionCheckPanel } from '../components/ConnectionCheckPanel';
 import { CampusDataStatusView } from '../components/CampusDataStatusView';
@@ -54,11 +53,6 @@ export struct ProfilePage {
   @Watch('connectionsRequested') @Prop connectionsRevision: number = 0;
   onCloseConnections: () => void = () => {};
   onCampusBindingChanged: () => void = () => {};
-  @Prop reminderState: ReminderState = { phase: 'disabled', message: '本机系统提醒尚未启用。', scheduled: 0, skipped: 0, limited: false, enabled: false };
-  @Prop reminderCleanupBusy: boolean = false;
-  onEnableReminders: () => void = () => {};
-  onDisableReminders: () => void = () => {};
-  onRefreshReminders: () => void = () => {};
   @Prop draftNotice: string = '';
   @Prop draftClearConfirm: boolean = false;
   @Prop draftCleanupBusy: boolean = false;
@@ -183,7 +177,7 @@ export struct ProfilePage {
   }
   private toggleGroup(group: string): void {
     const next = group === 'preferences' ? 'data' : group;
-    if (!['account', 'learning', 'appearance', 'model', 'baidu-map', 'reminders', 'connections', 'data', 'admin'].includes(next) ||
+    if (!['account', 'learning', 'appearance', 'model', 'baidu-map', 'voice', 'connections', 'data', 'admin'].includes(next) ||
       next === 'admin' && this.user.role !== 'admin') { return; }
     if (next === 'connections' && this.section !== 'connections') {
       this.connectionsReturnSection = this.section === 'account' ? 'account' : '';
@@ -232,7 +226,7 @@ export struct ProfilePage {
     if (this.section === 'appearance') { return '外观与动效'; }
     if (this.section === 'model') { return '模型连接'; }
     if (this.section === 'baidu-map') { return '百度地图'; }
-    if (this.section === 'reminders') { return '语音与提醒'; }
+    if (this.section === 'voice') { return '语音'; }
     if (this.section === 'connections') { return '校园数据连接'; }
     if (this.section === 'admin') { return '用户管理'; }
     return '历史与数据';
@@ -245,9 +239,6 @@ export struct ProfilePage {
   private sectionVisible(group: string): boolean {
     return this.section.length === 0 && !['connections', 'admin'].includes(group) ||
       this.section === 'account' && group === 'connections' || this.section === 'data' && group === 'admin';
-  }
-  private reminderBusy(): boolean {
-    return this.reminderCleanupBusy || ['checking', 'requesting', 'clearing'].includes(this.reminderState.phase);
   }
   private safeFailure(error: Error, action: string): string {
     if (error instanceof CampusFlowRequestError && (error.statusCode === 401 || error.statusCode === 403)) {
@@ -875,7 +866,7 @@ export struct ProfilePage {
   private groupHeader(group: string, title: string, summary: () => string, homeRow: boolean = false) {
     if (this.section.length === 0 ? homeRow : this.sectionVisible(group)) {
       AppActionRow({ title: title,
-        icon: group === 'appearance' ? 'skills' : group === 'reminders' ? 'speaker' : group === 'model' ? 'assistant' :
+        icon: group === 'appearance' ? 'skills' : group === 'voice' ? 'speaker' : group === 'model' ? 'assistant' :
           group === 'connections' ? 'classroom' : group === 'data' ? 'history' : group === 'learning' ? 'book' : 'person',
         subtitle: group === 'appearance' || group === 'model' || group === 'connections' ||
           group === 'account' && this.accountDirty() ? summary() : '',
@@ -916,7 +907,7 @@ export struct ProfilePage {
         this.settingSeparator()
         this.groupHeader('appearance', '外观与动效', () => this.palette.name, true)
         this.settingSeparator()
-        this.groupHeader('reminders', '语音与提醒', () => '语音使用方式与本机系统通知', true)
+        this.groupHeader('voice', '语音', () => '语音输入与回答播报', true)
       }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius).clip(true)
       Text('连接与数据').fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').padding({ left: 16, top: 8 })
       Column() {
@@ -1035,33 +1026,18 @@ export struct ProfilePage {
             }.width('100%').padding(this.palette.cardInset).backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
               .border({ width: 1, color: this.palette.line })
           }
-          this.groupHeader('reminders', '语音与提醒', () => '语音使用方式与本机系统通知')
-          if (this.section === 'reminders') {
+          this.groupHeader('voice', '语音', () => '语音输入与回答播报')
+          if (this.section === 'voice') {
             Column({ space: 12 }) {
-              FeedbackPanel({ kind: this.reminderState.phase === 'error' ? 'error' : this.reminderBusy() ? 'loading' : 'info',
-                title: this.reminderState.enabled ? '本机提醒已启用' : '本机提醒状态', message: this.reminderState.message })
-              if (this.reminderState.enabled || this.reminderState.scheduled > 0 || this.reminderState.skipped > 0) {
-                Text(`系统已受理 ${this.reminderState.scheduled} 项，未安排 ${this.reminderState.skipped} 项`)
-                  .fontSize(this.palette.bodySize).fontColor(this.palette.secondary).width('100%')
-              }
-              if (this.reminderState.limited) {
-                Text('已达系统容量限制，后续提醒请刷新核对。')
-                  .fontSize(this.palette.metaSize).fontColor(this.palette.quiet).width('100%')
-              }
-              InfoDisclosure({ title: '语音说明', message: '在助手中使用语音。首次使用需授权麦克风和语音识别，识别后可先核对文字再发送，播报可随时停止。' })
-              InfoDisclosure({ title: '提醒说明', message: '仅安排有具体时间和提前分钟数的未完成任务，最长一年。近期提醒最多 60 项，部分系统上限更低。系统受理不等于已送达，锁屏隐藏任务内容。打开应用或刷新时会核对后续提醒。退出账号会尝试清理本机提醒。' })
-              if (!this.reminderState.enabled) {
-                Button('请求通知权限并启用提醒').width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
-                  .fontColor(this.palette.onAccent).backgroundColor(this.palette.accent).borderRadius(this.palette.controlRadius)
-                  .enabled(!this.reminderBusy()).onClick(() => this.onEnableReminders())
-              }
-              Button('刷新核对').width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
-                .fontColor(this.palette.accent).backgroundColor(this.palette.accentSoft).borderRadius(this.palette.controlRadius)
-                .enabled(!this.reminderBusy()).onClick(() => this.onRefreshReminders())
-              Button('关闭并清理本机提醒').width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
-                .fontColor(this.palette.danger).backgroundColor(this.palette.dangerSoft).borderRadius(this.palette.controlRadius)
-                .enabled(!this.reminderBusy()).onClick(() => this.onDisableReminders())
-            }.width('100%').padding(this.palette.cardInset).backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
+              Text('语音输入').fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
+              Text('在助手输入框旁点麦克风，首次使用时按提示授权。识别后可编辑文字，点发送才会提交。')
+                .fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
+              Divider().color(this.palette.line).strokeWidth(0.5)
+              Text('回答播报').fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
+              Text('点助手回答旁的扬声器开始播报，再点一次停止。')
+                .fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
+            }.alignItems(HorizontalAlign.Start).width('100%').padding(this.palette.cardInset)
+              .backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
               .border({ width: 1, color: this.palette.line })
           }
           this.groupHeader('model', '模型连接', () => this.newApiKey.length > 0 ? '有新密钥尚未保存' : `当前密钥 ${this.user.api_key_hint ?? '未配置'}`)

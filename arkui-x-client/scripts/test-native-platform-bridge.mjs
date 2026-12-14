@@ -57,22 +57,20 @@ test('hung dispatch ACK is bounded and cannot permanently block later cancellati
   await f.tick(1000); await rejected; await cancel; assert.equal(f.commands[1].op,'recognition.cancel');
   hung.resolve('accepted'); await flush(); assert.equal(f.instance.pending.length,0);
 });
-test('malformed commands are rejected before registering or dispatching, never partially scheduling', async () => {
-  const f=fixture(); const future=Date.now()+3600000;
+test('invalid voice commands and retired reminder operations fail before registration', async () => {
+  const f=fixture();
   for(const [op,args] of [['bogus',{}],['recognition.start',{}],['speech.start',{operation_id:'v',text:' '}],
-    ['speech.start',{operation_id:'v',text:'x'.repeat(32001)}],['reminders.clear',{}],
-    ['reminders.replace',{scope:'server|a',reminders:[{id:'x',fire_at_ms:future},{id:'x',fire_at_ms:future}]}],
-    ['reminders.replace',{scope:'server|a',reminders:[{id:'x',fire_at_ms:Infinity}]}],
-    ['reminders.replace',{scope:'server|a',reminders:Array.from({length:61},(_,i)=>({id:`x${i}`,fire_at_ms:future}))}]]) {
+    ['speech.start',{operation_id:'v',text:'x'.repeat(32001)}],['reminders.status',{}],
+    ['reminders.authorize',{scope:'owner'}],['reminders.clear',{scope:'owner'}],
+    ['reminders.replace',{scope:'owner',reminders:[]}]]) {
     await assert.rejects(f.instance.request(op,args),e=>e.code==='INVALID_REQUEST');
   }
   assert.deepEqual(f.calls,[]);
 });
-test('commands project only whitelisted scheduling fields and snapshot caller arrays', async () => {
-  const f=fixture({dispatch(c,r){r(c);return'accepted';}}); const items=[{id:'task1',fire_at_ms:Date.now()+3600000,title:'private-title'}];
-  const call=f.instance.request('reminders.replace',{scope:'server|a',reminders:items,token:'secret'});
-  items[0].id='mutated'; await call;
-  assert.equal(f.commands[0].reminders[0].id,'task1'); assert.equal('title' in f.commands[0].reminders[0],false); assert.equal('token'in f.commands[0],false);
+test('voice commands forward only the text and operation ID', async () => {
+  const f=fixture({dispatch(c,r){r(c);return 'accepted';}});
+  await f.instance.request('speech.start',{operation_id:'v',text:'朗读',token:'private',scope:'account'});
+  assert.deepEqual(Object.keys(f.commands[0]).sort(),['op','operation_id','request_id','text','v']);
 });
 test('untrusted replies/voice events are bounded and raw provider diagnostics never become error messages', async () => {
   const f=fixture(); const request=f.instance.request('capabilities'); await flush();
@@ -133,14 +131,14 @@ test('speech dispatch acceptance is not playback completion; stop carries the ex
   await driver.speak('s2','下一条',events); f.event({v:1,kind:'voice',operation_id:f.commands.at(-1).operation_id,event:'speech_complete'});
   assert.deepEqual(observed,['start','done']);
 });
-test('voice disposal keeps the shared reminder channel alive and new drivers use distinct operation IDs', async () => {
+test('voice disposal keeps the shared clock channel alive and new drivers use distinct operation IDs', async () => {
   const f=fixture({dispatch(c,r){r(c,c.op==='capabilities'?{recognition:true,synthesis:true}:{});return'accepted';}});
   const a=new Driver(f.instance), b=new Driver(f.instance), calls=[];
   const events={onStart(){},onResult(){},onComplete(){calls.push('done');},onError(){}};
   assert.deepEqual(await a.probe(),{recognition:true,synthesis:true}); await a.startListening('r1',events); const old=f.commands.at(-1).operation_id;
   a.dispose(); await flush(); await b.startListening('r1',events); assert.notEqual(f.commands.at(-1).operation_id,old);
   f.event({v:1,kind:'voice',operation_id:old,event:'recognition_complete'}); assert.deepEqual(calls,[]);
-  await f.instance.request('reminders.status'); assert.equal(f.commands.at(-1).op,'reminders.status');
+  await f.instance.request('clock.sample'); assert.equal(f.commands.at(-1).op,'clock.sample');
   assert.equal(f.commands.filter(c=>c.op==='voice.dispose').length,0);
 });
 test('synchronous registration errors become safe unavailable results and malformed argument objects do not throw raw errors', async()=>{
@@ -148,8 +146,8 @@ test('synchronous registration errors become safe unavailable results and malfor
  const bridge=new bridgeModule.NativePlatformBridge({register(){throw Error('private path');},async dispatch(){throw Error('never');}},clock);
  await assert.rejects(bridge.request('capabilities'),e=>e.code==='UNAVAILABLE'&&!e.message.includes('private'));
  assert.equal(bridge.pending.length,0);
- for(const args of [null,[],{scope:'server|a',reminders:[undefined]}]){
-  await assert.rejects(bridge.request('reminders.replace',args),e=>e.code==='INVALID_REQUEST');
+ for(const args of [null,[],{operation_id:123}]){
+  await assert.rejects(bridge.request('recognition.start',args),e=>e.code==='INVALID_REQUEST');
  }
 });
 test('disposing an old unused facade cannot globally stop a newer facade sharing the same native plugin', async()=>{

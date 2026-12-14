@@ -1,7 +1,6 @@
 import { TaskCaptureIntent } from '../utils/TaskCaptureTypes';
 import { CourseRouteIntent } from '../utils/CourseRouteIntent';
 import { KeyboardAvoidMode } from '@ohos.arkui.UIContext';
-import common from '@ohos.app.ability.common';
 import { AuthResponse, UserProfile, PlanningTask, TaskStatusOperation, CourseAcknowledgement, SessionTitleChange } from '../model/ApiModels';
 import { CampusFlowApi } from '../services/CampusFlowApi';
 import { localSession } from '../services/LocalSession';
@@ -41,8 +40,6 @@ import { ThemePalette, themePalette } from '../theme/ThemePalette';
 import { TimetablePage } from './TimetablePage';
 import { CampusPage } from './CampusPage';
 import { FeedbackPanel } from '../components/FeedbackPanel';
-import { PlatformReminderDriver } from '../services/PlatformReminderDriver';
-import { ReminderCoordinator, ReminderState } from '../utils/ReminderCoordinator';
 import { AppNavigationState, COUNTDOWN_ROUTE, createNavigation, currentRoute, selectRoot, openSecondary, backNavigation, isRootRoute, hasBack } from '../utils/AppNavigation';
 
 interface RootCourseIntent { root: number; intent: CourseRouteIntent; }
@@ -51,12 +48,8 @@ interface RootCourseIntent { root: number; intent: CourseRouteIntent; }
 @Component
 struct Index {
   @StorageLink('campusflowThemePalette') private palette: ThemePalette = themePalette('paper-green');
-  @Watch('reminderAccountChanged') @StorageLink('apiBaseUrl') private baseUrl: string = 'http://127.0.0.1:8000';
-  @Watch('reminderActivityChanged') @StorageLink('voiceForeground') private voiceForeground: boolean = true;
-  @State private reminderState: ReminderState = { phase: 'disabled', message: '本机系统提醒尚未启用。', scheduled: 0, skipped: 0, limited: false, enabled: false };
-  @State private reminderCleanupNotice: string = '';
-  @State private reminderCleanupBusy: boolean = false;
-  private reminders: ReminderCoordinator | null = null;
+  @Watch('serviceAddressChanged') @StorageLink('apiBaseUrl') private baseUrl: string = 'http://127.0.0.1:8000';
+  @Watch('foregroundChanged') @StorageLink('voiceForeground') private voiceForeground: boolean = true;
   private pageActive: boolean = true;
   @State private token: string = '';
   @State private sessionRestoring: boolean = false;
@@ -165,8 +158,6 @@ struct Index {
     this.resetTaskStatuses();
     this.resetFocus();
     this.resetReview();
-    this.reminders?.dispose();
-    this.reminders = null;
   }
 
   private serviceBaseUrl(): string { return this.token.length > 0 && this.authBaseUrl.length > 0 ? this.authBaseUrl : this.baseUrl; }
@@ -450,17 +441,7 @@ struct Index {
     this.logout();
   }
 
-  private reminderManager(): ReminderCoordinator {
-    if (this.reminders === null) {
-      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
-      this.reminders = new ReminderCoordinator(new PlatformReminderDriver(context), (state: ReminderState) => {
-        if (this.pageActive) { this.reminderState = state; }
-      });
-    }
-    return this.reminders;
-  }
-
-  private reminderAccountChanged(): void {
+  private serviceAddressChanged(): void {
     if (this.authBaseUrl.length > 0 && this.authBaseUrl !== this.baseUrl) {
       if (this.token.length === 0) {
         // A service edit during sign-in cancels that read; no focus account has been activated yet.
@@ -474,23 +455,10 @@ struct Index {
       // Authenticated children keep serviceBaseUrl(), so a setting change never retargets their token.
       this.pendingServiceUrl = this.baseUrl; this.baseUrl = this.authBaseUrl;
       this.pendingLogoutConfirm = true;
-      return;
     }
-    if (!this.pageActive || this.token.length === 0 || this.user.user_id.length === 0) { return; }
-    const token = this.token; const baseUrl = this.baseUrl; const revision = this.authRevision;
-    const manager = this.reminderManager();
-    manager.setActive(this.voiceForeground);
-    manager.configure(historyScope(baseUrl, this.user.user_id), async () => {
-      const overview = await new CampusFlowApi(baseUrl, token).planning();
-      if (!this.pageActive || revision !== this.authRevision || this.token !== token || this.baseUrl !== baseUrl) {
-        throw new Error('REMINDER_ACCOUNT_CHANGED');
-      }
-      return overview;
-    });
   }
 
-  private reminderActivityChanged(): void {
-    this.reminders?.setActive(this.voiceForeground);
+  private foregroundChanged(): void {
     this.taskStatuses?.setActive(this.voiceForeground);
     this.focusManager?.setForeground(this.voiceForeground);
     if (!this.voiceForeground) { this.cancelFocusTaskRead(); this.flushDrafts(); }
@@ -538,22 +506,6 @@ struct Index {
         this.draftNotice = '本机草稿清理失败，旧内容未重新开放。请重试清理。';
       }
     } finally { if (revision === this.authRevision) { this.draftCleanupBusy = false; } }
-  }
-
-  private async enableReminders(): Promise<void> {
-    if (!this.pageActive || this.token.length === 0) { return; }
-    await this.reminderManager().enable();
-  }
-
-  private async disableReminders(): Promise<void> {
-    if (!this.pageActive || this.reminderCleanupBusy) { return; }
-    this.reminderCleanupBusy = true;
-    try {
-      await this.reminderManager().disable();
-      if (this.pageActive) { this.reminderCleanupNotice = ''; }
-    } catch {
-      if (this.pageActive) { this.reminderCleanupNotice = '系统提醒尚未确认清理，旧提醒可能仍出现。请重试关闭或在系统设置中关闭通知。'; }
-    } finally { if (this.pageActive) { this.reminderCleanupBusy = false; } }
   }
 
   onBackPress(): boolean {
@@ -644,7 +596,6 @@ struct Index {
     this.token = auth.access_token;
     this.agentChatBusy = false;
     this.historyDeleteBusy = false;
-    this.reminderAccountChanged();
     this.configureTaskStatuses();
     this.configureFocus();
   }
@@ -674,7 +625,7 @@ struct Index {
         if (revision === this.authRevision) {
           this.loginPersistenceNotice = '退出尚未完成：安全登录存储未能停用，请重试。';
           this.sessionLogoutBusy = false;
-          this.configureTaskStatuses(); this.configureFocus(); this.reminderAccountChanged();
+          this.configureTaskStatuses(); this.configureFocus();
         }
         return;
       }
@@ -710,15 +661,6 @@ struct Index {
     this.agentPrompt = '';
     this.agentChatBusy = false;
     this.historyDeleteBusy = false;
-    // Invalidate reminder writes immediately; failed OS cleanup must never restore sign-in.
-    const reminderCleanup = this.reminders === null ? Promise.resolve() : this.reminders.logout();
-    const reminderResult = reminderCleanup.then(() => {
-      if (this.pageActive && revision === this.authRevision) { this.reminderCleanupNotice = ''; }
-    }).catch(() => {
-      if (this.pageActive && revision === this.authRevision) {
-        this.reminderCleanupNotice = '已退出，但系统提醒尚未确认清理，旧提醒可能仍出现。请重试关闭。';
-      }
-    });
     try {
       await localHistory.clear();
       if (revision === this.authRevision) {
@@ -736,7 +678,6 @@ struct Index {
     } catch {
       // Never restore a local sign-in when remote token revocation fails.
     }
-    await reminderResult;
     await draftResult;
     await focusResult;
   }
@@ -875,7 +816,6 @@ struct Index {
   private timetableChanged(): void {
     this.homeRefresh++;
     this.planRefresh++;
-    this.reminders?.refresh();
   }
 
   private sessionDeleted(id: string, revision: number): void {
@@ -971,9 +911,6 @@ struct Index {
             draftNotice: this.draftNotice, draftClearConfirm: this.draftClearConfirm,
             draftCleanupBusy: this.draftCleanupBusy, onClearDrafts: () => this.clearLocalDrafts(),
             onCancelClearDrafts: () => this.draftClearConfirm = false,
-            reminderState: this.reminderState, reminderCleanupBusy: this.reminderCleanupBusy,
-            onEnableReminders: () => this.enableReminders(), onDisableReminders: () => this.disableReminders(),
-            onRefreshReminders: () => this.reminderAccountChanged(),
             active: this.activeTab === 4 && this.voiceForeground, onOpenTimetable: () => this.selectTab(9),
             onUserChanged: (updated) => this.user = updated, onLogout: () => this.requestLogout(),
             onTimetableChanged: () => this.timetableChanged(), onOpenPlan: () => this.openPlanList(),
@@ -1098,10 +1035,6 @@ struct Index {
           actionLabel: this.draftClearConfirm ? '确认清除本机未提交草稿' : '清除本机草稿',
           busy: this.draftCleanupBusy, onAction: () => this.clearLocalDrafts() })
         if (this.draftClearConfirm) { Button('保留草稿').onClick(() => this.draftClearConfirm = false) }
-      }
-      if (this.reminderCleanupNotice.length > 0) {
-        FeedbackPanel({ kind: 'error', title: '系统提醒待清理', message: this.reminderCleanupNotice,
-          actionLabel: '重试关闭提醒', busy: this.reminderCleanupBusy, onAction: () => this.disableReminders() })
       }
       Column() {
       LoginPage({

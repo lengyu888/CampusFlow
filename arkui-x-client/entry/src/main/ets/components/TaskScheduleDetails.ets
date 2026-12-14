@@ -1,5 +1,5 @@
 import { ThemePalette, themePalette } from '../theme/ThemePalette';
-import { formatPlanReminder, formatPlanTimeRange } from '../utils/PlanPresentation';
+import { formatPlanTimeRange } from '../utils/PlanPresentation';
 
 // Shared by pending proposals and saved plans; these labels describe saved settings.
 @Component
@@ -8,7 +8,6 @@ export struct TaskScheduleDetails {
   @Prop startAt: string | null = null;
   @Prop endAt: string | null = null;
   @Prop location: string | null = null;
-  @Prop reminderMinutes: number | null = null;
 
   @Builder
   private DetailRow(label: string, value: string) {
@@ -23,8 +22,6 @@ export struct TaskScheduleDetails {
       this.DetailRow('时间', formatPlanTimeRange(this.startAt, this.endAt))
       Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 54 })
       this.DetailRow('地点', this.location === null || this.location.trim().length === 0 ? '未设置' : this.location)
-      Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 54 })
-      this.DetailRow('提醒', formatPlanReminder(this.reminderMinutes))
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 }

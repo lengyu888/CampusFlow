@@ -181,7 +181,7 @@ test('local cleanup needs confirmation and cannot run twice while pending', asyn
 
 test('profile overview has five clear sections; campus connections and administration live below them',()=>{
  const f=profileFixture();const p=f.page;
- assert.equal(p.section,'');assert.deepEqual(['account','learning','model','reminders','data'].filter(x=>p.sectionVisible(x)),['account','learning','model','reminders','data']);
+ assert.equal(p.section,'');assert.deepEqual(['account','learning','model','voice','data'].filter(x=>p.sectionVisible(x)),['account','learning','model','voice','data']);
  assert.equal(p.sectionVisible('connections'),false);assert.equal(p.sectionVisible('admin'),false);
  p.toggleGroup('account');assert.equal(p.sectionVisible('connections'),true);p.toggleGroup('admin');assert.equal(p.section,'account','non-admin cannot enter management');
 });

@@ -1,6 +1,5 @@
 #import "CFPlatformBridge.h"
 #import "CFNativeProtocol.h"
-#import "CFReminderService.h"
 #import <Speech/Speech.h>
 #import <AVFoundation/AVFoundation.h>
 #import <UIKit/UIKit.h>
@@ -45,7 +44,7 @@
 }
 
 - (NSString *)dispatch:(NSString *)commandJSON {
-    NSDictionary *command = CFNativeCommand(commandJSON, NSDate.date.timeIntervalSince1970 * 1000);
+    NSDictionary *command = CFNativeCommand(commandJSON);
     if (!command) {
         // Malformed JSON has no usable reply correlation. Valid IDs still receive one safe failure.
         if ([commandJSON isKindOfClass:NSString.class] && commandJSON.length <= 100000) {
@@ -73,12 +72,6 @@
             [self reply:requestID ok:YES code:@"" result:@{
                 @"wall_ms": @(floor(NSDate.date.timeIntervalSince1970 * 1000.0)),
                 @"monotonic_ms": @(floor(NSProcessInfo.processInfo.systemUptime * 1000.0))
-            }];
-            return;
-        }
-        if ([op hasPrefix:@"reminders."]) {
-            [[CFReminderService sharedService] handle:command completion:^(BOOL ok, NSString *code, NSDictionary *result) {
-                [self reply:requestID ok:ok code:code result:result];
             }];
             return;
         }
@@ -128,7 +121,7 @@
             SFSpeechRecognizer.authorizationStatus != SFSpeechRecognizerAuthorizationStatusRestricted &&
             AVAudioSession.sharedInstance.recordPermission != AVAudioSessionRecordPermissionDenied;
         [self reply:requestID ok:YES code:@"OK" result:@{@"recognition": @(recognition),
-            @"synthesis": @([AVSpeechSynthesisVoice voiceWithLanguage:@"zh-CN"] != nil), @"reminders": @YES}];
+            @"synthesis": @([AVSpeechSynthesisVoice voiceWithLanguage:@"zh-CN"] != nil)}];
     } else if ([op isEqualToString:@"recognition.start"]) {
         [self startRecognition:operation request:requestID];
     } else if ([op isEqualToString:@"recognition.finish"]) {
@@ -389,7 +382,6 @@
 - (void)stopVoiceForBackground {
     [self cancelRecognition:@"OPERATION_CANCELLED"];
     [self stopSpeech:@"OPERATION_CANCELLED"];
-    // Reminder consent and scheduled notifications intentionally survive background / tab changes.
 }
 - (void)background:(NSNotification *)notification { [self stopVoiceForBackground]; }
 - (void)interrupted:(NSNotification *)notification {

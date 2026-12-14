@@ -52,7 +52,7 @@ export struct PlanningActionPanel {
         .width('100%').wordBreak(WordBreak.BREAK_WORD)
       Text(task.allow_during_course === true ? '允许课内安排' : '避开课程')
         .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
-      TaskScheduleDetails({ startAt: task.start_at, endAt: task.end_at, location: task.location, reminderMinutes: task.reminder_minutes })
+      TaskScheduleDetails({ startAt: task.start_at, endAt: task.end_at, location: task.location })
     }.width('100%').alignItems(HorizontalAlign.Start).padding(16).backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
   }
 

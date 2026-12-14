@@ -20,7 +20,9 @@ function temporary(t) {
 function copy(root, relative) {
   const destination = path.join(root, relative);
   mkdirSync(path.dirname(destination), { recursive: true });
-  cpSync(path.join(client, relative), destination, { recursive: true });
+  // Use the JS traversal path. Some Windows Node 24 builds corrupt Chinese directory
+  // names in the native recursive fast path, even though single-file copies work.
+  cpSync(path.join(client, relative), destination, { recursive: true, filter: () => true });
 }
 function setLineEndings(folder, ending) {
   for (const item of readdirSync(folder, { withFileTypes: true })) {
@@ -36,8 +38,8 @@ for (const [name, ending] of [['LF', '\n'], ['CRLF', '\r\n']]) {
     for (const file of ['scripts', 'entry/src/main/ets', 'build-profile.json5',
       'entry/src/main/module.json5', '.arkui-x/arkui-x-config.json5']) copy(root, file);
     setLineEndings(path.join(root, 'entry/src/main/ets'), ending);
-    const tests = ['test-focus-file-store.mjs', 'test-harmony-reminders.mjs',
-      'test-reminder-coordinator.mjs', 'test-native-build-plan.mjs'];
+    const tests = ['test-focus-file-store.mjs', 'test-harmony-voice-driver.mjs',
+      'test-voice-interaction.mjs', 'test-native-build-plan.mjs'];
     const env = { ...process.env };
     delete env.NODE_TEST_CONTEXT; // Start a real child runner, not a nested test-worker protocol.
     const result = spawnSync(process.execPath, ['--test', '--test-reporter=tap', ...tests], {

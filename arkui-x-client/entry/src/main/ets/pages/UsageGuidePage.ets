@@ -47,7 +47,7 @@ export struct UsageGuidePage {
               Divider().color(this.palette.line).margin({ left: 48, right: 16 })
               this.Link('person', '个人设置', 'profile')
             }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius).clip(true)
-            InfoDisclosure({ title: '配置与权限', message: '在个人设置配置模型，按用途安装助手能力。连接 HDUHelp 后可查询个人校园数据。提醒和语音可按需开启。' })
+            InfoDisclosure({ title: '配置与权限', message: '在个人设置配置模型，按用途安装助手能力。连接 HDUHelp 后可查询个人校园数据。在助手中可使用语音输入与播报。' })
           }.width('100%').alignItems(HorizontalAlign.Start)
         }.width('100%').alignItems(HorizontalAlign.Start).padding({ left: 20, right: 20, top: 20, bottom: 32 })
       }.layoutWeight(1).width('100%').align(Alignment.TopStart).scrollBar(BarState.Off)

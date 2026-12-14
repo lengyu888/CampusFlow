@@ -16,7 +16,6 @@
 		F0AF1AE027D36856008C55DD /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = F0AF1ADE27D36856008C55DD /* LaunchScreen.storyboard */; };
 		F0AF1AE327D36856008C55DD /* main.m in Sources */ = {isa = PBXBuildFile; fileRef = F0AF1AE227D36856008C55DD /* main.m */; };
 		CF1500000000000000000003 /* CFNativeProtocol.m in Sources */ = {isa = PBXBuildFile; fileRef = CF1500000000000000000002 /* CFNativeProtocol.m */; };
-		CF1500010000000000000003 /* CFReminderService.m in Sources */ = {isa = PBXBuildFile; fileRef = CF1500010000000000000002 /* CFReminderService.m */; };
 		CF1500020000000000000003 /* CFPlatformBridge.m in Sources */ = {isa = PBXBuildFile; fileRef = CF1500020000000000000002 /* CFPlatformBridge.m */; };
 		CF1510000000000000000002 /* Speech.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CF1510000000000000000001 /* Speech.framework */; };
 		CF1510010000000000000002 /* AVFoundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = CF1510010000000000000001 /* AVFoundation.framework */; };
@@ -52,8 +51,6 @@
 		F0AF1AE227D36856008C55DD /* main.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = main.m; sourceTree = "<group>"; };
 		CF1500000000000000000001 /* CFNativeProtocol.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CFNativeProtocol.h; sourceTree = "<group>"; };
 		CF1500000000000000000002 /* CFNativeProtocol.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CFNativeProtocol.m; sourceTree = "<group>"; };
-		CF1500010000000000000001 /* CFReminderService.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CFReminderService.h; sourceTree = "<group>"; };
-		CF1500010000000000000002 /* CFReminderService.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CFReminderService.m; sourceTree = "<group>"; };
 		CF1500020000000000000001 /* CFPlatformBridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = CFPlatformBridge.h; sourceTree = "<group>"; };
 		CF1500020000000000000002 /* CFPlatformBridge.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CFPlatformBridge.m; sourceTree = "<group>"; };
 		CF1510000000000000000001 /* Speech.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Speech.framework; path = System/Library/Frameworks/Speech.framework; sourceTree = SDKROOT; };
@@ -100,8 +97,6 @@
 			children = (
 				CF1500000000000000000001 /* CFNativeProtocol.h */,
 				CF1500000000000000000002 /* CFNativeProtocol.m */,
-				CF1500010000000000000001 /* CFReminderService.h */,
-				CF1500010000000000000002 /* CFReminderService.m */,
 				CF1500020000000000000001 /* CFPlatformBridge.h */,
 				CF1500020000000000000002 /* CFPlatformBridge.m */,
 				DF4BEDE829F4F5280060CCEB /* EntryEntryAbilityViewController.h */,
@@ -201,7 +196,6 @@
 			files = (
 				F0AF1AD227D3684F008C55DD /* AppDelegate.m in Sources */,
 				CF1500000000000000000003 /* CFNativeProtocol.m in Sources */,
-				CF1500010000000000000003 /* CFReminderService.m in Sources */,
 				CF1500020000000000000003 /* CFPlatformBridge.m in Sources */,
 				DF4BEDE929F4F5280060CCEB /* EntryEntryAbilityViewController.m in Sources */,
 				F0AF1AE327D36856008C55DD /* main.m in Sources */,

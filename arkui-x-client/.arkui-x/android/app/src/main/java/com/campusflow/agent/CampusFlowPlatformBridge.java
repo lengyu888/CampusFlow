@@ -7,7 +7,6 @@ import android.content.pm.PackageManager;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,15 +17,12 @@ import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 
-import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 import ohos.ace.adapter.capability.bridge.BridgeManager;
 import ohos.ace.adapter.capability.bridge.BridgePlugin;
@@ -34,17 +30,11 @@ import ohos.ace.adapter.capability.bridge.BridgePlugin;
 /** Wire v1. Reflection entry dispatch is retained by proguard-rules.pro. */
 public final class CampusFlowPlatformBridge extends BridgePlugin {
     private static final int MICROPHONE_PERMISSION = 7301;
-    private static final int NOTIFICATION_PERMISSION = 7302;
     private final Activity activity;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final CampusFlowReminderStore reminders;
     private boolean foreground;
     private boolean destroyed;
     private int permissionRequest;
-    private long reminderRevision;
-    private Request authorization;
-    private long authorizationRevision;
-    private boolean authorizationPermissionReady;
 
     private SpeechRecognizer recognizer;
     private String recognitionId = "";
@@ -72,21 +62,16 @@ public final class CampusFlowPlatformBridge extends BridgePlugin {
         final String id;
         final String op;
         final String operation;
-        final String scope;
         final String text;
-        final List<CampusFlowReminderStore.Item> items;
         boolean replied;
-        Request(String id, String op, String operation, String scope, String text,
-                List<CampusFlowReminderStore.Item> items) {
-            this.id = id; this.op = op; this.operation = operation; this.scope = scope;
-            this.text = text; this.items = items;
+        Request(String id, String op, String operation, String text) {
+            this.id = id; this.op = op; this.operation = operation; this.text = text;
         }
     }
 
     public CampusFlowPlatformBridge(Activity activity, BridgeManager manager) {
         super(activity, "CampusFlowPlatform", manager, BridgeType.JSON_TYPE);
         this.activity = activity;
-        this.reminders = new CampusFlowReminderStore(activity);
     }
 
     /** No OS work on the bridge worker. Even errors with a valid ID get one terminal event. */
@@ -100,7 +85,7 @@ public final class CampusFlowPlatformBridge extends BridgePlugin {
                 try {
                     Object id = new JSONObject(commandJSON).opt("request_id");
                     if (id instanceof String && NativePolicy.requestId((String) id)) {
-                        Request invalid = new Request((String) id, "", "", "", "", new ArrayList<>());
+                        Request invalid = new Request((String) id, "", "", "");
                         main.post(() -> reply(invalid, false, "INVALID_REQUEST", null));
                     }
                 } catch (Exception malformed) { /* Unparseable input has no valid correlation ID. */ }
@@ -117,41 +102,19 @@ public final class CampusFlowPlatformBridge extends BridgePlugin {
         String id = string(json, "request_id", true);
         String op = string(json, "op", true);
         String operation = string(json, "operation_id", false);
-        String scope = string(json, "scope", false);
         String text = string(json, "text", false);
         if (!NativePolicy.requestId(id) || (!operation.isEmpty() && !NativePolicy.requestId(operation))
-                || (!scope.isEmpty() && !NativePolicy.scope(scope)) || text.length() > 32000) {
+                || text.length() > 32000) {
             throw new JSONException("INVALID_REQUEST");
         }
         boolean voiceOperation = op.equals("recognition.start") || op.equals("recognition.finish")
                 || op.equals("recognition.cancel") || op.equals("speech.start");
-        boolean scoped = op.equals("reminders.authorize") || op.equals("reminders.replace") || op.equals("reminders.clear");
-        if ((voiceOperation && operation.isEmpty()) || (scoped && !NativePolicy.scope(scope))) throw new JSONException("INVALID_REQUEST");
+        if (voiceOperation && operation.isEmpty()) throw new JSONException("INVALID_REQUEST");
         if (op.equals("speech.start") && text.trim().isEmpty()) throw new JSONException("INVALID_REQUEST");
-        if (!(voiceOperation || scoped || op.equals("capabilities") || op.equals("speech.stop")
-                || op.equals("voice.dispose") || op.equals("reminders.status") || op.equals("clock.sample"))) throw new JSONException("INVALID_REQUEST");
+        if (!(voiceOperation || op.equals("capabilities") || op.equals("speech.stop")
+                || op.equals("voice.dispose") || op.equals("clock.sample"))) throw new JSONException("INVALID_REQUEST");
         if (op.equals("clock.sample") && json.length() != 3) throw new JSONException("INVALID_REQUEST");
-        List<CampusFlowReminderStore.Item> items = new ArrayList<>();
-        if (op.equals("reminders.replace")) {
-            Object rawItems = json.opt("reminders");
-            if (!(rawItems instanceof JSONArray)) throw new JSONException("INVALID_REQUEST");
-            JSONArray array = (JSONArray) rawItems;
-            if (array.length() > NativePolicy.MAX_REMINDERS) throw new JSONException("INVALID_REQUEST");
-            Set<String> ids = new HashSet<>();
-            long now = System.currentTimeMillis();
-            for (int i = 0; i < array.length(); i++) {
-                JSONObject item = array.getJSONObject(i);
-                String reminderId = string(item, "id", true);
-                Object value = item.opt("fire_at_ms");
-                if (!(value instanceof Number)) throw new JSONException("INVALID_REQUEST");
-                double number = ((Number) value).doubleValue();
-                if (!Double.isFinite(number) || number != Math.rint(number)
-                        || !NativePolicy.futureTime(((Number) value).longValue(), now)
-                        || !NativePolicy.reminderId(reminderId) || !ids.add(reminderId)) throw new JSONException("INVALID_REQUEST");
-                items.add(new CampusFlowReminderStore.Item(reminderId, ((Number) value).longValue()));
-            }
-        } else if (json.has("reminders")) throw new JSONException("INVALID_REQUEST");
-        return new Request(id, op, operation, scope, text, items);
+        return new Request(id, op, operation, text);
     }
 
     private static String string(JSONObject json, String key, boolean required) throws JSONException {
@@ -174,7 +137,7 @@ public final class CampusFlowPlatformBridge extends BridgePlugin {
                         try {
                             reply(request, true, "", new JSONObject()
                                     .put("recognition", recognitionAvailable())
-                                    .put("synthesis", ttsReady).put("reminders", reminders.available()));
+                                    .put("synthesis", ttsReady));
                         } catch (Exception error) { reply(request, false, "UNAVAILABLE", null); }
                     });
                     break;
@@ -198,19 +161,6 @@ public final class CampusFlowPlatformBridge extends BridgePlugin {
                     reply(request, true, "", null);
                     break;
                 case "voice.dispose": stopVoice(); releaseTts(); reply(request, true, "", null); break;
-                case "reminders.status": reply(request, true, "", reminders.status()); break;
-                case "reminders.authorize": authorizeReminders(request); break;
-                case "reminders.replace": reply(request, true, "", reminders.replace(request.scope, request.items)); break;
-                case "reminders.clear":
-                    // A delayed permission grant must never recreate consent after this account is cleared.
-                    if (authorization != null && authorization.scope.equals(request.scope)) {
-                        reminderRevision++;
-                        reply(authorization, false, "OPERATION_CANCELLED", null);
-                        authorization = null;
-                        authorizationPermissionReady = false;
-                    }
-                    reply(request, true, "", reminders.clear(request.scope));
-                    break;
                 default: reply(request, false, "INVALID_REQUEST", null);
             }
         } catch (SecurityException denied) { reply(request, false, "PERMISSION_DENIED", null);
@@ -218,73 +168,16 @@ public final class CampusFlowPlatformBridge extends BridgePlugin {
         } catch (Exception error) { reply(request, false, "SYSTEM_ERROR", null); }
     }
 
-    private void authorizeReminders(Request request) throws Exception {
-        if (!foreground || permissionRequest != 0 || authorization != null) {
-            reply(request, false, "OPERATION_CANCELLED", null); return;
-        }
-        String current = reminders.consentScope();
-        if (!current.isEmpty() && !current.equals(request.scope)) {
-            reply(request, false, "OPERATION_CANCELLED", null); return;
-        }
-        if (Build.VERSION.SDK_INT >= 33 && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-            authorization = request;
-            authorizationRevision = ++reminderRevision;
-            authorizationPermissionReady = false;
-            reminders.markPermissionAsked();
-            permissionRequest = NOTIFICATION_PERMISSION;
-            try {
-                activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATION_PERMISSION);
-            } catch (Exception error) {
-                permissionRequest = 0;
-                authorization = null;
-                reply(request, false, "SYSTEM_ERROR", null);
-                return;
-            }
-            main.postDelayed(() -> {
-                if (authorization == request) {
-                    authorization = null;
-                    authorizationPermissionReady = false;
-                    reminderRevision++;
-                    reply(request, false, "OPERATION_CANCELLED", null);
-                }
-            }, 55000);
-        } else {
-            reminders.authorize(request.scope);
-            reply(request, true, "", reminders.status());
-        }
-    }
-
     void onPermissionResult(int code) {
-        if (code != MICROPHONE_PERMISSION && code != NOTIFICATION_PERMISSION) return;
+        if (code != MICROPHONE_PERMISSION) return;
         if (permissionRequest == code) permissionRequest = 0;
-        if (code == MICROPHONE_PERMISSION) {
-            Request request = recognitionStart;
-            if (request == null || !request.operation.equals(recognitionId)) return;
-            if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                cancelRecognition("PERMISSION_DENIED");
-            } else if (foreground) beginRecognition(request, recognitionRevision);
-            // Android may deliver the permission callback before onResume. onStop invalidates it;
-            // otherwise onForeground can finish this same explicit, still-current request.
-        } else {
-            authorizationPermissionReady = true;
-            if (foreground) completeAuthorization();
-        }
-    }
-
-    private void completeAuthorization() {
-        Request request = authorization;
-        authorization = null;
-        authorizationPermissionReady = false;
-        if (request == null) return;
-        if (authorizationRevision != reminderRevision || !foreground) {
-            reply(request, false, "OPERATION_CANCELLED", null); return;
-        }
-        try {
-            reminders.authorize(request.scope);
-            reply(request, true, "", reminders.status());
-        } catch (SecurityException denied) { reply(request, false, "PERMISSION_DENIED", null);
-        } catch (Exception error) { reply(request, false, "SYSTEM_ERROR", null); }
+        Request request = recognitionStart;
+        if (request == null || !request.operation.equals(recognitionId)) return;
+        if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            cancelRecognition("PERMISSION_DENIED");
+        } else if (foreground) beginRecognition(request, recognitionRevision);
+        // Android may deliver the permission callback before onResume. onStop invalidates it;
+        // otherwise onForeground can finish this same explicit, still-current request.
     }
 
     private void startRecognition(Request request) {
@@ -522,7 +415,6 @@ public final class CampusFlowPlatformBridge extends BridgePlugin {
 
     void onForeground() {
         foreground = true;
-        if (authorizationPermissionReady) completeAuthorization();
         if (recognitionStart != null && !recognitionStarted && permissionRequest == 0
                 && activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             beginRecognition(recognitionStart, recognitionRevision);
@@ -540,10 +432,6 @@ public final class CampusFlowPlatformBridge extends BridgePlugin {
     void onBackground() {
         foreground = false;
         stopVoice();
-        if (authorization != null) reply(authorization, false, "OPERATION_CANCELLED", null);
-        authorization = null;
-        authorizationPermissionReady = false;
-        reminderRevision++;
     }
 
     private void stopVoice() { cancelRecognition("OPERATION_CANCELLED"); stopSpeech("OPERATION_CANCELLED"); }
@@ -552,12 +440,7 @@ public final class CampusFlowPlatformBridge extends BridgePlugin {
         foreground = false;
         stopVoice();
         releaseTts();
-        if (authorization != null) reply(authorization, false, "OPERATION_CANCELLED", null);
-        authorization = null;
-        authorizationPermissionReady = false;
-        reminderRevision++;
         destroyed = true;
-        // Activity-owned bridge manager is released by StageActivity; reminders remain scheduled.
     }
 
     private void reply(Request request, boolean ok, String code, JSONObject result) {

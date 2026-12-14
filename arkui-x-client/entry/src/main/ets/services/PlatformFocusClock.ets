@@ -21,7 +21,7 @@ class DeviceFocusClockEnvironment implements FocusClockEnvironment {
   }
   async native(): Promise<FocusClockNativePort> {
     const module = await import('./NativePlatformBridge');
-    return module.nativePlatformBridge(); // The same receiver already used by voice/reminders.
+    return module.nativePlatformBridge(); // The same receiver already used by voice.
   }
   sessionId(): string { return timetableOperationId(); }
 }

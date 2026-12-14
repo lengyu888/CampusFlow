@@ -156,7 +156,6 @@ export struct PlanCenterPage {
   @State private editTaskStart: string = '';
   @State private editTaskEnd: string = '';
   @State private editTaskLocation: string = '';
-  @State private editTaskReminder: string = '';
   @State private editPlanId: string = '';
   @State private editPlanTitle: string = '';
   @State private editPlanSummary: string = '';
@@ -1028,7 +1027,7 @@ export struct PlanCenterPage {
   }
 
   private taskEditSnapshot(): string {
-    return JSON.stringify([this.editTaskId, this.editTaskTitle, this.editTaskStart, this.editTaskEnd, this.editTaskLocation, this.editTaskReminder, this.editTaskAllowDuringCourse]);
+    return JSON.stringify([this.editTaskId, this.editTaskTitle, this.editTaskStart, this.editTaskEnd, this.editTaskLocation, this.editTaskAllowDuringCourse]);
   }
 
   private planEditSnapshot(): string {
@@ -1110,7 +1109,6 @@ export struct PlanCenterPage {
       this.editTaskStart = task.start_at === null ? '' : formatPlanDateTime(task.start_at);
       this.editTaskEnd = task.end_at === null ? '' : formatPlanDateTime(task.end_at);
       this.editTaskLocation = task.location ?? '';
-      this.editTaskReminder = task.reminder_minutes === null ? '' : `${task.reminder_minutes}`;
     }
     this.openDetails('task-edit', task.task_id);
   }
@@ -1125,7 +1123,6 @@ export struct PlanCenterPage {
     if (original === null || this.writesBlocked()) { return; }
     const start = editedPlanningTime(this.editTaskStart, original.start_at);
     const end = editedPlanningTime(this.editTaskEnd, original.end_at);
-    const reminder = this.editTaskReminder.trim();
     if (this.editTaskTitle.trim().length === 0 || Array.from(this.editTaskTitle.trim()).length > 120 ||
       Array.from(this.editTaskLocation.trim()).length > 120) {
       this.errorText = '请填写 1–120 字的任务名称，地点不超过 120 字。'; return;
@@ -1134,11 +1131,8 @@ export struct PlanCenterPage {
       (start !== null && end !== null && planningTimestamp(end) <= planningTimestamp(start))) {
       this.errorText = '请使用有效的“年-月-日 时:分”，结束必须晚于开始；未安排时可将两项留空。'; return;
     }
-    if (reminder.length > 0 && (!/^\d+$/.test(reminder) || Number(reminder) > 10080)) {
-      this.errorText = '提醒请输入 0–10080 的整数分钟，留空表示不设置。'; return;
-    }
     const task: PlanningTaskDraft = { allow_during_course: this.editTaskAllowDuringCourse, title: this.editTaskTitle.trim(), start_at: start, end_at: end,
-      reminder_minutes: reminder.length === 0 ? null : Number(reminder),
+      reminder_minutes: original.reminder_minutes,
       location: this.editTaskLocation === (original.location ?? '') ? original.location : this.editTaskLocation.trim() || null };
     this.submittedTaskEdit = this.taskEditSnapshot();
     await this.previewAction({ operation: 'update_task', task_id: original.task_id, task: task });
@@ -1211,7 +1205,7 @@ export struct PlanCenterPage {
   }
 
   private planPrompt(): string {
-    return `请读取我的课表和未完成待办，为北京时间 ${this.week().startDate} 至 ${this.week().endDate} 制定一份可执行的学习计划。要求避开课程冲突，拆分里程碑和具体任务，为每项任务设置明确时间、地点与提醒；先展示提案，等我确认后再写入规划。`;
+    return `请读取我的课表和未完成待办，为北京时间 ${this.week().startDate} 至 ${this.week().endDate} 制定一份可执行的学习计划。要求避开课程冲突，拆分里程碑和具体任务，为每项任务设置明确时间和地点；先展示提案，等我确认后再写入规划。`;
   }
 
   private reviewPrompt(): string {
@@ -1416,7 +1410,7 @@ export struct PlanCenterPage {
       }.width('100%').alignItems(VerticalAlign.Top)
       if (this.scheduleTypesValid(task)) {
         TaskScheduleDetails({ startAt: task.start_at, endAt: task.end_at,
-          location: task.location, reminderMinutes: task.reminder_minutes })
+          location: task.location })
       } else {
         Text('时间格式异常，请核对后再安排。').fontSize(this.palette.metaSize).fontColor(this.palette.danger).width('100%')
       }
@@ -1773,8 +1767,6 @@ export struct PlanCenterPage {
         this.EditField('结束时间', this.editTaskEnd, '例如 2026-10-20 19:30，可留空', (value: string) => this.editTaskEnd = value)
         this.EditField('地点', this.editTaskLocation, '可留空', (value: string) => this.editTaskLocation = value)
         this.CoursePermission(this.editTaskAllowDuringCourse, (value: boolean) => this.editTaskAllowDuringCourse = value)
-        this.EditField('提前提醒（分钟）', this.editTaskReminder, '0 表示开始时；留空不设置', (value: string) => this.editTaskReminder = value)
-        InfoDisclosure({ title: '提醒说明', message: '系统提醒需设备支持并开启通知权限。' })
         Button('预览任务更改').width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
           .fontColor(this.palette.onAccent).backgroundColor(this.palette.accent).borderRadius(this.palette.controlRadius)
           .enabled(!this.writesBlocked()).onClick(() => this.previewTaskEdit())
@@ -2054,7 +2046,7 @@ export struct PlanCenterPage {
       Divider().color(this.palette.line)
       if (this.scheduleTypesValid(task)) {
         TaskScheduleDetails({ startAt: task.start_at, endAt: task.end_at,
-          location: task.location, reminderMinutes: task.reminder_minutes })
+          location: task.location })
       } else {
         Text('时间格式异常，请编辑后重新安排。').fontSize(this.palette.metaSize).fontColor(this.palette.danger).width('100%')
       }

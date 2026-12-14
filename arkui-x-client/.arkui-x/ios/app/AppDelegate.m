@@ -14,6 +14,7 @@
  */
 
 #import "AppDelegate.h"
+#import <UserNotifications/UserNotifications.h>
 #import "EntryEntryAbilityViewController.h"
 #import <libarkui_ios/StageApplication.h>
 #import <libarkui_ios/UINavigationController+StatusBar.h>
@@ -27,7 +28,39 @@
 
 @implementation AppDelegate
 
+// Only remove IDs journaled by the previous version. No authorization or scheduling.
+- (void)retireLegacyTaskNotifications {
+    NSURL *support = [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory
+        inDomains:NSUserDomainMask].firstObject;
+    NSURL *file = [support URLByAppendingPathComponent:@"CampusFlow/reminders-v1.plist"];
+    if (!file || ![NSFileManager.defaultManager fileExistsAtPath:file.path]) return;
+    NSData *data = [NSData dataWithContentsOfURL:file];
+    if (!data) return;
+    id ledger = [NSPropertyListSerialization propertyListWithData:data options:0 format:nil error:nil];
+    if (![ledger isKindOfClass:NSDictionary.class]) return;
+    NSDictionary *items = ledger[@"items"];
+    if (![items isKindOfClass:NSDictionary.class]) return;
+    for (NSString *key in items) {
+        if (![key isKindOfClass:NSString.class] || ![key hasPrefix:@"campusflow."]) return;
+    }
+    if (items.count > 0) {
+        UNUserNotificationCenter *center = UNUserNotificationCenter.currentNotificationCenter;
+        [center removePendingNotificationRequestsWithIdentifiers:items.allKeys];
+        [center removeDeliveredNotificationsWithIdentifiers:items.allKeys];
+        // Removal is asynchronous. Keep the journal for another launch if still pending.
+        [center getPendingNotificationRequestsWithCompletionHandler:^(NSArray<UNNotificationRequest *> *requests) {
+            for (UNNotificationRequest *request in requests) {
+                if (items[request.identifier]) return;
+            }
+            [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+        }];
+    } else {
+        [NSFileManager.defaultManager removeItemAtURL:file error:nil];
+    }
+}
+
 - (BOOL)application:(UIApplication *)application didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+    [self retireLegacyTaskNotifications];
     [StageApplication configModuleWithBundleDirectory:BUNDLE_DIRECTORY];
     [StageApplication launchApplication];
 

@@ -33,7 +33,6 @@ async function entry(options={}){
   localHistory:{activate:async()=>{},clear:async()=>{},info:()=>({scope:'account',count:0,displayName:''})},
   AppStorage:{setOrCreate(){}},AppTheme:{motion:()=>0},Curve:{EaseOut:0}});
  const page=new Page();page.baseUrl='https://example.test';page.authBaseUrl=page.baseUrl;page.token='token-a';page.user={user_id:'account-a',display_name:'同学',onboarding_complete:true};page.authRevision=1;page.draftLease=drafts.lease;
- page.reminders={refresh(){calls.push(['reminder-refresh']);},setActive(){},dispose(){},logout:async()=>{},configure(){}};
  page.getUIContext=()=>({animateTo:(_,fn)=>fn()});page.configureTaskStatuses();await page.configureFocus();await tick();
  return {...f,page,remote,calls,drafts,task};
 }
@@ -115,7 +114,7 @@ test('full interval and gap pagination remains reachable, and operation IDs are 
 test('Index owns a single focus controller while tabs change; foreground pause uses monotonic prefix without completing a task',async()=>{
  const f=await entry();try{f.page.openFocus(f.task);const manager=f.page.focusManager;await manager.start(f.task.task_id,null,'offline');await f.scheduler.step(f.clock,5000);
  f.page.closeFocus();f.page.selectTab(2);assert.equal(f.page.focusManager,manager);assert.equal(manager.snapshot().local.elapsedMs,5000);
- f.page.voiceForeground=false;f.page.reminderActivityChanged();await tick();assert.equal(manager.snapshot().local.localState,'paused');assert.equal(manager.snapshot().local.elapsedMs,5000);
+ f.page.voiceForeground=false;f.page.foregroundChanged();await tick();assert.equal(manager.snapshot().local.localState,'paused');assert.equal(manager.snapshot().local.elapsedMs,5000);
  assert.equal(f.calls.some(c=>c[0]==='task-status'),false);assert.equal(f.remote.calls.some(c=>c[0]==='post'),false);
  }finally{f.page.aboutToDisappear();}
 });
@@ -147,7 +146,7 @@ test('logout warns for unsynced focus, disables persistent recovery before closi
  }finally{f.page.aboutToDisappear();}
 });
 test('service edit retains authenticated URL until explicit cleanup; an older exit cannot overwrite a new sign-in URL',async()=>{
- const wait=deferred(),f=await entry({logout:()=>wait.promise});try{f.page.baseUrl='https://new.test';f.page.reminderAccountChanged();assert.equal(f.page.serviceBaseUrl(),'https://example.test');assert.equal(f.page.pendingServiceUrl,'https://new.test');const leaving=f.page.confirmAccountExit();
+ const wait=deferred(),f=await entry({logout:()=>wait.promise});try{f.page.baseUrl='https://new.test';f.page.serviceAddressChanged();assert.equal(f.page.serviceBaseUrl(),'https://example.test');assert.equal(f.page.pendingServiceUrl,'https://new.test');const leaving=f.page.confirmAccountExit();
  f.page.authRevision++;f.page.baseUrl='https://newer.test';f.page.token='newer-token';f.page.authBaseUrl=f.page.baseUrl;wait.resolve();await leaving;assert.equal(f.page.baseUrl,'https://newer.test');assert.equal(f.page.token,'newer-token');
  }finally{f.page.aboutToDisappear();}
 });

@@ -53,7 +53,6 @@ function setup(overrides = {}, draftOverrides = {}) {
   const Index = create(store, (base, id) => `${base}|${id}`, Api, { setOrCreate: () => {} },
     { motion: () => 0 }, { EaseOut: 0 }, drafts, TaskStatusController, () => statusIds.complete, ...Object.values(focusEntryFixture().dependencies), ...navNames.map(name => navigation[name]));
   const page = new Index();
-  page.reminders = { configure() {}, setActive() {}, refresh() {}, async logout() {}, dispose() {} };
   page.getUIContext = () => ({ animateTo: (_options, update) => update() });
   return { page, calls, store, drafts, draftDriver, draftReady };
 }
@@ -247,16 +246,15 @@ test('manual callback from a different service cannot activate caches or publish
   assert.equal(page.token, ''); assert.deepEqual(calls, []);
 });
 
-test('failed durable logout preserves the account and restores task, focus and reminder controllers', async () => {
+test('failed durable logout preserves the account and restores task and focus controllers', async () => {
   const { page, calls } = setup(); await page.authenticated(auth());
-  const beforeStatus = page.taskStatuses, beforeFocus = page.focusManager; let reminderConfigurations = 0;
-  page.reminders.configure = () => { reminderConfigurations++; };
+  const beforeStatus = page.taskStatuses, beforeFocus = page.focusManager;
   savedLogin(page, { vault: { async clear() { throw new sessionHelpers.SessionStorageError(); } } });
   await page.logout();
   assert.equal(page.token, 'a-token'); assert.equal(page.sessionLogoutBusy, false);
   assert.notEqual(page.taskStatuses, null); assert.notEqual(page.focusManager, null);
   assert.notEqual(page.taskStatuses, beforeStatus); assert.notEqual(page.focusManager, beforeFocus);
-  assert.equal(reminderConfigurations, 1); assert.match(page.loginPersistenceNotice, /退出尚未完成/);
+  assert.match(page.loginPersistenceNotice, /退出尚未完成/);
   assert.equal(calls.some(call => call[0] === 'logout'), false);
 });
 
@@ -458,7 +456,7 @@ test('foreground loss flushes pending draft without altering account or remote h
   const h = setup(); await h.page.authenticated(auth());
   h.drafts.stage(h.page.draftLease, draftKey, draftText('后台前最后输入'));
   assert.equal(h.drafts.status(h.page.draftLease).phase, 'pending');
-  h.page.voiceForeground = false; h.page.reminderActivityChanged(); await settle();
+  h.page.voiceForeground = false; h.page.foregroundChanged(); await settle();
   assert.equal(h.drafts.status(h.page.draftLease).phase, 'saved');
   assert.equal(JSON.parse(h.draftDriver.text).records[0].payload.text, '后台前最后输入');
   assert.equal(h.page.token, 'a-token');
@@ -505,7 +503,7 @@ test('changing service during sign-in invalidates its draft lease and never open
   await settle(); const lease = h.page.draftLease;
   assert.equal(h.drafts.valid(lease), true);
   h.page.baseUrl = 'https://different-service.invalid';
-  h.page.reminderAccountChanged();
+  h.page.serviceAddressChanged();
   assert.equal(h.drafts.valid(lease), false);
   pending.resolve(); await login; await settle();
   assert.equal(h.page.token, ''); assert.equal(h.page.draftLease, null);

@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 const native = new URL('../.arkui-x/ios/', import.meta.url);
 const read = (file) => readFileSync(new URL(file, native), 'utf8');
 const bridge = read('app/CFPlatformBridge.m');
-const reminders = read('app/CFReminderService.m');
 const protocol = read('app/CFNativeProtocol.m');
 const project = read('app.xcodeproj/project.pbxproj');
 const controller = read('app/EntryEntryAbilityViewController.m');
@@ -52,28 +51,27 @@ test('wire rejects nonnumeric/boolean version, malformed IDs, unknown ops and ov
   ordered(method(bridge, 'dispatch:'), 'CFNativeCommand(', 'dispatch_async(dispatch_get_main_queue()', '[self handleVoice:command]');
 });
 
-test('full reminder batch validates uniqueness, integral finite future bounds, scope and 60 cap', () => {
-  for (const pattern of [/\[items count\] > 60/, /CFNativeIdentifier\(item\[@"id"\], 180\)/,
-    /!isfinite\(value\)/, /floor\(value\) != value/, /value <= nowMS/, /366\.0 \* 24 \* 60 \* 60 \* 1000/,
-    /\[ids containsObject:item\[@"id"\]\]/, /\[scope length\] > 512/, /controlCharacterSet/]) assert.match(protocol, pattern);
-  assert.match(method(reminders, 'replace:'), /CFNativeReminderBatch\(job.command\[@"reminders"\], NSDate/);
+test('only voice and clock commands remain, legacy cleanup never requests permission or schedules', () => {
+  const launch = read('app/AppDelegate.m');
+  assert.doesNotMatch(protocol + bridge + project, /reminders\.|CFReminderService|CFNativeReminderBatch/);
+  assert.match(launch, /removePendingNotificationRequestsWithIdentifiers:items\.allKeys/);
+  assert.match(launch, /removeDeliveredNotificationsWithIdentifiers:items\.allKeys/);
+  ordered(launch, 'removePendingNotificationRequestsWithIdentifiers:items.allKeys', 'getPendingNotificationRequestsWithCompletionHandler:', 'if (items[request.identifier]) return;', 'removeItemAtURL:file');
+  assert.doesNotMatch(launch + bridge, /requestAuthorizationWithOptions|addNotificationRequest|removeAllPending/);
 });
 
 test('replies are correlated and single terminal while native errors stay safe', () => {
   const reply = method(bridge, 'reply:');
   ordered(reply, 'containsObject:requestID', 'removeObject:requestID', '@"kind": @"reply"', '[self emit:event]');
-  assert.match(method(reminders, 'reply:'), /if \(job.replied\) return/);
   assert.match(bridge, /@"INVALID_REQUEST"/);
-  assert.doesNotMatch(bridge + reminders, /NSLog\(|localizedDescription|error\.userInfo|recognitionError\.description/);
+  assert.doesNotMatch(bridge, /NSLog\(|localizedDescription|error\.userInfo|recognitionError\.description/);
 });
 
-test('capabilities/status probes never trigger OS permission prompts', () => {
+test('voice capability probes never trigger OS permission prompts', () => {
   const capabilities = method(bridge, 'handleVoice:').split('else if')[0];
   assert.doesNotMatch(capabilities, /requestAuthorization|requestRecordPermission/);
   assert.match(capabilities, /recognizer.available/);
   assert.match(capabilities, /voiceWithLanguage:@"zh-CN"/);
-  assert.doesNotMatch(method(reminders, 'status:'), /requestAuthorization/);
-  assert.match(method(reminders, 'authorize:'), /requestAuthorizationWithOptions/);
 });
 
 test('permission grants are checked against operation+epoch before microphone startup', () => {
@@ -116,79 +114,16 @@ test('speech chunks preserve Unicode and only the last real utterance completion
   ordered(method(bridge, 'releaseSpeech'), 'self.speechID = nil', 'old.delegate = nil', 'stopSpeakingAtBoundary:AVSpeechBoundaryImmediate');
 });
 
-test('audio background/interruption cleanup never cancels persisted reminders', () => {
+test('audio cleanup handles background and interruption', () => {
   assert.match(bridge, /UIApplicationDidEnterBackgroundNotification/);
   assert.doesNotMatch(bridge, /UIApplicationWillResignActiveNotification/); // permission dialogs also resign active
   assert.match(bridge, /AVAudioSessionInterruptionNotification/);
   assert.match(bridge, /AVAudioSessionMediaServicesWereResetNotification/);
   assert.match(controller, /viewDidDisappear[\s\S]*stopVoiceForBackground/);
-  assert.doesNotMatch(method(bridge, 'stopVoiceForBackground'), /reminders\.clear|removePending|saveLedger/);
-});
-
-test('a process-wide serial reminder queue prevents separate abilities racing the same ledger', () => {
-  assert.match(method(reminders, 'sharedService'), /dispatch_once/);
-  ordered(method(reminders, 'drain'), 'if (self.current || self.jobs.count == 0) return', 'self.current = job', '[self replace:job]');
-  assert.match(method(reminders, 'finish:'), /if \(self.current != job\) return/);
-  assert.match(method(reminders, 'isCurrent:'), /self.current == job && !job.cancelled && job.epoch == self.epoch/);
-});
-
-test('clear invalidates delayed authorization before entering queue; its late callback cannot save consent', () => {
-  ordered(method(reminders, 'handle:'), '@"reminders.clear"', 'self.epoch += 1', 'self.current.cancelled = YES', '[self.jobs addObject:job]');
-  ordered(method(reminders, 'authorize:'), 'requestAuthorizationWithOptions', 'if (![self isCurrent:job])', 'saveLedger:');
-  assert.match(method(reminders, 'authorize:'), /oldScope.length && !\[oldScope isEqualToString:scope\]/);
-});
-
-test('replace requires same persisted consent and OS permission, then journals all cleanup IDs before any add', () => {
-  const replace = method(reminders, 'replace:');
-  ordered(replace, 'self.ledger[@"consent"]', 'self.ledger[@"scope"]', 'getNotificationSettingsWithCompletionHandler',
-    '@"granted"', 'addEntriesFromDictionary:desired', 'saveLedger:', '[self addItems:desired');
-  assert.match(method(reminders, 'saveLedger:'), /NSDataWritingAtomic/);
-  assert.match(method(reminders, 'saveLedger:'), /NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication/);
-  assert.match(method(reminders, 'init'), /Never overwrite an unreadable cleanup ledger/);
-  assert.match(method(reminders, 'init'), /NSURLIsExcludedFromBackupKey/);
-});
-
-test('clear affects matching scope IDs only; asynchronous removals are verified before ledger clears', () => {
-  const clear = method(reminders, 'clear:');
-  ordered(clear, 'oldScope.length && ![oldScope isEqualToString:scope]', '@"recovery": @YES', 'removeIDs:ids', 'if (![self isCurrent:job])', '@"recovery": @NO');
-  assert.doesNotMatch(reminders, /removeAllPendingNotificationRequests|removeAllDeliveredNotifications/);
-  const verify = method(reminders, 'verifyRemoved:');
-  assert.match(verify, /getPendingNotificationRequestsWithCompletionHandler/);
-  assert.match(verify, /getDeliveredNotificationsWithCompletionHandler/);
-  assert.match(verify, /completion\(!remains\)/);
-});
-
-test('late add completion after clear cleans registered IDs before the serial queue advances', () => {
-  const add = method(reminders, 'addItems:');
-  assert.match(add, /if \(!\[self isCurrent:job\]\) \{ \[self abortReplace:job\]/);
-  ordered(add, 'addNotificationRequest:request withCompletionHandler:', 'error || ![self isCurrent:job]', '[self abortReplace:job]', 'index:index + 1');
-  ordered(method(reminders, 'abortReplace:'), 'removeIDs:[self.ledger[@"items"] allKeys]', 'if (removed)', '[self finish:job');
-  assert.match(method(reminders, 'handle:'), /A timed-out add retains the ledger/);
-});
-
-test('interrupted native journal stays queryable for cleanup and cannot silently authorize or replace', () => {
-  const status = method(reminders, 'status:');
-  assert.match(status, /self.ledger\[@"recovery"\]/);
-  assert.match(status, /@"cleanup_required": @YES/);
-  assert.match(status, /@"scope": self.ledger\[@"scope"\]/);
-  assert.match(method(reminders, 'authorize:'), /self.ledger\[@"recovery"\] boolValue/);
-  assert.match(method(reminders, 'replace:'), /self.ledger\[@"recovery"\] boolValue/);
-  assert.match(method(reminders, 'clear:'), /@"recovery": @YES/);
-  assert.match(method(reminders, 'clear:'), /@"recovery": @NO/);
-  ordered(method(reminders, 'clear:'), 'if (!oldScope.length && ids.count == 0)', '[self status:job]; return;', '@"recovery": @YES');
-});
-
-test('system notifications contain generic lock-screen text and no account/task/transcript payload', () => {
-  const add = method(reminders, 'addItems:');
-  assert.match(add, /content.title = @"行简提醒"/);
-  assert.match(add, /content.body = @"你有一项安排即将开始，打开应用查看。"/);
-  assert.doesNotMatch(add, /content\.userInfo\s*=|content\.(title|body)\s*=\s*(job|desired|self|command)/);
-  assert.match(add, /triggerWithTimeInterval:delay repeats:NO/);
-  assert.match(method(reminders, 'identifier:'), /CC_SHA256/);
 });
 
 test('Objective-C sources and required system frameworks are wired into Xcode build phases', () => {
-  for (const name of ['CFNativeProtocol', 'CFReminderService', 'CFPlatformBridge']) {
+  for (const name of ['CFNativeProtocol', 'CFPlatformBridge']) {
     read(`app/${name}.m`); read(`app/${name}.h`);
     assert.match(project, new RegExp(`${name}\\.m in Sources \\*/ = \\{isa = PBXBuildFile;`));
     assert.match(project, new RegExp(`${name}\\.m in Sources \\*/,`));

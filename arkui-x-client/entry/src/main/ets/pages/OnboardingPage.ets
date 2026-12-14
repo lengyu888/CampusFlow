@@ -912,7 +912,7 @@ export struct OnboardingPage {
               Divider().color(this.palette.line)
               this.FormField('学期 *', '例如：2026-2027 第一学期', this.semester, '',
                 (value: string) => this.updateSemester(value))
-              InfoDisclosure({ title: '首次配置需要什么？', message: '确认校园、学期和至少一门真实课程即可。可手动录入或订阅导入。模型、提醒和校园授权可稍后设置。' })
+              InfoDisclosure({ title: '首次配置需要什么？', message: '确认校园、学期和至少一门真实课程即可。可手动录入或订阅导入。模型和校园授权可稍后设置。' })
             }.width('100%').alignItems(HorizontalAlign.Start).padding(this.palette.cardInset)
               .backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
           } else if (this.step === 1) {

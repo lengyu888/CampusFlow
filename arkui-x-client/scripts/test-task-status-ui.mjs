@@ -20,7 +20,7 @@ function component(path, name, dependencies) {
   return new Function(...Object.keys(dependencies), stripTypeScriptTypes(prefix) + `\nreturn ${name};`)(...Object.values(dependencies));
 }
 async function fixture(handlers = {}, driver = new DraftMemoryDriver()) {
-  const base = 'https://example.test', owner = 'account-a', calls = [], reminders = [];
+  const base = 'https://example.test', owner = 'account-a', calls = [];
   const drafts = await draftFixture(driver, history.historyScope(base, owner));
   let id = 0; const ids = handlers.ids ?? [statusIds.complete, statusIds.restore, statusIds.other]; const remote = new Map();
   class Api {
@@ -57,9 +57,8 @@ async function fixture(handlers = {}, driver = new DraftMemoryDriver()) {
     TaskStatusController: ClockedController, timetableOperationId: () => ids[id++], CampusFlowApi: Api,
     AppStorage: {setOrCreate(){}}, AppTheme: {motion:()=>0}, Curve:{EaseOut:0} });
   const page = new Page(); page.baseUrl=base; page.authBaseUrl=base; page.token='token-a';page.user={user_id:owner,onboarding_complete:true};page.authRevision=1;page.draftLease=drafts.lease;
-  page.reminders={refresh:()=>reminders.push('refresh'),setActive:v=>reminders.push(v),logout:async()=>{},dispose(){}};
   page.getUIContext=()=>({animateTo:(_,update)=>update()}); page.configureTaskStatuses(); await tick();
-  return {page,calls,drafts,reminders,remote,handlers};
+  return {page,calls,drafts,remote,handlers};
 }
 function panel(state) {
   const Panel = component('components/TaskStatusPanel.ets', 'TaskStatusPanel', {});
@@ -72,7 +71,7 @@ function item(operation=overlappingRestore(), extra={}) {
 }
 function state(items) {return {items,selectedId:items[0]?.operationId??'',lockedTaskIds:items.map(i=>i.taskId),pendingCount:items.length,message:''};}
 
-test('Index owns one coordinator: rapid Home/Plan intents for the same task share one durable operation and a receipt refreshes both pages/reminders',async()=>{
+test('Index owns one coordinator: rapid Home/Plan intents for the same task share one durable operation and a receipt refreshes both pages',async()=>{
   const wait=deferred(); const f=await fixture({start:()=>wait.promise}); const original=statusTask();
   const first=f.page.changeTaskStatus(original); await tick(); const manager=f.page.taskStatuses;
   f.page.taskStatusOpen=false; f.page.activeTab=2; await f.page.changeTaskStatus(original);
@@ -80,7 +79,7 @@ test('Index owns one coordinator: rapid Home/Plan intents for the same task shar
   assert.deepEqual(f.page.taskStatusState.lockedTaskIds,['task-a']);assert.equal(f.drafts.store.hasPendingTaskStatus(f.drafts.lease),true);
   wait.resolve(completeOperation()); await first;
   assert.equal(original.status,'pending','historical receipt must not overwrite task fields');
-  assert.equal(f.page.homeRefresh,1);assert.equal(f.page.planRefresh,1);assert.deepEqual(f.reminders,['refresh']);
+  assert.equal(f.page.homeRefresh,1);assert.equal(f.page.planRefresh,1);
   assert.equal(f.page.taskStatusState.items[0].phase,'applied');assert.deepEqual(f.page.taskStatusState.lockedTaskIds,[]);
 });
 
@@ -106,9 +105,9 @@ test('cold Index restores unknown status by original GET only; clear/logout requ
 
 test('background response is ignored; foreground reads original result and refreshes once without replay',async()=>{
   const wait=deferred();const f=await fixture({start:()=>wait.promise,get:async()=>completeOperation()});
-  const first=f.page.changeTaskStatus(statusTask());await tick();f.page.voiceForeground=false;f.page.reminderActivityChanged();
+  const first=f.page.changeTaskStatus(statusTask());await tick();f.page.voiceForeground=false;f.page.foregroundChanged();
   wait.resolve(completeOperation());await first;assert.equal(f.page.homeRefresh,0);
-  f.page.voiceForeground=true;f.page.reminderActivityChanged();await tick();
+  f.page.voiceForeground=true;f.page.foregroundChanged();await tick();
   assert.equal(f.calls.filter(c=>c[0]==='start').length,1);assert.equal(f.calls.filter(c=>c[0]==='get').length,1);
   assert.equal(f.page.homeRefresh,1);assert.equal(f.page.taskStatusState.items[0].phase,'applied');
 });

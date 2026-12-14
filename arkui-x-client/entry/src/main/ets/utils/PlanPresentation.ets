@@ -34,10 +34,3 @@ export function formatPlanTimeRange(startAt: string | null, endAt: string | null
   }
   return `${start} 至 ${end}`;
 }
-
-export function formatPlanReminder(minutes: number | null): string {
-  if (minutes === null) {
-    return '未设置';
-  }
-  return minutes === 0 ? '任务开始时' : `提前 ${minutes} 分钟`;
-}

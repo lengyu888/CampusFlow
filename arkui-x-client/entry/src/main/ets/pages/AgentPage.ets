@@ -2072,7 +2072,7 @@ export struct AgentPage {
       ForEach(courseCandidates(action), (task: PlanningTaskDraft) => {
         Column({ space: 8 }) {
           Text(task.title).fontSize(this.palette.bodySize).fontColor(this.palette.ink).width('100%').wordBreak(WordBreak.BREAK_WORD)
-          TaskScheduleDetails({ startAt: task.start_at, endAt: task.end_at, location: task.location, reminderMinutes: task.reminder_minutes })
+          TaskScheduleDetails({ startAt: task.start_at, endAt: task.end_at, location: task.location })
           Button(this.permissionValue(task) ? '已选：可在上课时完成' : '不允许在上课时完成').width('100%').constraintSize({ minHeight: 48 })
             .fontColor(this.permissionValue(task) ? this.palette.onAccent : this.palette.accent)
             .backgroundColor(this.permissionValue(task) ? this.palette.accent : this.palette.accentSoft)
@@ -2211,7 +2211,7 @@ export struct AgentPage {
     Column({ space: 8 }) {
       Text(task.title).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink)
         .width('100%').wordBreak(WordBreak.BREAK_WORD)
-      TaskScheduleDetails({ startAt: task.start_at, endAt: task.end_at, location: task.location, reminderMinutes: task.reminder_minutes })
+      TaskScheduleDetails({ startAt: task.start_at, endAt: task.end_at, location: task.location })
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
@@ -2291,7 +2291,7 @@ export struct AgentPage {
               Text(`${milestoneIndex + 1}.${taskIndex + 1} ${task.title}`)
                 .fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).width('100%')
               TaskScheduleDetails({ startAt: task.start_at, endAt: task.end_at,
-                location: task.location, reminderMinutes: task.reminder_minutes })
+                location: task.location })
             }.width('100%').alignItems(HorizontalAlign.Start).padding(12)
               .backgroundColor(this.palette.field).borderRadius(12)
           }, (_task: PendingTaskPreview, taskIndex: number) =>
@@ -2712,7 +2712,7 @@ export struct AgentPage {
           }
         } else {
           TaskScheduleDetails({ startAt: action.start_at, endAt: action.end_at,
-            location: action.payload.task?.location ?? action.payload.location ?? null, reminderMinutes: action.reminder_minutes })
+            location: action.payload.task?.location ?? action.payload.location ?? null })
         }
         if (action.conflicts.length > 0) {
           Text('需要调整的冲突').fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.danger).width('100%')

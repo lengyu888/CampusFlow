@@ -430,7 +430,6 @@ test('leaving History during deletion still clears the captured cache and notifi
     handlers: { deleteSession: () => remote.promise } });
   const Index = createIndex({}, historyScope, class {}, { setOrCreate: () => {} });
   const index = new Index();
-  index.reminders = { configure() {}, setActive() {}, refresh() {}, async logout() {}, dispose() {} };
   index.token = 'same-account-token';
   index.authRevision = 7;
   index.activeTab = 5;
@@ -477,7 +476,6 @@ test('logout and another login invalidate an old deletion without touching the n
   }
   const Index = createIndex(store, historyScope, Api, { setOrCreate: () => {} });
   const index = new Index();
-  index.reminders = { configure() {}, setActive() {}, refresh() {}, async logout() {}, dispose() {} };
   index.token = 'old-account-token';
   index.authRevision = 4;
   index.cacheScope = h.scope;

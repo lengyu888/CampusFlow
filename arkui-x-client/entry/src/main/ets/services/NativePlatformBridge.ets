@@ -1,7 +1,6 @@
 import bridge from '@arkui-x.bridge';
-import { PlatformReminderItem, PlatformCommandArguments, PlatformServiceResult, PlatformServicePort } from '../model/PlatformServiceTypes';
+import { PlatformCommandArguments, PlatformServiceResult, PlatformServicePort } from '../model/PlatformServiceTypes';
 
-export type NativeReminderItem = PlatformReminderItem;
 export type NativeCommandArguments = PlatformCommandArguments;
 interface NativeCommand extends NativeCommandArguments { v: number; request_id: string; op: string; }
 export type NativePlatformResult = PlatformServiceResult;
@@ -145,13 +144,11 @@ export class NativePlatformBridge implements PlatformServicePort {
   request(op: string, args: NativeCommandArguments = {}): Promise<NativePlatformResult> {
     if (args === null || typeof args !== 'object' || Array.isArray(args)) { return Promise.reject(new NativeBridgeError('INVALID_REQUEST')); }
     if (!['clock.sample', 'capabilities', 'recognition.start', 'recognition.finish', 'recognition.cancel', 'speech.start', 'speech.stop',
-      'voice.dispose', 'reminders.status', 'reminders.authorize', 'reminders.replace', 'reminders.clear'].includes(op)) {
+      'voice.dispose'].includes(op)) {
       return Promise.reject(new NativeBridgeError('INVALID_REQUEST'));
     }
     if ((op.startsWith('recognition.') || op === 'speech.start') && args.operation_id === undefined ||
-      op === 'speech.start' && (typeof args.text !== 'string' || args.text.trim().length === 0) ||
-      ['reminders.authorize', 'reminders.replace', 'reminders.clear'].includes(op) && args.scope === undefined ||
-      op === 'reminders.replace' && args.reminders === undefined) {
+      op === 'speech.start' && (typeof args.text !== 'string' || args.text.trim().length === 0)) {
       return Promise.reject(new NativeBridgeError('INVALID_REQUEST'));
     }
     if (op === 'clock.sample' && Object.keys(args).length !== 0) { return Promise.reject(new NativeBridgeError('INVALID_REQUEST')); }
@@ -165,22 +162,9 @@ export class NativePlatformBridge implements PlatformServicePort {
       if (typeof args.text !== 'string' || args.text.length > 32000) { return Promise.reject(new NativeBridgeError('INVALID_REQUEST')); }
       command.text = args.text;
     }
-    if (args.scope !== undefined) {
-      if (typeof args.scope !== 'string' || args.scope.length === 0 || args.scope.length > 512) { return Promise.reject(new NativeBridgeError('INVALID_REQUEST')); }
-      command.scope = args.scope;
-    }
-    if (args.reminders !== undefined) {
-      const now = Date.now();
-      if (!Array.isArray(args.reminders) || args.reminders.length > 60 || !args.reminders.every((item: NativeReminderItem) =>
-        item !== null && typeof item === 'object' && asciiId(item.id, 180) && Number.isSafeInteger(item.fire_at_ms) && item.fire_at_ms > now &&
-        item.fire_at_ms <= now + 366 * 86400000) || new Set(args.reminders.map((item: NativeReminderItem) => item.id)).size !== args.reminders.length) {
-        return Promise.reject(new NativeBridgeError('INVALID_REQUEST'));
-      }
-      command.reminders = args.reminders.map((item: NativeReminderItem): NativeReminderItem => ({ id: item.id, fire_at_ms: item.fire_at_ms }));
-    }
     const json = JSON.stringify(command);
     return new Promise<NativePlatformResult>((resolve, reject) => {
-      const timeout = op === 'recognition.start' || op === 'reminders.authorize' ? 60000 : 15000;
+      const timeout = op === 'recognition.start' ? 60000 : 15000;
       const timer = this.clock.setTimeout(() => this.finish(id, null, 'TIMEOUT'), timeout);
       this.pending.push({ id: id, timer: timer, resolve: resolve, reject: reject });
       this.ready().then(() => {

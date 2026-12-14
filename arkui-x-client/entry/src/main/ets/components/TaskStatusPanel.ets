@@ -101,7 +101,7 @@ export struct TaskStatusPanel {
     Column({ space: 12 }) {
       Text(preview.task.title).fontSize(this.palette.sectionTitle).fontColor(this.palette.ink).width('100%').wordBreak(WordBreak.BREAK_WORD)
       Text(this.previewContext(item)).fontSize(this.palette.bodySize).fontColor(this.palette.secondary).width('100%')
-      TaskScheduleDetails({ startAt: preview.task.start_at, endAt: preview.task.end_at, location: preview.task.location, reminderMinutes: preview.task.reminder_minutes })
+      TaskScheduleDetails({ startAt: preview.task.start_at, endAt: preview.task.end_at, location: preview.task.location })
       Text(`预览有效至：${formatPlanDateTime(item.operation?.expires_at ?? null)}`).fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
       ForEach(preview.conflicts, (message: string, index: number) => {
         Text(`不能恢复：${message}`).fontSize(this.palette.bodySize).fontColor(this.palette.danger).width('100%').wordBreak(WordBreak.BREAK_WORD)
