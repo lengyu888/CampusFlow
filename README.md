@@ -2,7 +2,7 @@
 
 把课表、待办和专注记录放在一起的校园学习助手。打开「今日」看下一节课，找一段空闲时间，或让助手结合已有安排给出计划。你可以逐项核对时间和地点，再决定是否保存。
 
-**[下载 Windows x64 · V3.0](https://github.com/lengyu888/CampusFlow/releases/download/v3.0.0/CampusFlow-Windows-x64-V3.0.zip)**　·　[发行说明与校验文件](https://github.com/lengyu888/CampusFlow/releases/tag/v3.0.0)　·　[打开网页版](http://121.196.109.225:8000)　·　[手机端构建说明](arkui-x-client/README.md)
+**[下载 Windows x64 · V3.1](https://github.com/lengyu888/CampusFlow/releases/download/v3.1.0/CampusFlow-Windows-x64-V3.1.zip)**　·　[发行说明与校验文件](https://github.com/lengyu888/CampusFlow/releases/tag/v3.1.0)　·　[打开网页版](http://121.196.109.225:8000)　·　[手机端构建说明](arkui-x-client/README.md)
 
 ## 连接服务
 
@@ -21,7 +21,7 @@ http://121.196.109.225:8000
 | **HarmonyOS 手机** | 打开行简，在登录页填入服务地址，点「检查连接」。从源码运行请使用 DevEco Studio 和 ArkUI-X SDK。 |
 | **Web** | 用浏览器打开上方的服务地址，直接注册或登录。 |
 
-使用**同一服务地址和同一账号**，可在不同设备查看已保存的课表、待办、计划、会话和已同步的专注记录。主题、未提交的草稿和回顾笔记保留在本机。更换服务器后，原账号及数据不会自动迁移。
+使用**同一服务地址和同一账号**，可在不同设备查看已保存的课表、待办、计划、倒数日、会话和已同步的专注记录。主题、未提交的草稿和回顾笔记保留在本机。更换服务器后，原账号及数据不会自动迁移。
 
 ## 手机端
 
@@ -52,7 +52,15 @@ http://121.196.109.225:8000
 
 </details>
 
-以上截图来自 HarmonyOS Phone 模拟器和 Windows Electron 客户端，使用同一套演示数据。助手回复为离线示例。V3.0 下载包适用于 Windows x64，手机端提供 [ArkUI-X 源码](arkui-x-client/)。
+以上截图来自 HarmonyOS Phone 模拟器和 Windows Electron 客户端，使用同一套演示数据。助手回复为离线示例。V3.1 下载包适用于 Windows x64，手机端提供 [ArkUI-X 源码](arkui-x-client/)。
+
+## Web 与 Windows 工作台
+
+浏览器打开服务地址即可使用工作台。用侧栏或 `Ctrl+K` 进入课表、计划、倒数日、专注、回顾、助手、校园服务与能力。窄屏下点「更多」查找其余入口。浏览器语音输入需要支持语音识别的安全环境和麦克风授权。系统凭据和本机离线历史仅在 Windows 客户端提供。
+
+在「倒数日」添加考试、截止日期、活动或假期，可置顶、编辑或删除。「今日」展示按置顶顺序排在最前的未过期记录。手机、Windows 与 Web 连到同一服务并使用同一账号时，切回页面或点击「刷新」即可读取最新记录，天数按北京时间计算。
+
+Windows 从 V3.1 开始支持倒数日。升级时请退出旧版，将新版 ZIP 解压到独立目录，再运行其中的 `CampusFlow.exe`。自建服务需要同步更新后端和 Web 资源，并提供 `/api/v1/toolkit/countdowns` 接口。
 
 ## 本地运行与开发
 
