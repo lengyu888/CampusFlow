@@ -2,10 +2,10 @@
   "use strict";
 
   const root = document.getElementById("windowsCampusRoot");
-  if (document.documentElement.dataset.platform !== "windows" || !root) return;
+  if (!window.CampusFlowWorkspace || !root) return;
   const surface = root.closest("[data-app-surface]");
   const appView = document.getElementById("appView");
-  const windows = () => window.CampusFlowWindows;
+  const windows = () => window.CampusFlowWorkspace;
   const mapDocument = "/static/baidu-map.html?v=3&managed=1";
   const classroomsPath = "/api/v1/campus-services/classrooms";
   const buildings = [["", "全部教学楼"], ["1", "1教"], ["2", "2教"], ["3", "3教"], ["4", "4教"],
@@ -889,8 +889,9 @@
     const officialSource = value => typeof value === "string" && value.length <= 400 &&
       !/[\s\\?#@]/u.test(value) &&
       /^https:\/\/(?:tsg|nicin|xxgk|jwc|computer)\.hdu\.edu\.cn(?:\/|$)/.test(value);
-    const openableSource = value => officialSource(value) && /^https:\/\/(?:tsg|nicin|xxgk)\./.test(value) &&
-      typeof window.campusFlowDesktop?.openKnowledgeSource === "function";
+    const native = document.documentElement.dataset.platform === "windows";
+    const openableSource = value => officialSource(value) && (!native ||
+      (/^https:\/\/(?:tsg|nicin|xxgk)\./.test(value) && typeof window.campusFlowDesktop?.openKnowledgeSource === "function"));
     let catalog;
     let activeCategory = "";
     let listingRequest;
@@ -1054,7 +1055,13 @@
             "请在校方来源中查阅附件。" : "此处提供附件引用，文件请向校方查询。"));
           content.append(attachments);
         }
-        if (openableSource(source.url)) {
+        if (!native && openableSource(source.url)) {
+          const link = node("a", publicFile ? "打开公开附件" : "打开官方原文", "wf-button");
+          link.href = source.url;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          content.append(link);
+        } else if (openableSource(source.url)) {
           const link = button(publicFile ? "打开公开附件" : "打开官方原文", async () => {
             if (!current() || !link.isConnected) return;
             const opened = await window.campusFlowDesktop.openKnowledgeSource(source.url).catch(() => false);

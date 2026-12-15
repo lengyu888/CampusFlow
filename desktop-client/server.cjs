@@ -11,7 +11,7 @@ const files = [
   'index.html', 'app.js', 'baidu-map.html', 'baidu-map.css', 'baidu-map.js',
   'desktop.css', 'desktop-campus.css', 'desktop-campus.js',
   'desktop-workflow.css', 'desktop-workflow.js', 'desktop-timetable.css', 'desktop-timetable.js', 'desktop-planning.js',
-  'desktop-voice.css', 'desktop-voice.js',
+  'desktop-voice.css', 'desktop-voice.js', 'countdowns.css', 'countdowns.js',
   'desktop-logo.svg', 'desktop-preferences.js', 'gsap.min.js', 'interface.css',
   'memories.js', 'memories.css', 'memory-proposals.js',
   'experiences.js', 'experiences.css',
@@ -23,7 +23,7 @@ const authHost = 'https://api.hduhelp.com';
 const authPath = '/hduhelp-neo/open-apis/authen/authorize';
 const mapPath = '/static/baidu-map.html';
 const authEndpoints = new Set(['/api/v1/auth/login', '/api/v1/auth/register']);
-const DEFAULT_SERVER_ORIGIN = 'http://47.93.112.200:8000';
+const DEFAULT_SERVER_ORIGIN = 'http://121.196.109.225:8000';
 
 function serverOrigin(input) {
   const address = typeof input === 'string' ? input.trim() : '';

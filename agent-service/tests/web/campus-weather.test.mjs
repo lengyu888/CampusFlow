@@ -41,7 +41,7 @@ function environment(t, respond, { start = morning, platform = "windows" } = {})
     return timerId;
   };
   window.clearTimeout = id => timers.delete(id);
-  window.CampusFlowWindows = {
+  window.CampusFlowWorkspace = {
     user: () => ({ user_id: "weather-fixture" }),
     async api(path, options) {
       const requestUrl = new URL(path, window.location.origin);
@@ -198,8 +198,11 @@ test("hiding pauses automatic retry and leaving aborts the resumed request", asy
   assert.doesNotMatch(f.root.textContent, /12 °C|Open-Meteo/);
 });
 
-test("the ordinary Web page does not initialize desktop campus weather", t => {
-  const f = environment(t, () => assert.fail("unexpected weather request"), { platform: "web" });
-  assert.equal(f.root.childElementCount, 0);
+test("Web offers forecasts but waits for the weather tab to be selected", async t => {
+  const f = environment(t, forecast, { platform: "web" });
   assert.deepEqual(f.requests, []);
+  f.click("今日天气");
+  await settle();
+  assert.equal(f.requests.length, 1);
+  assert.match(f.root.textContent, /Open-Meteo 天气预报/);
 });

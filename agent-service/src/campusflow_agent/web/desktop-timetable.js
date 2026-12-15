@@ -1,5 +1,5 @@
 (() => {
-  if (document.documentElement.dataset.platform !== 'windows') return;
+  if (!window.CampusFlowWorkspace) return;
   const root = document.querySelector('#windowsTimetableRoot');
   if (!root) return;
 
@@ -34,11 +34,11 @@
     left.start_time < right.end_time && right.start_time < left.end_time;
   const courseOrder = (left, right) => left.start_time.localeCompare(right.start_time) || left.title.localeCompare(right.title, 'zh-CN');
   const activeOwner = () => {
-    const source = window.CampusFlowWindows?.user;
+    const source = window.CampusFlowWorkspace?.user;
     return (typeof source === 'function' ? source() : source)?.user_id ?? '';
   };
   const current = ticket => Boolean(ticket && state === ticket && ticket.owner === activeOwner());
-  const api = (...args) => window.CampusFlowWindows.api(...args);
+  const api = (...args) => window.CampusFlowWorkspace.api(...args);
 
   let state;
   root.innerHTML = `
@@ -195,7 +195,7 @@
     }
     const courses = courseRows(ticket, ticket.date);
     const tasks = taskRows(ticket, ticket.date);
-    const hues = window.CampusFlowWindows.courseHues?.(ticket.entries);
+    const hues = window.CampusFlowWorkspace.courseHues?.(ticket.entries);
     if (!courses.length && !tasks.length) ui.agenda.append(node('p', '这天没有已安排的课程或待办。', 'wt-muted'));
     for (const course of courses) {
       const row = node('article', '', 'wt-row');
@@ -221,7 +221,7 @@
 
   function highlightAgenda() {
     const firstCourse = ui.agenda.querySelector('.wt-row');
-    if (firstCourse) window.CampusFlowWindows.playMotion?.(
+    if (firstCourse) window.CampusFlowWorkspace.playMotion?.(
       firstCourse, 'timetable-date', [{ opacity: .76 }, { opacity: 1 }], 160
     );
   }
@@ -255,7 +255,7 @@
     if (!ticket.pending) {
       if (!ticket.dirty || !canEdit(ticket)) return;
       if (!ticket.entries.length && !window.confirm('保存后将清空服务器课表。继续保存吗？')) return;
-      const operationId = window.CampusFlowWindows.uuid();
+      const operationId = window.CampusFlowWorkspace.uuid();
       const request = {entries: ticket.entries, expected_revision: ticket.base,
         operation_id: operationId, confirm_clear: ticket.entries.length === 0};
       if (!remember(ticket, request)) {
@@ -537,7 +537,7 @@
       if (ui.importer.open) ui.importer.close();
       state = undefined;
     }
-    if (tab !== 'timetable' || !owner || !window.CampusFlowWindows) return;
+    if (tab !== 'timetable' || !owner || !window.CampusFlowWorkspace) return;
     if (state?.dirty || state?.busy || state?.pending && state.base) return;
     state ??= createState(owner);
     void reload(state, {showStatus: !state.pending});

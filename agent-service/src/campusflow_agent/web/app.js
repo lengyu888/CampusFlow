@@ -233,9 +233,9 @@ function windowsClient() {
   return document.documentElement.dataset.platform === "windows" ? window.campusFlowDesktop : null;
 }
 
-async function responseError(response) {
+function responseError(response, payload) {
   try {
-    const payload = await response.json();
+    if (!payload) return `请求失败（${response.status}）`;
     const selectionMessage = {
       MAP_PLACE_SELECTION_REQUIRED: "请到设置 → 学习数据 → 校园地点确认，检索并确认起点和终点入口后重新规划。",
       MAP_SELECTION_EXPIRED: "候选已过期，请重新检索并确认地点。",
@@ -262,8 +262,8 @@ async function api(path, options = {}) {
   try {
     const response = await fetch(path, options);
     if (!response.ok) {
-      const payload = windowsClient() ? await response.clone().json().catch(() => null) : null;
-      const error = new Error(await responseError(response));
+      const payload = await response.json().catch(() => null);
+      const error = new Error(responseError(response, payload));
       error.status = response.status;
       if (payload) error.code = payload.detail?.code ?? payload.code;
       throw error;
@@ -414,7 +414,7 @@ async function logout() {
   elements.registerForm.reset();
   switchAuth("login");
   showOnly("auth");
-  if (windowsClient()) document.dispatchEvent(new CustomEvent("campusflow:desktop-view", { detail: { tab: "logout", userId: null } }));
+  if (window.CampusFlowWorkspace) document.dispatchEvent(new CustomEvent("campusflow:desktop-view", { detail: { tab: "logout", userId: null } }));
 }
 
 function showOnboarding() {
@@ -447,7 +447,7 @@ function renderSetupStep() {
     3: "确认并进入 CampusFlow",
   };
   elements.setupNextButton.querySelector(".action-label").textContent = labels[state.setupStep];
-  if (windowsClient()) window.scrollTo(0, 0);
+  if (window.CampusFlowWorkspace) window.scrollTo(0, 0);
 }
 
 function validateSetupStep() {
@@ -457,9 +457,9 @@ function validateSetupStep() {
     }
   }
   if (state.setupStep === 2 && !state.timetable?.entries?.length) {
-    throw new Error(window.CampusFlowWindows ? "请先手动添加或导入至少一条课程。" : "请先上传、解析并确认课表。");
+    throw new Error(window.CampusFlowWorkspace ? "请先手动添加或导入至少一条课程。" : "请先上传、解析并确认课表。");
   }
-  if (state.setupStep === 3 && window.CampusFlowWindows && !state.campusMap?.places?.length) {
+  if (state.setupStep === 3 && window.CampusFlowWorkspace && !state.campusMap?.places?.length) {
     const name = $("#windowsManualPlace").value.trim();
     if (name) state.campusMap = { campus_name: elements.campusInput.value.trim(), places: [{ name, category: "其他" }], warnings: [] };
   }
@@ -470,7 +470,7 @@ function validateSetupStep() {
 
 function addWindowsSetupCourse(event) {
   event.preventDefault();
-  if (!window.CampusFlowWindows || state.setupStep !== 2) return;
+  if (!window.CampusFlowWorkspace || state.setupStep !== 2) return;
   const form = event.currentTarget;
   const entry = Object.fromEntries(new FormData(form));
   entry.title = entry.title.trim();
@@ -685,7 +685,7 @@ function renderCampusMap() {
 async function completeOnboarding() {
   setButtonBusy(elements.setupNextButton, true, "正在创建校园空间…");
   try {
-    const desktop = Boolean(window.CampusFlowWindows);
+    const desktop = Boolean(window.CampusFlowWorkspace);
     const timetable = state.timetable?.entries ?? [];
     const body = {
       school: elements.schoolInput.value.trim(), campus: elements.campusInput.value.trim(), semester: elements.semesterInput.value.trim(),
@@ -772,13 +772,13 @@ function switchAppTab(tab) {
   $$('[data-app-surface]').forEach((surface) => {
     surface.hidden = surface.dataset.appSurface !== tab;
   });
-  if (changed && windowsClient()) $(".app-stage").scrollTop = 0;
+  if (changed && window.CampusFlowWorkspace) $(".app-stage").scrollTop = 0;
   syncCampusClock();
   if (tab === "today") loadTodayDashboard();
-  if (tab === "plans" || (tab === "today" && windowsClient())) loadPlans();
+  if (tab === "plans" || (tab === "today" && window.CampusFlowWorkspace)) loadPlans();
   if (tab === "skills") loadSkills();
   if (tab === "agent") elements.messageInput.focus();
-  if (windowsClient()) {
+  if (window.CampusFlowWorkspace) {
     document.dispatchEvent(new CustomEvent("campusflow:desktop-view", { detail: { tab, userId: state.user?.user_id ?? null } }));
   }
 }
@@ -792,7 +792,7 @@ function fillComposerPrompt(prompt) {
     const inserted = input.value !== prompt;
     input.value = prompt;
     resizeComposer();
-    if (inserted && windowsClient()) {
+    if (inserted && window.CampusFlowWorkspace) {
       playWindowsMotion(input, "assistant-prompt-filled", [{ backgroundColor: "var(--h2-bg)" }, { backgroundColor: "transparent" }], 180);
     }
   }
@@ -1088,7 +1088,7 @@ let planningLoadVersion = 0;
 async function loadPlans(taskChange) {
   const owner = state.user;
   const version = ++planningLoadVersion;
-  const todayTasks = windowsClient() ? $("#windowsTodayTaskList") : null;
+  const todayTasks = window.CampusFlowWorkspace ? $("#windowsTodayTaskList") : null;
   const keepPlanRows = taskChange && windowsPlanVisible();
   if (todayTasks && state.appTab === "today") todayTasks.textContent = "正在读取待办…";
   if (!keepPlanRows) {
@@ -1117,7 +1117,7 @@ async function loadPlans(taskChange) {
       }
     }
     renderPlanGoals(payload.plans);
-    if (window.CampusFlowWindows) renderDesktopTodayTasks(payload.tasks);
+    if (window.CampusFlowWorkspace) renderDesktopTodayTasks(payload.tasks);
     if (windowsClient()) void syncDesktopReminders(payload.tasks).catch(() => {});
     return true;
   } catch (error) {
@@ -1167,7 +1167,7 @@ function desktopFocusButton(task) {
   button.type = "button";
   button.className = "wf-button desktop-task-focus";
   button.textContent = "专注";
-  button.addEventListener("click", () => window.CampusFlowWindows?.focusTask?.(task.task_id, task.title));
+  button.addEventListener("click", () => window.CampusFlowWorkspace?.focusTask?.(task.task_id, task.title));
   return button;
 }
 
@@ -1187,7 +1187,7 @@ const windowsPlanStatusLabels = {
 const windowsPlanTaskSaves = new Set();
 
 function windowsPlanVisible() {
-  return windowsClient() && state.appTab === "plans" && !elements.appView.hidden;
+  return window.CampusFlowWorkspace && state.appTab === "plans" && !elements.appView.hidden;
 }
 
 function windowsPlanDate(value) {
@@ -1238,7 +1238,7 @@ function playWindowsMotion(target, id, frames, duration) {
 function renderPlanningTasks() {
   const tasks = state.planning?.tasks ?? [];
   const filtered = tasks.filter((task) => state.taskFilter === "all" || task.status === state.taskFilter);
-  const desktop = windowsClient();
+  const desktop = window.CampusFlowWorkspace;
   const now = desktop ? new Date() : null;
   const today = desktop ? readCampusClock(now).date : "";
   elements.planList.replaceChildren();
@@ -1346,7 +1346,7 @@ function taskStatusRecord(owner, task, completed) {
   if (!completed && !task.completion_operation_id) {
     throw new Error("此任务未保留可核验的完成回执，无法安全恢复。");
   }
-  const uuid = globalThis.crypto?.randomUUID?.bind(globalThis.crypto) ?? window.CampusFlowWindows?.uuid;
+  const uuid = globalThis.crypto?.randomUUID?.bind(globalThis.crypto) ?? window.CampusFlowWorkspace?.uuid;
   if (!uuid) throw new Error("当前浏览器不支持安全操作标识，请升级浏览器。");
   const request = { operation_id: uuid(), kind: completed ? "complete" : "restore",
     expected_revision: task.task_version };
@@ -1588,7 +1588,7 @@ function filteredSkills() {
 }
 
 function renderSkillLibrary() {
-  const desktop = windowsClient();
+  const desktop = window.CampusFlowWorkspace;
   elements.skillInstalledCount.textContent = state.skills.filter((skill) => skill.installed).length;
   elements.skillEnabledCount.textContent = state.skills.filter((skill) => skill.enabled).length;
   elements.skillGrid.replaceChildren();
@@ -1852,7 +1852,7 @@ function setSessionId() {
 }
 
 function renderActiveSessionTitle() {
-  if (!window.CampusFlowWindows) return;
+  if (!window.CampusFlowWorkspace) return;
   const session = state.sessions.find(item => item.session_id === state.sessionId);
   const title = session?.title || "新会话";
   elements.chatHeadingTitle.textContent = title;
@@ -1897,7 +1897,7 @@ function appendMessage(role, content, options = {}) {
     bubble.textContent = content;
   }
   article.append(meta, bubble);
-  if (role === "assistant" && content && window.CampusFlowWindows && "speechSynthesis" in window) {
+  if (role === "assistant" && content && window.CampusFlowWorkspace && "speechSynthesis" in window) {
     const speak = document.createElement("button");
     speak.type = "button";
     speak.className = "chat-small-button windows-speak";
@@ -2335,7 +2335,7 @@ function appendReplyDetails(message, context, tools, routes = []) {
       if (button.isConnected && isCurrentReplyContext(context)) button.focus();
     }, {once: true});
     dialog.showModal();
-    if (document.documentElement.dataset.platform === "windows") {
+    if (window.CampusFlowWorkspace) {
       playWindowsMotion(list, "assistant-tool-details", [{ opacity: 0.8 }, { opacity: 1 }], 150);
     }
   });
@@ -2376,7 +2376,7 @@ function renderPendingAction(action, message) {
     background: "var(--cf-accent, #416454)" });
   card.append(label, title, description);
   const acknowledgements = [];
-  if (window.CampusFlowWindows) {
+  if (window.CampusFlowWorkspace) {
     button.className = "wf-button primary";
     button.removeAttribute("style");
     for (const warning of action.warnings ?? []) {
@@ -2476,12 +2476,12 @@ async function confirmAction(proposalId, card, button, label, acknowledgements =
   button.textContent = "正在确认…";
   try {
     const options = { method: "POST" };
-    if (window.CampusFlowWindows) {
+    if (window.CampusFlowWorkspace) {
       options.headers = { "Content-Type": "application/json" };
       options.body = JSON.stringify({ course_acknowledgements: acknowledgements });
     }
     const payload = await api(`/api/v1/actions/${encodeURIComponent(proposalId)}/confirm`, options);
-    if (window.CampusFlowWindows && (payload.action?.status !== "confirmed" || !payload.receipt)) throw new Error("尚未取得保存回执，请打开运行记录核对。");
+    if (window.CampusFlowWorkspace && (payload.action?.status !== "confirmed" || !payload.receipt)) throw new Error("尚未取得保存回执，请打开运行记录核对。");
     card.classList.add("confirmed");
     label.textContent = "已写入";
     button.textContent = "已确认";
@@ -2881,7 +2881,7 @@ async function sendMessage(message) {
   let memoryResultRendered = false;
   try {
     const request = { session_id: routeContext.sessionId, model: selectedModel(), message };
-    const desktop = Boolean(window.CampusFlowWindows);
+    const desktop = Boolean(window.CampusFlowWorkspace);
     const payload = desktop ? await startDesktopRun(request, routeContext, loading) : await api("/api/v1/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -2904,7 +2904,7 @@ async function sendMessage(message) {
     // 以服务端状态覆盖占位会话；此处该会话应已被标记为完成。
     if (state.user?.user_id === routeContext.owner) {
       await refreshSessions();
-      if (remember) void rememberDesktopSession(routeContext.sessionId, routeContext.owner);
+      if (remember && windowsClient()) void rememberDesktopSession(routeContext.sessionId, routeContext.owner);
     }
     state.sending = false;
     elements.sendButton.disabled = false;
@@ -3020,7 +3020,7 @@ function renderHistorySessions(sessions) {
     rename.textContent = "改名";
     rename.disabled = session.status === "pending";
     card.append(open);
-    if (window.CampusFlowWindows) {
+    if (window.CampusFlowWorkspace) {
       rename.addEventListener("click", () => openSessionRename(session));
       const remove = document.createElement("button");
       remove.type = "button";
@@ -3103,7 +3103,7 @@ async function openSession(sessionId) {
     closeReplyDetails();
     const known = state.sessions.find(item => item.session_id === sessionId);
     const session = known ?? state.historySessions?.find(item => item.session_id === sessionId);
-    if (window.CampusFlowWindows) void rememberDesktopSession(sessionId, context.owner, history, session?.title);
+    if (window.CampusFlowWorkspace) void rememberDesktopSession(sessionId, context.owner, history, session?.title);
     state.sessionId = sessionId;
     syncCampusPlaceSelection();
     if (session?.model_name) {
@@ -3119,9 +3119,9 @@ async function openSession(sessionId) {
     }
     scrollMessages();
     closeHistory(false);
-    if (window.CampusFlowWindows && session && !known) upsertSession(session);
+    if (window.CampusFlowWorkspace && session && !known) upsertSession(session);
     setSessionId();
-    if (window.CampusFlowWindows && !session) void refreshSessions();
+    if (window.CampusFlowWorkspace && !session) void refreshSessions();
     switchAppTab("agent");
     showToast(`已恢复 ${history.length} 条消息`);
   } catch (error) {
@@ -3243,7 +3243,7 @@ async function renameSession(session, title) {
   if (!elements.historyDrawer.hidden && elements.historySearch.value.trim()) {
     void loadHistory(elements.historySearch.value.trim());
   }
-  if (window.CampusFlowWindows) void rememberDesktopSession(saved.session_id, owner?.user_id, undefined, saved.title);
+  if (window.CampusFlowWorkspace) void rememberDesktopSession(saved.session_id, owner?.user_id, undefined, saved.title);
   if (saved.title === title) showToast("会话名称已更新");
   else showToast("服务器调整了标题。更新后端后可保留完整名称。", "error");
 }
@@ -3416,7 +3416,7 @@ document.addEventListener("visibilitychange", syncBaiduMapSettings);
 window.addEventListener("pagehide", clearBaiduMapSettingsView);
 
 function switchSettingsTab(tab) {
-  if (windowsClient() && tab !== state.settingsTab) elements.settingsView.scrollTop = 0;
+  if (window.CampusFlowWorkspace && tab !== state.settingsTab) elements.settingsView.scrollTop = 0;
   state.settingsTab = tab;
   $$('[data-settings-tab]').forEach((button) => {
     button.classList.toggle("active", button.dataset.settingsTab === tab);
@@ -3438,18 +3438,16 @@ function openSettings(tab = "profile") {
   fillSettingsProfile();
   switchSettingsTab(tab);
   showOnly("settings");
-  if (windowsClient()) elements.settingsView.scrollTop = 0;
+  if (window.CampusFlowWorkspace) elements.settingsView.scrollTop = 0;
 }
 
-function initializeDesktopNavigation() {
-  if (!windowsClient()) return;
+function initializeWorkspace() {
   const dialog = $("#desktopCommandDialog");
   if (!dialog) return;
   const trigger = $("#desktopCommandTrigger");
   const query = $("#desktopCommandQuery");
   const empty = $("#desktopCommandEmpty");
-  const commands = [...dialog.querySelectorAll("[data-desktop-destination]")]
-    .filter((button) => windowsClient() || !button.classList.contains("windows-only"));
+  const commands = [...dialog.querySelectorAll("[data-desktop-destination]")];
 
   function filterCommands() {
     const search = query.value.trim().toLowerCase();
@@ -3470,7 +3468,7 @@ function initializeDesktopNavigation() {
 
   function navigate(destination) {
     if (dialog.open) dialog.close();
-    if (destination === "campus-data" || (destination === "campus" && !windowsClient())) openSettings("data");
+    if (destination === "campus-data") openSettings("data");
     else if (destination === "settings") openSettings();
     else if (destination === "history") openHistory();
     else if (elements.appView.hidden) { state.appTab = destination; showApp(); }
@@ -3478,6 +3476,7 @@ function initializeDesktopNavigation() {
   }
 
   trigger.addEventListener("click", openCommands);
+  $("#workspaceMore").addEventListener("click", openCommands);
   query.addEventListener("input", filterCommands);
   query.addEventListener("keydown", (event) => {
     if (event.isComposing || !["Enter", "ArrowDown"].includes(event.key)) return;
@@ -3496,7 +3495,7 @@ function initializeDesktopNavigation() {
   $$('[data-desktop-destination]').forEach((button) => {
     button.addEventListener("click", () => navigate(button.dataset.desktopDestination));
   });
-  if (windowsClient()) window.CampusFlowWindows = {
+  window.CampusFlowWorkspace = {
     api, toast: showToast, open: navigate, user: () => state.user, uuid: desktopOperationId,
     playMotion: playWindowsMotion, courseHues,
     campusPlaceError: campusPlaceFailureMessage,
@@ -3512,7 +3511,7 @@ function initializeDesktopNavigation() {
         if (state.user?.user_id === owner) showToast(error.message || "无法刷新待办，请恢复连接后重试。", "error");
       }
     },
-    reminders: { enabled: desktopRemindersEnabled, set: setDesktopReminders },
+    reminders: windowsClient() ? { enabled: desktopRemindersEnabled, set: setDesktopReminders } : null,
   };
   windowsClient()?.onReminder?.((title) => { if (state.user) showToast(`待办提醒 · ${title}`); });
 }
@@ -4369,7 +4368,11 @@ async function checkHealth() {
 }
 
 async function initialize() {
-  initializeDesktopNavigation();
+  initializeWorkspace();
+  // Deferred modules subscribe to the initial view before a cached login can open it.
+  if (document.readyState !== "complete") {
+    await new Promise(resolve => document.addEventListener("DOMContentLoaded", resolve, { once: true }));
+  }
   checkHealth();
   const hduHelpResult = new URLSearchParams(globalThis.location.search).get("hduhelp");
   if (hduHelpResult) {
@@ -4414,7 +4417,7 @@ elements.agentControlButton.addEventListener("click", () => elements.agentContro
 elements.historyCloseButton.addEventListener("click", () => closeHistory());
 elements.drawerScrim.addEventListener("click", () => closeHistory());
 elements.historyDrawer.addEventListener("keydown", event => {
-  if (event.key !== "Escape" || !window.CampusFlowWindows) return;
+  if (event.key !== "Escape" || !window.CampusFlowWorkspace) return;
   event.preventDefault();
   const menu = closeHistoryActions();
   if (menu) menu.focus();
@@ -4478,7 +4481,7 @@ elements.skillSearch.addEventListener("input", () => {
 });
 elements.skillCategory.addEventListener("change", () => {
   renderSkillLibrary();
-  if (windowsClient()) {
+  if (window.CampusFlowWorkspace) {
     playWindowsMotion(elements.skillGrid, "skills-category-filter", [{ opacity: 0.8 }, { opacity: 1 }], 140);
   }
 });
@@ -4509,8 +4512,8 @@ elements.parseTimetableButton.addEventListener("click", () => parseImage("timeta
 elements.parseMapButton.addEventListener("click", () => parseImage("map"));
 elements.composer.addEventListener("submit", (event) => { event.preventDefault(); sendMessage(elements.messageInput.value.trim()); });
 elements.messageInput.addEventListener("input", resizeComposer);
-if (windowsClient()) elements.messageInput.addEventListener("keydown", (event) => {
-  if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); elements.composer.requestSubmit(); }
+elements.messageInput.addEventListener("keydown", (event) => {
+  if (!event.isComposing && event.key === "Enter" && !event.shiftKey) { event.preventDefault(); elements.composer.requestSubmit(); }
 });
 $$('input[name="model"]').forEach((radio) => radio.addEventListener("change", () => {
   elements.modelBadge.textContent = modelLabel();

@@ -1,5 +1,5 @@
 (() => {
-  const app = window.CampusFlowWindows;
+  const app = window.CampusFlowWorkspace;
   const root = document.getElementById("windowsPlanningRoot");
   if (!app || !root) return;
 

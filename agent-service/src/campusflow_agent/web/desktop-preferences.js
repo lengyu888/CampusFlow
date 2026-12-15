@@ -1,7 +1,7 @@
 (() => {
-  if (document.documentElement.dataset.platform !== "windows") return;
+  if (!window.CampusFlowWorkspace) return;
 
-  const client = window.CampusFlowWindows;
+  const client = window.CampusFlowWorkspace;
   const panel = document.getElementById("windowsPreferences");
   const form = document.getElementById("windowsPreferencesForm");
   const fields = form.querySelector("fieldset");

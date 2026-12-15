@@ -1,6 +1,52 @@
 (() => {
-  const native = window.campusFlowDesktop;
-  if (document.documentElement.dataset.platform !== 'windows' || !native?.voiceStart) return;
+  const windows = document.documentElement.dataset.platform === 'windows';
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!windows && (!window.isSecureContext || !Recognition)) return;
+  // Browsers never use the Windows bridge. Only start recognition on an explicit click.
+  function browserVoice() {
+    let active;
+    let notify;
+    return {
+      onVoiceEvent(fn) { notify = fn; },
+      async voiceStart(id) {
+        if (active) return 'busy';
+        const mic = new Recognition();
+        mic.lang = 'zh-CN';
+        mic.interimResults = false;
+        mic.continuous = false;
+        const emit = (phase, text) => {
+          if (active === mic) notify({ operation: id, phase, text });
+        };
+        mic.onstart = () => emit('listening');
+        mic.onresult = event => {
+          for (let i = event.resultIndex; i < event.results.length; ++i) {
+            if (event.results[i].isFinal) emit('phrase', event.results[i][0].transcript);
+          }
+        };
+        mic.onerror = event => emit(['audio-capture', 'not-allowed', 'service-not-allowed'].includes(event.error)
+          ? 'microphone' : 'failed');
+        mic.onend = () => {
+          emit('complete');
+          if (active === mic) active = null;
+        };
+        active = mic;
+        try { mic.start(); } catch { active = null; return 'failed'; }
+        return 'started';
+      },
+      async voiceStop() {
+        if (!active) return false;
+        active.stop();
+        return true;
+      },
+      async voiceCancel() {
+        const mic = active;
+        active = null;
+        mic?.abort();
+      },
+    };
+  }
+  const native = windows ? window.campusFlowDesktop : browserVoice();
+  if (!native?.voiceStart) return;
   const input = document.getElementById('messageInput');
   const submit = document.getElementById('sendButton');
   const session = document.getElementById('sessionId');
@@ -37,7 +83,7 @@
   const use = dialog.querySelector('[data-voice="use"]');
   const failureMessages = {
     unavailable: '未找到可用的 Windows 听写语音包。可以返回输入框按 Win + H，或继续打字。',
-    microphone: 'Windows 无法使用默认麦克风。请检查麦克风连接和系统权限，或继续打字。',
+    microphone: '无法使用麦克风。请检查设备连接和录音权限，或继续打字。',
     failed: '听写未完成。可以重新录音、使用系统听写，或继续打字。',
     busy: '上次录音正在结束，请稍后重试。',
   };
@@ -70,7 +116,8 @@
   trigger.addEventListener('click', () => {
     transcript.value = '';
     dialogSession = session.textContent;
-    show('idle', 'Windows 在本机识别语音。录音最长 60 秒，文字可编辑后加入草稿。');
+    show('idle', windows ? 'Windows 在本机识别语音。录音最长 60 秒，文字可编辑后加入草稿。'
+      : '浏览器可能会将音频发送给语音识别服务。点击开始录音后说话，识别结果可编辑，不会自动发送。');
     dialog.showModal();
     start.focus();
   });
@@ -139,6 +186,6 @@
   observer.observe(session, { childList: true });
   document.addEventListener('visibilitychange', () => { if (document.hidden) closeVoice(); });
   window.addEventListener('blur', () => {
-    if (['starting', 'listening', 'stopping'].includes(phase)) closeVoice();
+    if (windows && ['starting', 'listening', 'stopping'].includes(phase)) closeVoice();
   });
 })();

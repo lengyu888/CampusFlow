@@ -39,7 +39,7 @@ function environment(t, onRequest = () => catalog, platform = 'windows') {
   const {document} = window;
   const user = {user_id: 'fixture-account', school: library.school, campus: library.campus};
   const calls = [], opened = [];
-  window.CampusFlowWindows = {
+  window.CampusFlowWorkspace = {
     user: () => user,
     api: (path, options) => {
       if (!path.startsWith('/api/v1/knowledge/')) return Promise.resolve({items: []});
@@ -197,9 +197,18 @@ test('switching campus or replacing a pending source cannot display an obsolete 
   assert.doesNotMatch(f.select('.win-knowledge-detail').textContent, /课程管理引用/);
 });
 
-test('the ordinary Web page is not mounted or queried by the Windows campus script', t => {
-  const f = environment(t, () => assert.fail('unexpected knowledge request'), 'web');
+test('Web loads the same guide on demand and opens official files without using Electron', async t => {
+  const f = environment(t, path => path === catalogPath ? catalog : library, 'web');
   assert.deepEqual(f.calls, []);
-  assert.equal(f.select('.win-knowledge'), null);
-  assert.equal(f.select('#windowsCampusRoot').textContent, 'Original web content');
+  f.click('办事指南', '.win-campus-tabs button');
+  await settle();
+  assert.deepEqual(f.calls.map(call => call.path), [catalogPath]);
+  f.click('图书馆', '.win-knowledge-category');
+  f.click(library.title, '.win-knowledge-item');
+  await settle();
+  const link = f.select('.win-knowledge-detail a');
+  assert.equal(link.href, library.url);
+  assert.equal(link.target, '_blank');
+  assert.equal(link.rel, 'noopener noreferrer');
+  assert.deepEqual(f.opened, []);
 });

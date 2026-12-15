@@ -28,7 +28,7 @@ function environment({ owner = 'focus-owner', load, offline = false, submitError
   window.setInterval = (callback) => { interval = callback; };
   for (const [key, value] of load ?? []) window.localStorage.setItem(key, value);
   const view = (tab = 'focus') => window.document.dispatchEvent(new window.CustomEvent('campusflow:desktop-view', { detail: { tab, userId: owner } }));
-  window.CampusFlowWindows = {
+  window.CampusFlowWorkspace = {
     async api(path, options) {
       const payload = options?.body ? JSON.parse(options.body) : null;
       calls.push({ path, payload });
@@ -68,7 +68,7 @@ function environment({ owner = 'focus-owner', load, offline = false, submitError
     window, element, button, view, calls,
     close: () => window.close(),
     selectOffline: () => {
-      window.CampusFlowWindows.focusTask(task.task_id, task.title);
+      window.CampusFlowWorkspace.focusTask(task.task_id, task.title);
       element('mode').value = 'offline';
       element('mode').dispatchEvent(new window.Event('change'));
     },
@@ -170,7 +170,7 @@ test('uncertain delivery queries the original receipt before retrying and preser
 
 test('online focus verifies the active segment before starting the local clock', async () => {
   const env = environment();
-  env.window.CampusFlowWindows.focusTask(task.task_id, task.title);
+  env.window.CampusFlowWorkspace.focusTask(task.task_id, task.title);
   await settle();
   env.button('开始专注').click();
   await settle();

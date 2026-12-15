@@ -81,7 +81,7 @@ html:not([data-platform="windows"]) .windows-only { display: none !important; }
 .icon-review::before { content: "◫"; }
 
 .today-agenda { display: contents; }
-html[data-platform="windows"] .today-agenda {
+html[data-workspace] .today-agenda {
   display: grid;
   min-width: 0;
   align-content: start;
@@ -93,69 +93,69 @@ html[data-platform="windows"] .today-agenda {
 .desktop-task-focus { min-height: 36px; color: var(--cf-accent-strong); }
 .plans-surface .surface-heading { justify-content: space-between; }
 
-html[data-platform="windows"] .desktop-version {
+html[data-workspace] .desktop-version {
   align-self: center;
   color: var(--cf-muted);
   font-size: var(--cf-t12);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-html[data-platform="windows"] .desktop-version:empty { display: none; }
-html[data-platform="windows"] .side-foot .topbar-actions:has(.desktop-version:not(:empty)) {
+html[data-workspace] .desktop-version:empty { display: none; }
+html[data-workspace] .side-foot .topbar-actions:has(.desktop-version:not(:empty)) {
   grid-template-columns: max-content minmax(max-content, 1fr) max-content;
   align-items: center;
 }
 
-html[data-platform="windows"] :is(.today-hero h1, .course-block, .next-focus, .goal-card, .context-list, .settings-identity) {
+html[data-workspace] :is(.today-hero h1, .course-block, .next-focus, .goal-card, .context-list, .settings-identity) {
   overflow-wrap: anywhere;
 }
 
-html[data-platform="windows"] .settings-identity > div { min-width: 0; }
-html[data-platform="windows"] .settings-identity small { white-space: normal; }
-html[data-platform="windows"] .settings-identity > span { flex: 0 0 auto; }
-html[data-platform="windows"] .settings-panel { container: desktop-settings / inline-size; }
+html[data-workspace] .settings-identity > div { min-width: 0; }
+html[data-workspace] .settings-identity small { white-space: normal; }
+html[data-workspace] .settings-identity > span { flex: 0 0 auto; }
+html[data-workspace] .settings-panel { container: desktop-settings / inline-size; }
 
 @container desktop-settings (max-width: 560px) {
-  html[data-platform="windows"] :is(.subscription-control, .campus-data-hub, .data-columns) {
+  html[data-workspace] :is(.subscription-control, .campus-data-hub, .data-columns) {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-html[data-platform="windows"] .chat-workspace .chat-heading-actions { flex-wrap: wrap; justify-content: flex-end; }
-html[data-platform="windows"] .chat-session-heading {
+html[data-workspace] .chat-workspace .chat-heading-actions { flex-wrap: wrap; justify-content: flex-end; }
+html[data-workspace] .chat-session-heading {
   display: flex;
   flex: 1 1 auto;
   align-items: center;
   gap: 4px;
   min-width: 0;
 }
-html[data-platform="windows"] #chatHeadingTitle {
+html[data-workspace] #chatHeadingTitle {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-html[data-platform="windows"] #chatRenameButton { flex: 0 0 auto; padding-inline: 8px; }
-html[data-platform="windows"] .chat-workspace .composer-footer { gap: 8px; }
-html[data-platform="windows"] .chat-workspace .composer-footer > button { flex: 0 0 auto; white-space: nowrap; }
-html[data-platform="windows"] .chat-workspace .messages { min-width: 0; }
-html[data-platform="windows"] .app-stage:not(:has([data-app-surface="agent"]:not([hidden]))) { scrollbar-gutter: stable; }
+html[data-workspace] #chatRenameButton { flex: 0 0 auto; padding-inline: 8px; }
+html[data-workspace] .chat-workspace .composer-footer { gap: 8px; }
+html[data-workspace] .chat-workspace .composer-footer > button { flex: 0 0 auto; white-space: nowrap; }
+html[data-workspace] .chat-workspace .messages { min-width: 0; }
+html[data-workspace] .app-stage:not(:has([data-app-surface="agent"]:not([hidden]))) { scrollbar-gutter: stable; }
 
 #windowsSetupCourse { margin-block: 14px; }
 #windowsSetupCourse :is(label, input) { min-width: 0; }
-html[data-platform="windows"] .setup-canvas { container: desktop-setup / inline-size; }
-html[data-platform="windows"] .setup-step .upload-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-html[data-platform="windows"] .setup-subscription-card label { min-width: 0; }
+html[data-workspace] .setup-canvas { container: desktop-setup / inline-size; }
+html[data-workspace] .setup-step .upload-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html[data-workspace] .setup-subscription-card label { min-width: 0; }
 
 @container desktop-setup (max-width: 590px) {
-  html[data-platform="windows"] .setup-subscription-card { grid-template-columns: minmax(0, 1fr) auto; }
-  html[data-platform="windows"] .setup-subscription-card > :is(div, p) { grid-column: 1 / -1; }
-  html[data-platform="windows"] .setup-subscription-card > p { text-align: left; }
+  html[data-workspace] .setup-subscription-card { grid-template-columns: minmax(0, 1fr) auto; }
+  html[data-workspace] .setup-subscription-card > :is(div, p) { grid-column: 1 / -1; }
+  html[data-workspace] .setup-subscription-card > p { text-align: left; }
 }
 
 @container desktop-setup (max-width: 400px) {
-  html[data-platform="windows"] .setup-step .upload-grid,
-  html[data-platform="windows"] .setup-subscription-card { grid-template-columns: minmax(0, 1fr); }
+  html[data-workspace] .setup-step .upload-grid,
+  html[data-workspace] .setup-subscription-card { grid-template-columns: minmax(0, 1fr); }
 }
 
 #windowsStudyWindow > summary { font-weight: 600; }
@@ -171,84 +171,83 @@ html[data-platform="windows"] .setup-subscription-card label { min-width: 0; }
 .windows-preferences-feedback p { margin: 0; color: var(--cf-muted); font-size: var(--cf-t13); }
 
 @media (min-width: 861px) {
-  html[data-platform="windows"] .app-side { gap: 14px; }
-  html[data-platform="windows"] .app-side > .brand,
-  html[data-platform="windows"] .app-side > .desktop-command-trigger,
-  html[data-platform="windows"] .side-foot { flex: 0 0 auto; }
-  html[data-platform="windows"] .app-side .app-nav { min-height: 0; overflow: auto; scrollbar-width: thin; }
-  html[data-platform="windows"] .app-side .app-nav button { flex: 0 0 auto; }
+  html[data-workspace] .app-side { gap: 14px; }
+  html[data-workspace] .app-side > .brand,
+  html[data-workspace] .app-side > .desktop-command-trigger,
+  html[data-workspace] .side-foot { flex: 0 0 auto; }
+  html[data-workspace] .app-side .app-nav { min-height: 0; overflow: auto; scrollbar-width: thin; }
+  html[data-workspace] .app-side .app-nav button { flex: 0 0 auto; }
 }
 
 @media (861px <= width <= 1100px) {
-  html[data-platform="windows"] .app-shell { --cf-side: 188px; }
-  html[data-platform="windows"] .app-side { padding-inline: 11px; }
+  html[data-workspace] .app-shell { --cf-side: 188px; }
+  html[data-workspace] .app-side { padding-inline: 11px; }
 }
 
 @media (650px <= width <= 1180px) {
-  html[data-platform="windows"] .planning-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  html[data-platform="windows"] .planning-stats article {
+  html[data-workspace] .planning-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html[data-workspace] .planning-stats article {
     min-height: 72px;
     padding: 10px 12px;
   }
-  html[data-platform="windows"] .planning-stats article:first-child {
+  html[data-workspace] .planning-stats article:first-child {
     grid-column: auto;
     grid-template-columns: minmax(0, 1fr);
   }
-  html[data-platform="windows"] .planning-stats article:first-child::before { content: none; }
-  html[data-platform="windows"] .planning-stats article:first-child > :is(span, strong) { grid-area: auto; }
-  html[data-platform="windows"] .planning-stats strong { font-size: 1.5rem; }
+  html[data-workspace] .planning-stats article:first-child::before { content: none; }
+  html[data-workspace] .planning-stats article:first-child > :is(span, strong) { grid-area: auto; }
+  html[data-workspace] .planning-stats strong { font-size: 1.5rem; }
 }
 
 @media (min-width: 861px) and (max-height: 650px) {
-  html[data-platform="windows"] .app-side { gap: 8px; padding-block: 12px; }
-  html[data-platform="windows"] .app-side .desktop-command-trigger { min-height: 36px; }
-  html[data-platform="windows"] .app-side .app-nav button { min-height: 36px; }
-  html[data-platform="windows"] .app-side .side-foot { gap: 4px; }
-  html[data-platform="windows"] .app-side .user-chip { min-height: 42px; padding-block: 3px; }
-  html[data-platform="windows"] .app-side .topbar-actions .line-button { min-height: 30px; }
+  html[data-workspace] .app-side { gap: 8px; padding-block: 12px; }
+  html[data-workspace] .app-side .desktop-command-trigger { min-height: 36px; }
+  html[data-workspace] .app-side .app-nav button { min-height: 36px; }
+  html[data-workspace] .app-side .side-foot { gap: 4px; }
+  html[data-workspace] .app-side .user-chip { min-height: 42px; padding-block: 3px; }
+  html[data-workspace] .app-side .topbar-actions .line-button { min-height: 30px; }
 }
 
 @media (max-height: 650px) {
-  html[data-platform="windows"] .today-hero { min-height: 144px; padding-block: 18px; }
-  html[data-platform="windows"] .chat-workspace .chat-heading { min-height: 48px; padding-block: 4px; }
-  html[data-platform="windows"] .chat-workspace .messages { padding-block: 14px; }
-  html[data-platform="windows"] .chat-workspace .composer { margin: 0 10px 10px; padding-block: 5px; }
-  html[data-platform="windows"] .chat-workspace .composer textarea#messageInput {
+  html[data-workspace] .today-hero { min-height: 144px; padding-block: 18px; }
+  html[data-workspace] .chat-workspace .chat-heading { min-height: 48px; padding-block: 4px; }
+  html[data-workspace] .chat-workspace .messages { padding-block: 14px; }
+  html[data-workspace] .chat-workspace .composer { margin: 0 10px 10px; padding-block: 5px; }
+  html[data-workspace] .chat-workspace .composer textarea#messageInput {
     max-height: clamp(52px, 19dvh, 96px);
     overflow-y: auto;
   }
 }
 
 @media (540px <= width <= 800px) {
-  html[data-platform="windows"] .gate-view { display: grid; grid-template-columns: minmax(0, .78fr) minmax(0, 1.22fr); }
-  html[data-platform="windows"] .gate-story { min-height: 100dvh; gap: 16px; padding: 20px; }
-  html[data-platform="windows"] .gate-copy h1 { font-size: 1.65rem; }
-  html[data-platform="windows"] .gate-copy p { font-size: var(--cf-t14); }
-  html[data-platform="windows"] .gate-sheet { display: none; }
+  html[data-workspace] .gate-view { display: grid; grid-template-columns: minmax(0, .78fr) minmax(0, 1.22fr); }
+  html[data-workspace] .gate-story { min-height: 100dvh; gap: 16px; padding: 20px; }
+  html[data-workspace] .gate-copy h1 { font-size: 1.65rem; }
+  html[data-workspace] .gate-copy p { font-size: var(--cf-t14); }
+  html[data-workspace] .gate-sheet { display: none; }
 }
 
 @media (max-width: 539px) {
-  html[data-platform="windows"] .gate-story { min-height: 0; padding: 12px 16px; }
-  html[data-platform="windows"] .gate-copy { display: none; }
-  html[data-platform="windows"] .auth-stage { padding: 16px; }
-  html[data-platform="windows"] .chat-workspace .chat-heading { flex-wrap: wrap; gap: 0 6px; }
-  html[data-platform="windows"] .chat-session-heading { flex-basis: 100%; }
-  html[data-platform="windows"] .chat-workspace .chat-heading-actions { margin-inline-start: auto; }
+  html[data-workspace] .gate-story { min-height: 0; padding: 12px 16px; }
+  html[data-workspace] .gate-copy { display: none; }
+  html[data-workspace] .auth-stage { padding: 16px; }
+  html[data-workspace] .chat-workspace .chat-heading { flex-wrap: wrap; gap: 0 6px; }
+  html[data-workspace] .chat-session-heading { flex-basis: 100%; }
+  html[data-workspace] .chat-workspace .chat-heading-actions { margin-inline-start: auto; }
 }
 
 @media (max-height: 470px) {
-  html[data-platform="windows"] .auth-card h2 { font-size: 1.5rem; }
-  html[data-platform="windows"] .auth-tabs { margin-block: 10px 12px; }
-  html[data-platform="windows"] .auth-form { gap: 8px; }
-  html[data-platform="windows"] .auth-form input:not([type="checkbox"]) { min-height: 38px; }
-  html[data-platform="windows"] .auth-form .primary-action { min-height: 40px; margin-top: 4px; }
+  html[data-workspace] .auth-card h2 { font-size: 1.5rem; }
+  html[data-workspace] .auth-tabs { margin-block: 10px 12px; }
+  html[data-workspace] .auth-form { gap: 8px; }
+  html[data-workspace] .auth-form input:not([type="checkbox"]) { min-height: 38px; }
+  html[data-workspace] .auth-form .primary-action { min-height: 40px; margin-top: 4px; }
 }
 
 @media (max-width: 860px) {
   .app-side > .desktop-command-trigger { display: none; }
-  .app-nav:has(> button:nth-child(6 of :not(.windows-only):not([hidden]))) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(64px, 1fr); overflow-x: auto; }
-  html[data-platform="windows"] .app-nav { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(64px, 1fr); overflow-x: auto; }
-  html[data-platform="windows"] .app-side > .desktop-command-trigger {
+  html[data-workspace] .app-nav { grid-template-columns: repeat(10, minmax(0, 1fr)); }
+  html[data-workspace] .app-side > .desktop-command-trigger {
     z-index: 1;
     display: flex;
     width: auto;
@@ -258,52 +257,52 @@ html[data-platform="windows"] .setup-subscription-card label { min-width: 0; }
     justify-self: end;
     margin-inline-end: 6px;
   }
-  html[data-platform="windows"] .desktop-command-trigger kbd { display: none; }
+  html[data-workspace] .desktop-command-trigger kbd { display: none; }
 }
 
 @media (max-width: 860px) and (max-height: 650px) {
-  html[data-platform="windows"] .settings-layout { padding-top: 10px; gap: 12px; }
-  html[data-platform="windows"] .settings-rail { padding: 8px; }
-  html[data-platform="windows"] .settings-identity { padding: 2px 4px 8px; margin-bottom: 6px; }
-  html[data-platform="windows"] .settings-identity > span { width: 32px; height: 32px; }
-  html[data-platform="windows"] .settings-identity small { margin-top: 0; white-space: nowrap; }
-  html[data-platform="windows"] .settings-nav button { min-height: 36px; }
+  html[data-workspace] .settings-layout { padding-top: 10px; gap: 12px; }
+  html[data-workspace] .settings-rail { padding: 8px; }
+  html[data-workspace] .settings-identity { padding: 2px 4px 8px; margin-bottom: 6px; }
+  html[data-workspace] .settings-identity > span { width: 32px; height: 32px; }
+  html[data-workspace] .settings-identity small { margin-top: 0; white-space: nowrap; }
+  html[data-workspace] .settings-nav button { min-height: 36px; }
 }
 
-html[data-platform="windows"] .chat-workspace .starter-grid button {
+html[data-workspace] .chat-workspace .starter-grid button {
   border-inline-start: 3px solid var(--h2-bar);
   padding-inline-start: 14px;
 }
 
-html[data-platform="windows"] .chat-workspace .starter-grid button:hover {
+html[data-workspace] .chat-workspace .starter-grid button:hover {
   border-inline-start-color: var(--h2-bar);
   transform: none;
 }
 
-html[data-platform="windows"] .chat-workspace .reply-details-button {
+html[data-workspace] .chat-workspace .reply-details-button {
   border-radius: 8px;
   background: var(--h2-bg);
   color: var(--h2-ink);
 }
 
-html[data-platform="windows"] .chat-workspace .reply-details-button:hover {
+html[data-workspace] .chat-workspace .reply-details-button:hover {
   background: color-mix(in srgb, var(--h2-bar) 16%, var(--h2-bg));
 }
 
-html[data-platform="windows"] .reply-tool-list > li { overflow-wrap: anywhere; }
-html[data-platform="windows"] .reply-tool-heading { align-items: center; }
+html[data-workspace] .reply-tool-list > li { overflow-wrap: anywhere; }
+html[data-workspace] .reply-tool-heading { align-items: center; }
 
-html[data-platform="windows"] .skill-status-tags {
+html[data-workspace] .skill-status-tags {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 6px;
 }
 
-html[data-platform="windows"] .skill-card-footer > button { flex-shrink: 0; }
+html[data-workspace] .skill-card-footer > button { flex-shrink: 0; }
 
-html[data-platform="windows"] .reply-tool-list [data-reply-state],
-html[data-platform="windows"] .skill-grid .skill-card-footer [data-skill-status] {
+html[data-workspace] .reply-tool-list [data-reply-state],
+html[data-workspace] .skill-grid .skill-card-footer [data-skill-status] {
   display: inline-block;
   width: max-content;
   margin: 0;
@@ -318,22 +317,35 @@ html[data-platform="windows"] .skill-grid .skill-card-footer [data-skill-status]
   white-space: nowrap;
 }
 
-html[data-platform="windows"] :is([data-reply-state="success"], [data-reply-state="fresh"], [data-reply-state="reviewed"], [data-skill-status="enabled"]) {
+html[data-workspace] :is([data-reply-state="success"], [data-reply-state="fresh"], [data-reply-state="reviewed"], [data-skill-status="enabled"]) {
   --desktop-status-bg: var(--h1-bg);
   --desktop-status-ink: var(--h1-ink);
 }
 
-html[data-platform="windows"] :is([data-reply-state="stale"], [data-reply-state="unverified"], [data-reply-state="pending"], [data-skill-status="update"]) {
+html[data-workspace] :is([data-reply-state="stale"], [data-reply-state="unverified"], [data-reply-state="pending"], [data-skill-status="update"]) {
   --desktop-status-bg: var(--h3-bg);
   --desktop-status-ink: var(--h3-ink);
 }
 
-html[data-platform="windows"] :is([data-reply-state="error"], [data-reply-state="unavailable"]) {
+html[data-workspace] :is([data-reply-state="error"], [data-reply-state="unavailable"]) {
   --desktop-status-bg: var(--h4-bg);
   --desktop-status-ink: var(--h4-ink);
 }
 
-html[data-platform="windows"] [data-skill-status="disabled"] {
+html[data-workspace] [data-skill-status="disabled"] {
   --desktop-status-bg: var(--cf-surface-strong);
   --desktop-status-ink: var(--cf-ink);
+}
+
+#workspaceMore { display: none; }
+@media (max-width: 680px) {
+  html[data-workspace] .app-nav { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .planning-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .planning-stats article:not(:first-child) { padding-inline: 10px; }
+  .app-nav > button:is([data-app-tab="timetable"], [data-app-tab="countdowns"], [data-app-tab="focus"],
+    [data-app-tab="review"], [data-app-tab="skills"], [data-app-action="settings"]) { display: none; }
+  #workspaceMore { display: flex; }
+  .app-nav:has(:is([data-app-tab="timetable"], [data-app-tab="countdowns"], [data-app-tab="focus"],
+    [data-app-tab="review"], [data-app-tab="skills"]).active) #workspaceMore { color: var(--cf-accent-strong); }
+  #desktopCommandDialog { max-height: calc(100dvh - 24px); overflow: auto; }
 }

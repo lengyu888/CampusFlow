@@ -257,7 +257,7 @@
 
 /* Keep the index and the reading pane in one workspace. Size them by the space
    left after the app sidebar, including when Windows display scaling is on. */
-html[data-platform="windows"] .win-knowledge {
+html[data-workspace] .win-knowledge {
   container: campus-knowledge / inline-size;
   display: grid;
   gap: 0;

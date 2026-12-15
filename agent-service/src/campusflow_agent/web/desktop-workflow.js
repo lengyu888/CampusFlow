@@ -1,5 +1,5 @@
 (() => {
-  const app = window.CampusFlowWindows;
+  const app = window.CampusFlowWorkspace;
   if (!app) return;
 
   const focus = document.getElementById("windowsFocusRoot");

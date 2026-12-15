@@ -31,24 +31,24 @@
 .wf-focus-conflict { color: var(--cf-muted); }
 .wf-focus-detail { display: grid; justify-items: start; gap: 12px; min-width: 0; padding: 14px; border-radius: var(--cf-radius-control); background: var(--cf-surface-soft); }
 .wf-focus-detail > div:not(.wf-controls) { width: 100%; }
-html[data-platform="windows"] .history-drawer {
+html[data-workspace] .history-drawer {
   inset: 12px 12px 12px auto;
   width: min(440px, calc(100vw - 24px));
   max-height: none;
   border: 1px solid var(--cf-line);
   border-radius: var(--cf-radius-shell);
 }
-html[data-platform="windows"] .history-head { padding: 10px 12px 10px 18px; }
-html[data-platform="windows"] .history-search { position: relative; padding: 12px 16px 6px; }
-html[data-platform="windows"] .history-search > span {
+html[data-workspace] .history-head { padding: 10px 12px 10px 18px; }
+html[data-workspace] .history-search { position: relative; padding: 12px 16px 6px; }
+html[data-workspace] .history-search > span {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
 }
-html[data-platform="windows"] .history-list { gap: 6px; padding: 8px 16px 12px; }
-html[data-platform="windows"] .history-card {
+html[data-workspace] .history-list { gap: 6px; padding: 8px 16px 12px; }
+html[data-workspace] .history-card {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 0 4px;
@@ -57,15 +57,15 @@ html[data-platform="windows"] .history-card {
   border-color: transparent;
   background: transparent;
 }
-html[data-platform="windows"] .history-card:is(:hover, :focus-within) {
+html[data-workspace] .history-card:is(:hover, :focus-within) {
   border-color: var(--cf-line);
   background: var(--cf-surface-soft);
 }
-html[data-platform="windows"] .history-card.active {
+html[data-workspace] .history-card.active {
   border-color: color-mix(in srgb, var(--cf-accent) 46%, var(--cf-line));
   background: var(--cf-accent-soft);
 }
-html[data-platform="windows"] .history-open {
+html[data-workspace] .history-open {
   display: grid;
   align-content: center;
   min-height: 60px;
@@ -73,17 +73,17 @@ html[data-platform="windows"] .history-open {
   padding: 8px 6px 8px 12px;
   border-radius: var(--cf-radius-control);
 }
-html[data-platform="windows"] .history-open > span { align-items: baseline; }
-html[data-platform="windows"] .history-open b { min-width: 0; }
-html[data-platform="windows"] .history-open p { display: block; margin: 0; }
-html[data-platform="windows"] .history-open small {
+html[data-workspace] .history-open > span { align-items: baseline; }
+html[data-workspace] .history-open b { min-width: 0; }
+html[data-workspace] .history-open p { display: block; margin: 0; }
+html[data-workspace] .history-open small {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
 }
-html[data-platform="windows"] :is(.history-more, .history-actions button) {
+html[data-workspace] :is(.history-more, .history-actions button) {
   min-width: 34px;
   min-height: 34px;
   padding: 0 8px;
@@ -92,16 +92,16 @@ html[data-platform="windows"] :is(.history-more, .history-actions button) {
   color: var(--cf-muted);
   background: transparent;
 }
-html[data-platform="windows"] .history-more { font-size: 1.25rem; line-height: 1; }
-html[data-platform="windows"] :is(.history-more, .history-actions button):hover {
+html[data-workspace] .history-more { font-size: 1.25rem; line-height: 1; }
+html[data-workspace] :is(.history-more, .history-actions button):hover {
   color: var(--cf-ink);
   background: var(--cf-surface-strong);
 }
-html[data-platform="windows"] .history-more[aria-expanded="true"] {
+html[data-workspace] .history-more[aria-expanded="true"] {
   color: var(--cf-accent-strong);
   background: var(--cf-accent-soft);
 }
-html[data-platform="windows"] .history-actions {
+html[data-workspace] .history-actions {
   display: flex;
   grid-column: 1 / -1;
   justify-content: flex-end;
@@ -111,8 +111,8 @@ html[data-platform="windows"] .history-actions {
   border-top: 1px solid var(--cf-line);
   font-size: var(--cf-t13);
 }
-html[data-platform="windows"] .history-actions .history-remove { color: var(--cf-danger); }
-html[data-platform="windows"] .history-new { margin: 4px 16px 16px; }
+html[data-workspace] .history-actions .history-remove { color: var(--cf-danger); }
+html[data-workspace] .history-new { margin: 4px 16px 16px; }
 
 #sessionRenameDialog { width: min(440px, calc(100vw - 24px)); }
 #sessionRenameForm { display: grid; gap: 12px; }
@@ -125,36 +125,36 @@ html[data-platform="windows"] .history-new { margin: 4px 16px 16px; }
 .windows-speak { align-self: flex-start; }
 #windowsOfflineMessages { display: grid; gap: 8px; padding-top: 10px; }
 
-html[data-platform="windows"] .plan-list .task-item[data-plan-status] {
+html[data-workspace] .plan-list .task-item[data-plan-status] {
   position: relative;
   padding-inline-start: 10px;
 }
 
-html[data-platform="windows"] .task-item[data-plan-status="active"] {
+html[data-workspace] .task-item[data-plan-status="active"] {
   --plan-status-bg: var(--h2-bg);
   --plan-status-ink: var(--h2-ink);
   --plan-status-marker: var(--h2-bar);
 }
 
-html[data-platform="windows"] .task-item[data-plan-status="due"] {
+html[data-workspace] .task-item[data-plan-status="due"] {
   --plan-status-bg: var(--cf-now-soft);
   --plan-status-ink: var(--cf-now-ink);
   --plan-status-marker: var(--cf-now);
 }
 
-html[data-platform="windows"] .task-item[data-plan-status="completed"] {
+html[data-workspace] .task-item[data-plan-status="completed"] {
   --plan-status-bg: var(--h1-bg);
   --plan-status-ink: var(--h1-ink);
   --plan-status-marker: var(--h1-bar);
 }
 
-html[data-platform="windows"] .task-item[data-plan-status="overdue"] {
+html[data-workspace] .task-item[data-plan-status="overdue"] {
   --plan-status-bg: var(--h4-bg);
   --plan-status-ink: var(--h4-ink);
   --plan-status-marker: var(--cf-danger);
 }
 
-html[data-platform="windows"] .task-item:is([data-plan-status="active"], [data-plan-status="due"], [data-plan-status="completed"], [data-plan-status="overdue"])::before {
+html[data-workspace] .task-item:is([data-plan-status="active"], [data-plan-status="due"], [data-plan-status="completed"], [data-plan-status="overdue"])::before {
   position: absolute;
   inset-block-start: calc(50% - 13px);
   inset-inline-start: 0;
@@ -165,7 +165,7 @@ html[data-platform="windows"] .task-item:is([data-plan-status="active"], [data-p
   content: "";
 }
 
-html[data-platform="windows"] .task-item .plan-task-status {
+html[data-workspace] .task-item .plan-task-status {
   display: inline-block;
   margin: 4px 6px 0 0;
   padding: 1px 6px;
@@ -178,12 +178,12 @@ html[data-platform="windows"] .task-item .plan-task-status {
   white-space: nowrap;
 }
 
-html[data-platform="windows"] .task-item .plan-task-status + span {
+html[data-workspace] .task-item .plan-task-status + span {
   display: inline;
   overflow-wrap: anywhere;
 }
 
-html[data-platform="windows"] .task-item[data-plan-status="completed"] .task-check {
+html[data-workspace] .task-item[data-plan-status="completed"] .task-check {
   border-color: var(--plan-status-ink);
   color: var(--plan-status-bg);
   background: var(--plan-status-ink);
