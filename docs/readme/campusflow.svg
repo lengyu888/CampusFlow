@@ -1,0 +1,246 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1440" height="408" viewBox="0 0 1440 408" role="img" aria-labelledby="name description">
+  <title id="name">行简 CampusFlow</title>
+  <desc id="description">你的跨端 AI 校园助手。湖畔的钟楼旁，一位背着书包的同学骑车过桥。</desc>
+  <style>
+    :root {
+      --sky:#cff2ed; --horizon:#fff5d8; --cloud:#fffef4; --sun:#ffbd54; --halo:#ffeab0;
+      --title:#073f3c; --copy:#235e57; --bird:#36766f; --hill:#b4dcd0; --ridge:#8cc9b6;
+      --distant:#72b69e; --tree:#368f77; --leaf:#79b86c; --pine:#126657; --deep:#094c48;
+      --water:#86d1c2; --glint:#e4fff3; --bridge:#fff0c7; --stone:#53998a;
+      --wall:#fff2cc; --side:#d69a6a; --brick:#eea273; --sill:#ffe0a1;
+      --glass:#246764; --pane:#75b6aa; --roof:#105858; --ridgepole:#35877a;
+    }
+    @media (prefers-color-scheme:dark) {
+      :root {
+        --sky:#0e273d; --horizon:#337e86; --cloud:#508990; --sun:#fff4c9; --halo:#47828c;
+        --title:#f1ffef; --copy:#b2e9d8; --bird:#a5d7cf; --hill:#27626f; --ridge:#235661;
+        --distant:#1d4855; --tree:#14434c; --leaf:#37786c; --pine:#0e3745; --deep:#092936;
+        --water:#215666; --glint:#73bfbd; --bridge:#8ab4ac; --stone:#2b626c;
+        --wall:#c7c6a6; --side:#677b75; --brick:#996559; --sill:#f9cf8d;
+        --glass:#133f52; --pane:#ffcc75; --roof:#0c3442; --ridgepole:#276070;
+      }
+      g.stars {opacity:1}
+      .cloud {opacity:.36}
+    }
+    .stars {fill:#fff3cb;opacity:0}
+    .front {fill:var(--wall)}
+    .far {fill:var(--distant)}
+    .near {fill:var(--pine)}
+    .ink {fill:var(--deep)}
+    .cloud {fill:var(--cloud)}
+    .brand {font-family:"Segoe UI",Arial,"Noto Sans SC","Microsoft YaHei","PingFang SC",sans-serif}
+    @media (prefers-reduced-motion:no-preference) {
+      .ride {animation:cross 19s linear infinite;animation-delay:-8.8s}
+      .leg {animation:pedal 1.2s linear infinite}
+      .rear {animation-delay:-.6s}
+      .cloud {animation:float 18s ease-in-out infinite alternate}
+      .shine {animation:light 3.6s ease-in-out infinite alternate}
+    }
+    @keyframes cross {from{transform:translateX(-52px)}to{transform:translateX(1500px)}}
+    @keyframes pedal {
+      0%,100% {d:path("M-10-38L5-32L6-16")}
+      12.5% {d:path("M-10-38L2-28L4-12")}
+      25% {d:path("M-10-38L1-26L0-10")}
+      37.5% {d:path("M-10-38L1-27L-4-12")}
+      50% {d:path("M-10-38L3-29L-6-16")}
+      62.5% {d:path("M-10-38L5-33L-4-20")}
+      75% {d:path("M-10-38L6-37L0-22")}
+      87.5% {d:path("M-10-38L6-36L4-20")}
+    }
+    @keyframes float {to{transform:translateX(38px)}}
+    @keyframes light {to{opacity:.4;transform:translateX(9px)}}
+  </style>
+  <defs>
+    <clipPath id="frame"><rect width="1440" height="408" rx="28"/></clipPath>
+    <marker id="shoe" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="5" refX="3" refY="2">
+      <path d="M0 0L10 2V4H0Z" fill="#fff4c7"/>
+    </marker>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="var(--sky)"/><stop offset=".74" stop-color="var(--horizon)"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="var(--glint)"/><stop offset="1" stop-color="var(--water)"/>
+    </linearGradient>
+    <path id="bird" d="M-16-4Q-6-5 0 3Q5-9 16-9Q6-6 1 7H-1Q-9-3-16-4"/>
+    <path id="fir" d="M0-105L-12-59L-7-61L-18-30L-11-33L-23-4L-3-6V0H3V-6L22-4L11-34L18-30L7-61L12-59Z"/>
+    <g id="poplar">
+      <path d="M-2-8Q-23-11-17-41Q-14-90 0-111Q13-96 17-45Q24-9 2-8Z"/>
+      <path d="M1-110Q25-20 0-8Z" fill="var(--deep)" opacity=".28"/>
+      <path d="M0 0V-73M0-26L-9-42M0-40L9-55" stroke="var(--deep)" stroke-width="2" fill="none"/>
+    </g>
+    <g id="elm">
+      <path d="M-27-21C-49-25-43-56-33-62C-34-86-15-96-4-93C9-104 30-91 28-71C47-62 44-41 38-36C42-16 20-9 3-13C-3-7-22-11-27-21"/>
+      <path d="M-37-32Q-14-20 2-40Q20-40 25-72Q45-57 38-36Q42-10 3-13Q-14-5-37-32" fill="var(--deep)" opacity=".22"/>
+      <path d="M-4 0L-2-32L-21-57L-2-39L0-80L2-48L18-63L2-42V-26L25-44L3-20L4 0" fill="var(--deep)"/>
+    </g>
+    <g id="grove">
+      <use xlink:href="#elm" transform="translate(25) scale(.65 .58)"/>
+      <use xlink:href="#poplar" transform="translate(61) scale(.72 .9)"/>
+      <use xlink:href="#elm" transform="translate(89) scale(.69)"/>
+      <use xlink:href="#fir" transform="translate(126) scale(.82)"/>
+      <use xlink:href="#elm" transform="translate(145) scale(.55 .44)"/>
+    </g>
+    <g id="window">
+      <path fill="var(--glass)" d="M0 0V-17a9 9 0 0 1 18 0V0Z"/>
+      <path fill="var(--pane)" d="M3 0V-13H8V0ZM10-13H15V0H10Z"/>
+      <path d="M-2 0H20" stroke="var(--sill)" stroke-width="3"/>
+    </g>
+    <g id="row">
+      <use xlink:href="#window"/><use xlink:href="#window" x="32"/><use xlink:href="#window" x="64"/>
+      <use xlink:href="#window" x="96"/><use xlink:href="#window" x="128"/>
+    </g>
+    <g id="wing">
+      <path d="M0 0V-103H172V0" class="front"/>
+      <path d="M0-74H172V-36H0ZM0-106H172V-96H0Z" fill="var(--brick)"/>
+      <path d="M-8-104L17-131H155L180-104Z" fill="var(--ridgepole)"/>
+      <path d="M-8-104H180L155-131H147L155-108H-4Z" fill="var(--roof)"/>
+      <path d="M0-100H172M0-72H172M0-38H172" stroke="var(--sill)" stroke-width="4"/>
+      <use xlink:href="#row" transform="translate(13 -76) scale(1 .72)"/>
+      <use xlink:href="#row" x="13" y="-41"/>
+      <use xlink:href="#row" x="13" y="-6"/>
+    </g>
+    <pattern id="rail" width="27" height="25" patternUnits="userSpaceOnUse">
+      <path d="M1 0V25M14 0V25" stroke="var(--deep)" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <g clip-path="url(#frame)">
+    <path fill="url(#sky)" d="M0 0H1440V408H0Z"/>
+    <g class="stars">
+      <circle cx="78" cy="51" r="2"/><circle cx="285" cy="37" r="1.8"/><circle cx="502" cy="69" r="2"/>
+      <circle cx="620" cy="226" r="2"/><circle cx="710" cy="39" r="2"/><circle cx="906" cy="59" r="1.8"/>
+      <circle cx="989" cy="114" r="2"/><circle cx="1144" cy="57" r="1.7"/><circle cx="1394" cy="45" r="2"/>
+      <path d="M843 17l2 8 8 2-8 2-2 8-2-8-8-2 8-2ZM419 60l1 5 6 1-6 1-1 5-1-5-5-1 5-1Z"/>
+    </g>
+    <circle cx="1231" cy="133" r="113" fill="var(--halo)" opacity=".27"/>
+    <circle cx="1231" cy="133" r="90" fill="var(--halo)" opacity=".57"/>
+    <circle cx="1231" cy="133" r="71" fill="var(--sun)"/>
+    <g class="cloud">
+      <path d="M669 81h201c-11-9-27-12-41-10-7-21-28-28-45-20-18-29-65-17-66 11-18-2-35 5-39 15Z" opacity=".68"/>
+      <path d="M1182 140h230c-16-14-34-16-51-15-25-39-74-26-81 2q-17-10-34 5Z" opacity=".86"/>
+      <path d="M427 248H748q-18-12-61-14-18-29-56-22-53-32-86 19-20-7-42 8Z" opacity=".7"/>
+    </g>
+    <g fill="var(--bird)">
+      <use xlink:href="#bird" transform="translate(913 118) rotate(4) scale(.86)"/>
+      <use xlink:href="#bird" transform="translate(964 81) rotate(-9) scale(.67)"/>
+      <use xlink:href="#bird" transform="translate(854 109) scale(.51)"/>
+      <use xlink:href="#bird" transform="translate(1150 83) scale(.49)"/>
+    </g>
+    <!-- The campus across the lake -->
+    <path fill="var(--hill)" d="M0 261Q59 244 138 266T314 280Q364 259 414 273T541 267Q655 222 713 235Q752 238 800 194Q855 150 925 196Q1056 246 1181 216L1348 177L1440 149V341H0Z"/>
+    <path fill="var(--ridge)" d="M0 257L95 277Q158 272 242 292Q300 273 417 295Q549 297 679 258Q741 228 775 238Q852 250 938 214T1195 235L1440 200V346H0Z"/>
+    <path fill="var(--distant)" d="M332 309H541V294H569V276H587V284H615V263H629V292H644V254H666V275H684V280H728V249H763V230H777V272H809V254H844V289H875V319H332Z"/>
+    <use xlink:href="#grove" class="far" transform="translate(655 302) scale(1.14 .7)"/>
+    <use xlink:href="#grove" class="far" transform="translate(756 300) scale(1.05 1.08)"/>
+    <use xlink:href="#grove" class="far" transform="translate(1210 291) scale(1.3 1.17)"/>
+    <use xlink:href="#wing" x="875" y="282"/>
+    <use xlink:href="#wing" x="1118" y="282"/>
+    <path fill="var(--side)" d="M1290 282V178L1320 196V282Z"/>
+    <path fill="var(--roof)" d="M1275 151L1329 198L1290 178Z"/>
+    <path fill="var(--side)" d="M1034 279V93H1118L1135 105V279Z"/>
+    <path class="front" d="M1034 280V89H1117V280Z"/>
+    <path fill="var(--brick)" d="M1043 109H1108V238H1043Z"/>
+    <path fill="var(--roof)" d="M1024 96Q1060 73 1075 25Q1095 72 1126 96Z"/>
+    <path fill="var(--ridgepole)" d="M1024 96Q1060 73 1075 25L1057 96Z"/>
+    <path d="M1075 39V15" stroke="var(--roof)" stroke-width="3"/>
+    <circle cx="1075" cy="16" r="4.5" fill="#efa640"/>
+    <path fill="var(--sill)" d="M1026 96H1126L1118 106H1033Z"/>
+    <path d="M1031 169H1120M1031 173H1120" stroke="var(--side)" stroke-width="3"/>
+    <circle cx="1075.5" cy="137.5" r="24" fill="#fff8df" stroke="var(--roof)" stroke-width="4"/>
+    <path d="M1076 120V123M1076 152V155M1058 138H1061M1090 138H1093M1064 130L1076 138L1083 126" stroke="#104b4b" fill="none" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="1076" cy="138" r="2.8" fill="#d45a2b"/>
+    <use xlink:href="#window" x="1052" y="208"/><use xlink:href="#window" x="1081" y="208"/>
+    <path class="front" d="M1002 281V222L1076 191L1150 222V281Z"/>
+    <path d="M991 224L1076 187L1161 224Z" fill="var(--roof)"/>
+    <path d="M1016 219L1076 194L1136 219Z" fill="var(--sill)"/>
+    <circle cx="1076" cy="210" r="6" fill="var(--brick)"/>
+    <path d="M1012 279V232H1140V279" fill="var(--glass)"/>
+    <path d="M1016 281V231M1040 281V231M1064 281V231M1088 281V231M1112 281V231M1136 281V231" stroke="var(--wall)" stroke-width="10"/>
+    <path d="M998 229H1154M997 278H1155M988 284H1164" stroke="var(--sill)" stroke-width="5"/>
+    <g fill="var(--tree)">
+      <use xlink:href="#grove" transform="translate(729 290) scale(.96 .78)"/>
+      <use xlink:href="#poplar" x="905" y="286"/>
+      <use xlink:href="#elm" transform="translate(957 285) scale(.66)"/>
+      <use xlink:href="#poplar" transform="translate(1204 287) scale(.96 .77)"/>
+      <use xlink:href="#elm" x="1310" y="286"/>
+      <path d="M0 291Q125 282 265 301Q468 306 620 293Q831 274 972 285L1440 277V320H0Z"/>
+    </g>
+    <g fill="var(--leaf)">
+      <use xlink:href="#elm" transform="translate(860 288) scale(.75)"/>
+      <use xlink:href="#poplar" transform="translate(983 283) scale(.68 .65)"/>
+      <use xlink:href="#elm" transform="translate(1177 286) scale(.55)"/>
+      <use xlink:href="#poplar" x="1254" y="285"/>
+      <use xlink:href="#elm" transform="translate(1344 250) scale(1.34 1.53)"/>
+    </g>
+    <path fill="var(--pine)" d="M718 300Q771 276 826 287Q841 277 883 282Q903 269 934 276Q962 260 993 284Q1129 291 1159 283Q1198 263 1244 273Q1274 258 1360 260L1440 285V312H718Z"/>
+    <path d="M0 308Q364 318 714 302T1440 295V408H0Z" fill="url(#lake)"/>
+    <path d="M798 307H1310L1152 316L1279 322L1100 327L1116 349L1000 345L1046 326L851 323L909 317Z" fill="var(--stone)" opacity=".45"/>
+    <path d="M773 299L1375 289" stroke="var(--bridge)" stroke-width="5"/>
+    <g class="shine" stroke="var(--glint)" stroke-linecap="round" stroke-width="3">
+      <path d="M411 322h66m26 1h10m-236 11h42m31-3h18m175 5h75m16-11h35m40-8h124m55 6h55m148-7h80m11-6h54m-492 23h85m169-6h56"/>
+    </g>
+    <!-- Promenade and arched bridge -->
+    <path class="near" d="M0 271Q94 270 182 301T413 331L489 341L0 399ZM1440 271L1214 324L1056 359H1440Z"/>
+    <g fill="var(--tree)">
+      <use xlink:href="#grove" transform="translate(56 315) scale(.91 .56)"/>
+      <use xlink:href="#elm" transform="translate(222 329) scale(.62 .57)"/>
+    </g>
+    <path fill="var(--stone)" d="M0 352H1440V409H0Z"/>
+    <path fill="var(--bridge)" d="M0 353H1440V393H0Z"/>
+    <path class="ink" d="M250 411Q284 359 389 364Q496 364 528 411ZM552 411Q581 363 697 363Q810 363 845 411ZM869 411Q905 364 1014 364Q1120 365 1159 411Z"/>
+    <path fill="var(--water)" d="M279 410Q324 366 400 371Q489 371 524 410ZM582 410Q618 371 709 371Q797 371 841 410ZM899 410Q939 371 1025 371Q1109 371 1155 410Z"/>
+    <path d="M331 399h69m17-11h26m190 6h44m10 8h79m210-13h48m21 9h38" stroke="var(--glint)" stroke-width="3" opacity=".88"/>
+    <path d="M0 332H1440V350H0Z" fill="url(#rail)"/>
+    <path d="M0 332H1440M0 349H1440" stroke="var(--deep)" stroke-width="3"/>
+    <path d="M0 354H1440" stroke="var(--stone)" stroke-width="4"/>
+    <g transform="translate(0 349)">
+      <g class="ride" transform="translate(665 0)">
+        <g stroke="#092f35" fill="none" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="-23" cy="-15" r="14"/><circle cx="23" cy="-15" r="14"/>
+          <path stroke="#d95e35" d="M-23-15L-10-35L0-15H-23ZM0-15L15-32L-10-35M23-15L14-34"/>
+          <path d="M14-34L11-42H19M-15-36H-6"/>
+          <path class="leg rear" marker-end="url(#shoe)" stroke-width="6" d="M-10-38L3-29L-6-16"/>
+          <path class="leg" marker-end="url(#shoe)" stroke="#194d5e" stroke-width="6" d="M-10-38L5-32L6-16"/>
+          <path stroke-width="5" stroke="#f0ad6d" d="M-4-56L7-45L17-43"/>
+        </g>
+        <path fill="#f36b3d" d="M-17-41L-9-61Q-5-66 3-61L6-51L0-49L-3-37Z"/>
+        <path fill="#123d42" d="M-15-41Q-28-44-22-57Q-21-65-12-62L-7-60Z"/>
+        <circle cx="1" cy="-68" r="7" fill="#f2ad6d"/>
+        <path fill="#10373a" d="M-5-61Q-14-74-2-77Q5-79 10-71H2L-1-64Z"/>
+      </g>
+    </g>
+    <!-- Banks frame the scene -->
+    <g class="near">
+      <use xlink:href="#poplar" transform="translate(74 345) scale(.96 1.14)"/>
+      <use xlink:href="#elm" transform="translate(7 351) scale(1.42 1.76)"/>
+      <use xlink:href="#elm" transform="translate(137 367) scale(.9 .83)"/>
+      <use xlink:href="#poplar" transform="translate(1298 350) scale(1.4 1.67)"/>
+      <use xlink:href="#elm" transform="translate(1387 343) scale(1.74 2.24)"/>
+      <use xlink:href="#fir" transform="translate(1218 374) scale(1.1)"/>
+    </g>
+    <g class="ink">
+      <use xlink:href="#fir" transform="translate(34 366) scale(1.5 1.68)"/>
+      <use xlink:href="#poplar" transform="translate(114 376) scale(1.1 .97)"/>
+      <use xlink:href="#elm" transform="translate(1255 374) scale(1.04 1.18)"/>
+      <use xlink:href="#fir" transform="translate(1427 351) scale(2.7 2.83)"/>
+      <use xlink:href="#fir" transform="translate(1358 335) scale(1.72 1.88)"/>
+      <path d="M0 308Q58 292 100 338Q135 324 167 360Q215 342 233 366Q261 360 286 398L341 408H0ZM1440 268Q1372 256 1330 314Q1288 301 1254 344Q1220 339 1199 359Q1144 344 1091 408H1440Z"/>
+    </g>
+    <path d="M0 392Q36 355 95 380Q145 344 205 382Q236 375 268 408H0ZM1196 408Q1228 371 1271 382Q1315 339 1360 361Q1397 318 1440 334V408Z" fill="var(--tree)"/>
+    <path d="M0 408Q52 375 102 402Q143 374 182 408ZM1293 408Q1342 370 1394 384L1440 364V408Z" fill="var(--leaf)"/>
+    <!-- The same three bars and proportions as the desktop app icon -->
+    <g transform="translate(96 90) scale(3)">
+      <rect width="32" height="32" rx="9" fill="#0b8468"/>
+      <g fill="#fff">
+        <rect x="8" y="7" width="4.2" height="18" rx="2.1"/>
+        <rect x="13.9" y="7" width="4.2" height="11.8" rx="2.1"/>
+        <rect x="19.8" y="13.2" width="4.2" height="11.8" rx="2.1"/>
+      </g>
+    </g>
+    <g class="brand" fill="var(--title)">
+      <text x="215" y="167" font-size="84" font-weight="800" letter-spacing="2">行简</text>
+      <text x="409" y="164" font-size="76" font-weight="700" letter-spacing="-3" textLength="425" lengthAdjust="spacingAndGlyphs">CampusFlow</text>
+      <text x="101" y="238" font-size="35" fill="var(--copy)" letter-spacing="3" font-weight="500">你的跨端 AI 校园助手</text>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="44" viewBox="0 0 128 44" role="img">
+  <title>体验网页版</title>
+  <style>
+    svg {color:#095e4d}
+    rect {fill:#e4f6ef;stroke:#a4d8c9}
+    @media (prefers-color-scheme:dark) {
+      svg {color:#bcf5e1}
+      rect {fill:#12352f;stroke:#2d665c}
+    }
+  </style>
+  <rect x=".5" y=".5" width="127" height="43" rx="11.5"/>
+  <g fill="none" stroke="currentColor" stroke-width="1.65">
+    <circle cx="25" cy="22" r="9"/>
+    <ellipse cx="25" cy="22" rx="4" ry="9"/>
+    <path d="M16 22h18"/>
+  </g>
+  <text x="42" y="27" fill="currentColor" font-family="Microsoft YaHei,PingFang SC,Noto Sans SC,sans-serif" font-weight="600" font-size="14">体验网页版</text>
+</svg>
