@@ -233,6 +233,70 @@ function windowsClient() {
   return document.documentElement.dataset.platform === "windows" ? window.campusFlowDesktop : null;
 }
 
+// Production Secure cookies cannot be used on a public HTTP origin. Keep the
+// browser's fallback tab-scoped, separate from Electron and cookie-based sites.
+function createHttpWebSession() {
+  const { protocol, hostname, origin } = location;
+  if (document.documentElement.dataset.platform === "windows" || protocol !== "http:" ||
+      hostname === "localhost" || hostname === "[::1]" || /^127\.\d+\.\d+\.\d+$/.test(hostname)) return null;
+
+  const key = "campusflow.http.session";
+  const valid = value => typeof value === "string" && value.length >= 20 &&
+    value.length <= 2048 && /^[A-Za-z0-9._~+/-]+=*$/.test(value);
+  let token = "";
+  let revision = 0;
+  try {
+    const saved = sessionStorage.getItem(key);
+    if (valid(saved)) token = saved;
+    else if (saved !== null) sessionStorage.removeItem(key);
+  } catch { /* Storage may be disabled. Keep this page usable in memory. */ }
+
+  function clear() {
+    token = "";
+    revision++;
+    try { sessionStorage.removeItem(key); } catch { /* No accessible storage. */ }
+  }
+
+  function save(value) {
+    if (!valid(value)) throw new Error("服务未返回有效的登录凭据，请重新登录。");
+    clear();
+    token = value;
+    try { sessionStorage.setItem(key, token); }
+    catch { showToast("浏览器未允许保存会话，刷新后需重新登录。", "error"); }
+  }
+
+  function prepare(path, options) {
+    const url = new URL(path, origin);
+    if (url.origin !== origin || !url.pathname.startsWith("/api/v1/")) return null;
+    const signingIn = url.pathname === "/api/v1/auth/login" || url.pathname === "/api/v1/auth/register";
+    const headers = new Headers(options.headers);
+    headers.delete("Authorization");
+    if (token && !signingIn) headers.set("Authorization", "Bearer " + token);
+    // Capture the logout header before clearing storage, even if the request fails.
+    if (url.pathname === "/api/v1/auth/logout") clear();
+    const started = revision;
+    return {
+      options: { ...options, headers, credentials: "omit", mode: "same-origin", redirect: "error", cache: "no-store" },
+      check() {
+        if (revision !== started) throw new DOMException("登录会话已切换", "AbortError");
+      },
+      expire() {
+        if (!token || signingIn || revision !== started) return;
+        clear();
+        if (state.user) location.reload();
+      },
+    };
+  }
+
+  return { prepare, save };
+}
+
+const httpWebSession = createHttpWebSession();
+if (httpWebSession) {
+  $("#httpLoginNotice")?.removeAttribute("hidden");
+  window.addEventListener("pageshow", event => { if (event.persisted) location.reload(); });
+}
+
 function responseError(response, payload) {
   try {
     if (!payload) return `请求失败（${response.status}）`;
@@ -260,16 +324,20 @@ async function api(path, options = {}) {
   const experiencePanel = memoryRequest ? window.CampusFlowExperiences : null;
   const memoryRequestToken = experiencePanel?.memoryChanging();
   try {
-    const response = await fetch(path, options);
+    const request = httpWebSession?.prepare(path, options);
+    const response = await fetch(path, request?.options ?? options);
     if (!response.ok) {
       const payload = await response.json().catch(() => null);
+      request?.check();
       const error = new Error(responseError(response, payload));
       error.status = response.status;
       if (payload) error.code = payload.detail?.code ?? payload.code;
+      if (error.status === 401 && (error.code === "LOGIN_REQUIRED" || path === "/api/v1/me")) request?.expire();
       throw error;
     }
-    if (response.status === 204) return null;
-    return await response.json();
+    const result = response.status === 204 ? null : await response.json();
+    request?.check();
+    return result;
   } finally {
     experiencePanel?.memoryChanged(memoryRequestToken);
   }
@@ -360,7 +428,7 @@ async function submitAuth(form, endpoint) {
     if (desktop) {
       const saved = await desktop.session(payload.access_token, Boolean(form.querySelector("#windowsRemember")?.checked));
       if (saved?.message) showToast(saved.message, "error");
-    }
+    } else httpWebSession?.save(payload.access_token);
     state.user = payload.user;
     if (desktop?.historyUseOwner) await desktop.historyUseOwner(state.user.user_id).catch(() => {});
     if (state.user.onboarding_complete) showApp();
@@ -378,7 +446,10 @@ async function logout() {
   window.CampusFlowExperiences?.suspend();
   window.CampusFlowMemoryProposals?.suspend();
   try {
-    await api("/api/v1/auth/logout", { method: "POST" });
+    await api("/api/v1/auth/logout", {
+      method: "POST",
+      ...(httpWebSession && { keepalive: true, signal: AbortSignal.timeout?.(5000) }),
+    });
   } catch {
     // The local UI should still clear its volatile state if the session already expired.
   }

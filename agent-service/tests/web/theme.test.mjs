@@ -111,7 +111,7 @@ test('registration makes the model key optional and omits blank values from the 
   const dom = environment(); const form = dom.window.document.getElementById('registerForm');
   assert.equal(form.elements.api_key.required, false);
   const app = read('app.js'), start = app.indexOf('async function submitAuth('), end = app.indexOf('async function logout(');
-  dom.window.eval(`const state = {}; function setButtonBusy() {} function showApp() {} function showOnboarding() {}
+  dom.window.eval(`const state = {}; const httpWebSession = null; function setButtonBusy() {} function showApp() {} function showOnboarding() {}
     function showToast(message) { throw Error(message); }
     async function api(endpoint, options) { window.fixtureRequest = { endpoint, body: JSON.parse(options.body) }; return { user: { onboarding_complete: true } }; }
     ${app.slice(start, end)}`);
