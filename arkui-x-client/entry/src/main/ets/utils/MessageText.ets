@@ -5,5 +5,6 @@ export function plainMessage(value: string): string {
     .replace(/__(.*?)__/g, '$1')
     .replace(/^\s*[-*]\s+/gm, '• ')
     .replace(/`([^`]+)`/g, '$1')
-    .replace(/\n{3,}/g, '\n\n');
+    .replace(/\s+/g, ' ')
+    .trim();
 }

@@ -19,6 +19,16 @@ const agentSource = source('AgentPage');
 const switchMethod = method(agentSource, '  private async switchConversation(', '\n  private sessionRequestCurrent(');
 const failureMethod = method(agentSource, '  private safeFailure(', '\n  private inputLength(');
 
+test('history previews use both lines for text, including multi-paragraph Markdown replies', () => {
+  const module = source('../utils/MessageText').replace('export function', 'function');
+  const preview = new Function(stripTypeScriptTypes(module) + '\nreturn plainMessage;')();
+  assert.equal(preview('建议把复习分成两段。\n\n**17:10 整理笔记**\r\n回顾例题。'),
+    '建议把复习分成两段。 17:10 整理笔记 回顾例题。');
+  assert.equal(preview('  \n# 计划\n- 预习\n- 复习\t '), '计划 • 预习 • 复习');
+  assert.equal(preview('下午有课吗？'), '下午有课吗？');
+  assert.equal(preview(' \r\n\t'), '');
+});
+
 function historyFixture(failure) {
   const calls = [], session = { session_id: 'owned-session' };
   class Api { async deleteSession(id) { calls.push(['delete', id]); if (failure !== undefined) throw failure; } }

@@ -38,6 +38,13 @@ export struct LoginPage {
 
   private pageActive: boolean = true;
   private requestRevision: number = 0;
+  private formScroller: Scroller = new Scroller();
+
+  private switchMode(): void {
+    this.registerMode = !this.registerMode;
+    this.errorText = '';
+    this.formScroller.scrollEdge(Edge.Top);
+  }
 
   aboutToAppear(): void { this.pageActive = true; }
   aboutToDisappear(): void { this.pageActive = false; this.requestRevision++; }
@@ -123,7 +130,7 @@ export struct LoginPage {
   }
 
   build() {
-    Scroll() {
+    Scroll(this.formScroller) {
       Column({ space: 20 }) {
         Column({ space: 4 }) {
           Text('行简').fontSize(this.palette.pageTitle).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
@@ -186,8 +193,7 @@ export struct LoginPage {
             .enabled(!this.loading && !this.restoreBusy)
             .onClick(() => {
               this.getUIContext().animateTo({ duration: AppTheme.motion(200), curve: Curve.EaseOut }, () => {
-                this.registerMode = !this.registerMode;
-                this.errorText = '';
+                this.switchMode();
               });
             })
         }

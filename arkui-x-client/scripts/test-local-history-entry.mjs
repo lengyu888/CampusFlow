@@ -95,8 +95,8 @@ function loginWithRoot(root, { configureSession = true } = {}) {
     async register() { requests.push(['register', this.base]); return response.promise; }
   }
   class RequestError extends Error {}
-  const LoginPage = new Function('CampusFlowApi', 'CampusFlowRequestError',
-    stripTypeScriptTypes(loginController) + '\nreturn LoginPage;')(Api, RequestError);
+  const LoginPage = new Function('CampusFlowApi', 'CampusFlowRequestError', 'Scroller',
+    stripTypeScriptTypes(loginController) + '\nreturn LoginPage;')(Api, RequestError, class {});
   const child = new LoginPage();
   child.baseUrl = root.baseUrl; child.email = restoredUser.email; child.password = 'synthetic-password';
   child.onBaseUrlChange = rootLoginCallback(root, 'onBaseUrlChange');

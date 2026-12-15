@@ -25,8 +25,8 @@ function fixture() {
   }
   // Execute the real child controller with the real URL normalizer. Parent
   // authority and delayed Prop delivery are covered in test-local-history-entry.
-  const Page = new Function('CampusFlowApi', 'CampusFlowRequestError', 'normalizeServiceBaseUrl',
-    stripTypeScriptTypes(controller) + '\nreturn LoginPage;')(Api, class extends Error {}, sessionHelpers.normalizeServiceBaseUrl);
+  const Page = new Function('CampusFlowApi', 'CampusFlowRequestError', 'normalizeServiceBaseUrl', 'Scroller',
+    stripTypeScriptTypes(controller) + '\nreturn LoginPage;')(Api, class extends Error {}, sessionHelpers.normalizeServiceBaseUrl, class {});
   const page = new Page();
   page.baseUrl = 'http://127.0.0.1:8001'; page.email = user.email; page.password = 'synthetic-password';
   page.onAuthenticated = (...args) => { accepted.push(args); };

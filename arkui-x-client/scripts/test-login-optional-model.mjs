@@ -11,14 +11,31 @@ const controller = source.slice(0, source.indexOf('\n  @Builder'))
 function fixture(response = async () => ({ user: { user_id: 'synthetic' }, access_token: 'test' })) {
   const calls = [], authenticated = [];
   class Api { async register(...args) { calls.push(args); return response(); } }
-  const Page = new Function('CampusFlowApi', 'CampusFlowRequestError',
-    stripTypeScriptTypes(controller) + ';return LoginPage;')(Api, class extends Error {});
+  class Scroller { scrollEdge(edge) { this.edge = edge; } }
+  const Page = new Function('CampusFlowApi', 'CampusFlowRequestError', 'Scroller', 'Edge',
+    stripTypeScriptTypes(controller) + ';return LoginPage;')(Api, class extends Error {}, Scroller, { Top: 'top' });
   const page = new Page();
   page.baseUrl = 'http://synthetic.invalid'; page.registerMode = true;
   page.email = 'student@example.invalid'; page.password = 'synthetic-password'; page.displayName = '同学';
   page.onAuthenticated = async (auth) => authenticated.push(auth);
   return { page, calls, authenticated };
 }
+
+test('switching login and registration reveals the first field without clearing the draft', () => {
+  const { page, calls } = fixture();
+  for (const expected of [false, true]) {
+    page.formScroller.edge = 'bottom';
+    page.errorText = 'previous error';
+    page.switchMode();
+    assert.equal(page.registerMode, expected);
+    assert.equal(page.formScroller.edge, 'top');
+    assert.equal(page.errorText, '');
+    assert.equal(page.displayName, '同学');
+    assert.equal(page.email, 'student@example.invalid');
+    assert.equal(page.baseUrl, 'http://synthetic.invalid');
+  }
+  assert.deepEqual(calls, []);
+});
 
 test('registration with omitted or whitespace-only model key authenticates normally', async () => {
   for (const key of ['', '   ']) {
