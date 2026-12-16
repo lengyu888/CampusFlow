@@ -2,7 +2,7 @@ import { TimetableEntry, ScheduleImportRow } from '../model/ApiModels';
 import { CampusFlowRequestError } from '../utils/AgentFeedback';
 import { CampusFlowApi } from '../services/CampusFlowApi';
 import { TimetableMaintenance, TimetableMaintenanceState, TimetableDraftSnapshot, timetableOperationId } from '../utils/TimetableMaintenance';
-import { TimetableFieldErrors, TimetableIssue, normalizeTimetableEntry, validateTimetableEntry, validateTimetableList, expandWeeklyEntry } from '../utils/OnboardingTimetable';
+import { TimetableFieldErrors, TimetableIssue, normalizeTimetableEntry, validateTimetableEntry, validateTimetableList, expandWeeklyEntry, timetableWarningSummary } from '../utils/OnboardingTimetable';
 import { DraftLease, DraftKey, DraftRecord, DraftSaveState, TimetableDraft, TimetableSubmission } from '../utils/DraftStore';
 import { localDrafts } from '../services/LocalDrafts';
 import { shanghaiDate } from '../utils/DailyAgenda';
@@ -264,7 +264,14 @@ export struct TimetablePage {
     return (this.view.latestEntries ?? []).slice(this.latestPage * 10, this.latestPage * 10 + 10)
       .map((entry: TimetableEntry, index: number): CourseRow => ({ index: this.latestPage * 10 + index, entry: entry }));
   }
-  private editable(): boolean { return this.recoverableDraft === null && this.controller !== null && this.controller.canEdit(); }
+  private editable(): boolean {
+    // Read both @State inputs before any short-circuit: ArkUI records an `if` condition's dependencies from the
+    // reads it actually performs, so returning early on a null controller would leave the save footer bound only
+    // to recoverableDraft and it would never appear after the timetable finishes loading (BUG-06).
+    const viewReady = this.view.phase !== 'loading';
+    const noRecovery = this.recoverableDraft === null;
+    return noRecovery && viewReady && this.controller !== null && this.controller.canEdit();
+  }
   private current(revision: number): boolean { return this.pageActive && this.active && this.requestRevision === revision; }
   private editorConnectionChanged(): void {
     this.editorGeneration++;
@@ -472,12 +479,17 @@ export struct TimetablePage {
     if (this.loading || !this.editable()) { return; }
     this.reviewOpen = false;
   }
+  private warningSummary(): TimetableIssue[] { return timetableWarningSummary(this.warnings); }
+  // Builders read live @State by field name: a by-value text parameter is captured at first render and would be
+  // written back whenever `loading` re-renders the input (same failure as the profile semester revert, BUG-10).
+  private formFieldText(field: string): string { return field === 'scheduleUrl' ? this.scheduleUrl : ''; }
+
   @Builder
-  private FormField(label: string, placeholder: string, value: string, error: string,
+  private FormField(label: string, placeholder: string, field: string, error: string,
     onChange: (value: string) => void, inputType: InputType = InputType.Normal) {
     Column({ space: 6 }) {
       Text(label).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).width('100%')
-      TextInput({ text: value, placeholder: placeholder }).type(inputType)
+      TextInput({ text: this.formFieldText(field), placeholder: placeholder }).type(inputType)
         .constraintSize({ minHeight: 50 }).fontSize(this.palette.bodySize).fontColor(this.palette.ink)
         .backgroundColor(this.palette.canvas).borderRadius(this.palette.controlRadius)
         .padding({ left: 12, right: 12 }).enabled(!this.loading && this.editable())
@@ -560,7 +572,7 @@ export struct TimetablePage {
     Column({ space: 16 }) {
       Text('导入课表').fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Bold)
         .fontColor(this.palette.ink).width('100%')
-      this.FormField('HDUHelp 课表订阅链接', '粘贴 HTTPS 课表订阅链接', this.scheduleUrl, '',
+      this.FormField('HDUHelp 课表订阅链接', '粘贴 HTTPS 课表订阅链接', 'scheduleUrl', '',
         (value: string) => this.updateScheduleUrl(value), InputType.Password)
       InfoDisclosure({ title: '订阅链接说明', message: '链接可能含私人凭据，仅用于本次预览。系统不会保存链接或自动同步。' })
       Button(this.loading && this.busyLabel === '正在读取课表预览…' ? '正在读取…' : '读取预览，不保存')
@@ -602,15 +614,15 @@ export struct TimetablePage {
       if (this.entries.length === 0) {
         FeedbackPanel({ kind: 'empty', title: '当前课表为空', message: '手动添加课程，或从订阅读取预览后加入；空课表保存需要明确确认。' })
       }
-      if (this.warnings.length > 0) {
+      if (this.warningSummary().length > 0) {
         Column({ space: 8 }) {
-          Text(`有 ${this.warnings.length} 处时间重叠，请核对`).fontSize(this.palette.bodySize)
+          Text(`有 ${this.warningSummary().length} 处时间重叠，请核对`).fontSize(this.palette.bodySize)
             .fontWeight(FontWeight.Medium).fontColor(this.palette.warning).width('100%')
-          ForEach(this.showAllWarnings ? this.warnings : this.warnings.slice(0, 5), (warning: TimetableIssue) => {
+          ForEach(this.showAllWarnings ? this.warningSummary() : this.warningSummary().slice(0, 5), (warning: TimetableIssue) => {
             Text(warning.message).fontSize(this.palette.metaSize).fontColor(this.palette.warning).width('100%')
           }, (_warning: TimetableIssue, index: number) => `warning-${this.draftRevision}-${index}`)
-          if (this.warnings.length > 5) {
-            Button(this.showAllWarnings ? '收起提示' : `查看全部 ${this.warnings.length} 处提示`)
+          if (this.warningSummary().length > 5) {
+            Button(this.showAllWarnings ? '收起提示' : `查看全部 ${this.warningSummary().length} 处提示`)
               .constraintSize({ minHeight: 48 }).fontSize(this.palette.metaSize).fontColor(this.palette.warning)
               .backgroundColor(Color.Transparent).onClick(() => this.showAllWarnings = !this.showAllWarnings)
           }

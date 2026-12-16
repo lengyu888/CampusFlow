@@ -1,6 +1,6 @@
 import { CampusFlowApi } from '../services/CampusFlowApi';
 import { MemoryItem, MemoryGoalMergeGroup } from '../model/MemoryModels';
-import { LongTermMemoryController, MemoryState, MemoryDraft, MemoryIssue, defaultMemoryState, memoryKeyLabel, memoryDisplayValue, memoryLifecycleLabel } from '../utils/LongTermMemory';
+import { LongTermMemoryController, MemoryState, MemoryDraft, MemoryIssue, defaultMemoryState, memoryKeyLabel, memoryDisplayValue, memoryLifecycleLabel, memoryCardKey } from '../utils/LongTermMemory';
 import { ThemePalette, themePalette } from '../theme/ThemePalette';
 import { FeedbackPanel } from './FeedbackPanel';
 import { InfoDisclosure } from './InfoDisclosure';
@@ -175,7 +175,9 @@ export struct LongTermMemoryPanel {
       if (this.state.snapshot !== null && this.items().length === 0) {
         Text('还没有长期记忆。可手动保存；开启后也可从后续对话中提炼。').fontSize(this.palette.bodySize).fontColor(this.palette.secondary).width('100%')
       }
-      ForEach(this.items(), (item: MemoryItem) => { this.MemoryCard(item) }, (item: MemoryItem) => item.memory_id)
+      // The key carries every displayed field: a key of memory_id alone lets ArkUI reuse the old card after an edit,
+      // so the card kept showing the previous value until restart (BUG-09).
+      ForEach(this.items(), (item: MemoryItem) => { this.MemoryCard(item) }, (item: MemoryItem) => memoryCardKey(item))
       Divider().color(this.palette.line).strokeWidth(0.5)
       Text(this.state.draft.memoryId.length > 0 ? '修改记忆' : '手动保存记忆').fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).width('100%')
       Flex({ wrap: FlexWrap.Wrap }) {

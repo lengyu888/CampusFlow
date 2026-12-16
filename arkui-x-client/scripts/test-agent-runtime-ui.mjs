@@ -493,3 +493,14 @@ test('refreshing a recovered prepared card cannot leave it executable after the 
   assert.equal(reliability.canConfirmAction(page.pendingActions[0]), false);
   assert.equal(calls.filter(call => call.name === 'startAgentRun').length, 1); assert.equal(saves.length, 0);
 });
+
+test('typing past one line expands the collapsed composer once; a user collapse is respected afterwards', async () => {
+  const { page } = await harness();
+  page.composerExpanded = false; page.changePrompt('短句'); assert.equal(page.composerExpanded, false);
+  page.changePrompt('P2未发送的测试内容请检查12345，继续在末尾输入更多文字'); assert.equal(page.composerExpanded, true, 'caret must stay visible');
+  page.composerExpanded = false; page.changePrompt('P2未发送的测试内容请检查12345，继续在末尾输入更多文字字');
+  assert.equal(page.composerExpanded, false, 'already-long text does not fight a manual collapse');
+  page.composerExpanded = true; page.changePrompt(''); assert.equal(page.composerExpanded, false, 'an emptied composer returns to one line');
+  const source = readFileSync(new URL('../entry/src/main/ets/pages/AgentPage.ets', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /\.maxLines\(this\.composerExpanded \? Number\.POSITIVE_INFINITY : 1\)/);
+});

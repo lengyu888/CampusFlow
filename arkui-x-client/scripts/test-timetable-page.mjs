@@ -255,3 +255,13 @@ test('UX07 all 500 diagnostic courses survive durable maintenance storage and co
   assert.equal(writes.length, 1); assert.deepEqual(writes[0][1], result.entries);
   assert.equal(f.notifications.length, 1);
 });
+
+test('editable reads view state even before the controller exists so the save footer re-renders after loading', async () => {
+  const { page } = await fixture(); addCourseForFooter(page); assert.equal(page.editable(), true); assert.equal(page.view.dirty, true);
+  const realView = page.view; const reads = [];
+  Object.defineProperty(page, 'view', { configurable: true, get: () => { reads.push('view'); return realView; } });
+  const controller = page.controller; page.controller = null;
+  assert.equal(page.editable(), false); assert.ok(reads.length > 0, 'a null controller must not short-circuit before view is read');
+  page.controller = controller; delete page.view; page.view = realView;
+});
+function addCourseForFooter(page) { page.newEntry(); page.editor = row('新课', '2026-10-22'); page.editorDirty = true; page.addEntry(); }

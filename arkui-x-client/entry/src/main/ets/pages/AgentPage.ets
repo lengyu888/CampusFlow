@@ -475,9 +475,15 @@ export struct AgentPage {
 
   private changePrompt(value: string, keepAnchor: boolean = false): void {
     if (!keepAnchor && this.prompt.length === 0 && value.length > 0) { this.draftAnchorDate = shanghaiDate(Date.now()); }
+    // Grow the collapsed composer once the text no longer fits one line, so the caret and new characters stay
+    // visible (BUG-12). Only the crossing expands it: a user who collapses a long draft again keeps it collapsed.
+    const neededRoom = this.composerNeedsRoom(this.prompt);
     this.prompt = value;
+    if (!neededRoom && this.composerNeedsRoom(value)) { this.composerExpanded = true; }
+    else if (value.length === 0) { this.composerExpanded = false; }
     this.stagePrompt();
   }
+  private composerNeedsRoom(value: string): boolean { return this.inputLength(value) > 24 || value.includes('\n'); }
 
   private stagePrompt(): boolean {
     const lease = this.draftLease;
@@ -561,7 +567,7 @@ export struct AgentPage {
       throw new Error('draft identity changed');
     }
     // The submitted revision remains durable until the terminal result. New typing creates a newer revision.
-    if (this.draftLocalRevision === localRevision && this.prompt.trim() === request.message) { this.prompt = ''; }
+    if (this.draftLocalRevision === localRevision && this.prompt.trim() === request.message) { this.prompt = ''; this.composerExpanded = false; }
   }
 
   private async recoverDraftRun(operation: DraftOperation): Promise<void> {
@@ -1227,7 +1233,7 @@ export struct AgentPage {
       this.displayedRunFailures = this.displayedRunFailures.concat([state.runId]);
       if (!this.restoredRunIds.includes(state.runId) && this.prompt.length === 0) {
         this.changePrompt(restoreDraft(this.prompt, original), true);
-        this.composerExpanded = this.inputLength(this.prompt) > 24 || this.prompt.includes('\n');
+        this.composerExpanded = this.composerNeedsRoom(this.prompt);
       }
       const messageId = this.appendMessage('feedback', state.message.length > 0 ? state.message : '这次运行未完成，已收到的片段保留供核对。',
         [], this.restoredRunIds.includes(state.runId) ? '' : original, state.errorCode || run?.error_code || 'RUN_STATE');
@@ -1953,7 +1959,7 @@ export struct AgentPage {
   private restoreFailedInput(message: ConversationEntry): void {
     if (!this.voiceActive || this.loading || this.prompt.length > 0 || message.failedPrompt.length === 0) { return; }
     this.changePrompt(restoreDraft(this.prompt, message.failedPrompt), true);
-    this.composerExpanded = this.inputLength(this.prompt) > 24 || this.prompt.includes('\n');
+    this.composerExpanded = this.composerNeedsRoom(this.prompt);
   }
 
   private requestDraftConversation(record: DraftRecord): void {
@@ -2991,7 +2997,9 @@ export struct AgentPage {
               minHeight: this.composerExpanded ? 92 : 48,
               maxHeight: this.composerExpanded ? (this.availableHeight < 500 ? 112 : 152) : 76
             })
-            .maxLines(this.composerExpanded ? Number.POSITIVE_INFINITY : 1)
+            // Collapsed still allows a few lines inside maxHeight so the field scrolls to the caret instead of
+            // hiding everything after the first line.
+            .maxLines(this.composerExpanded ? Number.POSITIVE_INFINITY : 3)
             .accessibilityText('输入问题或想做的事').enabled(!this.sessionLoading)
             .fontColor(this.palette.ink).placeholderColor(this.palette.muted)
             .backgroundColor(Color.Transparent)

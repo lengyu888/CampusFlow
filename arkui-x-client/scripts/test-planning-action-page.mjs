@@ -469,3 +469,19 @@ test('UX08 locked completion opens the original status record, but hidden callba
   await f.page.toggle(sampleTask());assert.deepEqual(opened,['task-a']);assert.deepEqual(started,[]);
   f.page.active=false;await f.page.toggle(sampleTask());assert.deepEqual(opened,['task-a']);assert.deepEqual(f.calls,[]);
 });
+
+test('opening a blank task form saves no recoverable draft, and clearing every field removes the old one', async () => {
+  const key = { kind: 'new-task', ownerId: 'main' };
+  const blank = await fixture();
+  blank.page.draftTaskDate = '2026-12-16'; blank.page.draftDateChoice = 'today';
+  blank.page.stageTaskDraft(); await blank.drafts.store.flush(blank.drafts.lease);
+  assert.equal(blank.drafts.store.read(blank.drafts.lease, key), undefined, 'a default date alone is not input');
+  const typed = await fixture();
+  typed.page.title = '交报告'; typed.page.stageTaskDraft(); await typed.drafts.store.flush(typed.drafts.lease);
+  assert.equal(typed.drafts.store.read(typed.drafts.lease, key).payload.title, '交报告');
+  typed.page.title = '   '; typed.page.stageTaskDraft(); await typed.drafts.store.flush(typed.drafts.lease);
+  assert.equal(typed.drafts.store.read(typed.drafts.lease, key), undefined, 'clearing the title removes the stale draft');
+  const durationOnly = await fixture();
+  durationOnly.page.durationText = '30'; durationOnly.page.stageTaskDraft(); await durationOnly.drafts.store.flush(durationOnly.drafts.lease);
+  assert.equal(durationOnly.drafts.store.read(durationOnly.drafts.lease, key).payload.durationText, '30', 'other real input still counts');
+});

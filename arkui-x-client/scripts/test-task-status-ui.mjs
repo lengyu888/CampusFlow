@@ -210,3 +210,10 @@ test('UX11 closing the operation panel or opening another focus record prevents 
  wait.reject(Error('ambiguous'));await running;assert.equal(f.page.taskStatusOpen,false);assert.equal(f.page.taskStatusState.items[0].phase,'unknown');assert.match(f.page.taskStatusBarLabel(),/待核对/);
  }
 });
+test('success receipt names its task and collapses after leaving the page, while unresolved results stay',async()=>{
+ const f=await fixture();await f.page.changeTaskStatus(statusTask());
+ assert.ok(f.page.taskStatusBarLabel().includes(`「${statusTask().title}」`));assert.equal(f.page.showsTaskStatusBar(),true);
+ f.page.collapseSettledReceipt();assert.equal(f.page.showsTaskStatusBar(),false,'leaving the page hides the old success receipt');
+ const unknown=await fixture({start:async()=>{throw Error('ambiguous')}});await unknown.page.changeTaskStatus(statusTask());
+ unknown.page.collapseSettledReceipt();assert.equal(unknown.page.showsTaskStatusBar(),true,'unresolved operations are never hidden');
+});

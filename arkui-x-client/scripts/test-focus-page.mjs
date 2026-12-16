@@ -169,3 +169,8 @@ test('successful receipt and cleanup messages are neutral while unknown and fail
 test('ended/detail views offer opt-in new recording instead of automatically repeating the start form',()=>{
  const p=panel({...emptyFocusState(),phase:'ready',record:focusRecord(uuid(20),{state:'ended'})});assert.equal(p.showStartCard(),false);p.startExpanded=true;assert.equal(p.showStartCard(),true);p.state.record=null;p.startExpanded=false;assert.equal(p.showStartCard(),true);p.state.activeRecord=focusRecord(uuid(22));assert.equal(p.showStartCard(),false);
 });
+test('a task already confirmed complete after focus is not submitted again',()=>{
+ const p=panel({...emptyFocusState(),phase:'ready',selectedRecordId:uuid(23),record:focusRecord(uuid(23),{task_id:'task-c',state:'ended',ended_at:new Date().toISOString()})});const calls=[];p.onCompleteTask=id=>calls.push(id);
+ p.completedTaskId='task-c';p.completeRequested();assert.deepEqual(calls,[]);
+ p.completedTaskId='other-task';p.completeRequested();assert.deepEqual(calls,['task-c']);
+});

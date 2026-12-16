@@ -236,6 +236,15 @@ export struct ProfilePage {
     return this.displayName !== saved.display_name || this.school !== (saved.school ?? '') ||
       this.campus !== (saved.campus ?? '') || this.semester !== (saved.semester ?? '');
   }
+  // Builders must read the live @State value: a by-value parameter is captured at first render, and when
+  // settingsBusy re-renders the TextInput it would put the old text back (BUG-10: semester reverted after save).
+  private fieldText(name: string): string {
+    if (name === 'displayName') { return this.displayName; }
+    if (name === 'school') { return this.school; }
+    if (name === 'campus') { return this.campus; }
+    if (name === 'semester') { return this.semester; }
+    return name === 'newApiKey' ? this.newApiKey : '';
+  }
   private sectionVisible(group: string): boolean {
     return this.section.length === 0 && !['connections', 'admin'].includes(group) ||
       this.section === 'account' && group === 'connections' || this.section === 'data' && group === 'admin';
@@ -747,10 +756,10 @@ export struct ProfilePage {
   }
 
   @Builder
-  private field(label: string, value: string, onChange: (value: string) => void, secure: boolean = false) {
+  private field(label: string, name: string, onChange: (value: string) => void, secure: boolean = false) {
     Column({ space: 6 }) {
       Text(label).fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
-      TextInput({ text: value }).type(secure ? InputType.Password : InputType.Normal)
+      TextInput({ text: this.fieldText(name) }).type(secure ? InputType.Password : InputType.Normal)
         .constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize).backgroundColor(this.palette.field).borderRadius(this.palette.controlRadius).enabled(!this.settingsBusy).onChange(onChange)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -983,10 +992,10 @@ export struct ProfilePage {
               if (this.accountDirty()) {
                 Text('有未保存修改').fontSize(this.palette.metaSize).fontColor(this.palette.warning).width('100%')
               }
-              this.field('昵称', this.displayName, (value) => this.displayName = value)
-              this.field('学校', this.school, (value) => this.school = value)
-              this.field('校区', this.campus, (value) => this.campus = value)
-              this.field('学期', this.semester, (value) => this.semester = value)
+              this.field('昵称', 'displayName', (value) => this.displayName = value)
+              this.field('学校', 'school', (value) => this.school = value)
+              this.field('校区', 'campus', (value) => this.campus = value)
+              this.field('学期', 'semester', (value) => this.semester = value)
               if (this.profileMessage.length > 0) {
                 FeedbackPanel({ kind: this.profileError ? 'error' : 'info', title: '账号资料', message: this.profileMessage })
               }
@@ -1045,7 +1054,7 @@ export struct ProfilePage {
             Column({ space: 16 }) {
               Text(this.newApiKey.length > 0 ? '新密钥尚未保存' : `当前密钥 ${this.user.api_key_hint ?? '未配置'}`)
                 .fontSize(this.palette.bodySize).fontColor(this.palette.secondary).width('100%')
-              this.field('新的 DeepSeek API Key', this.newApiKey, (value) => this.newApiKey = value, true)
+              this.field('新的 DeepSeek API Key', 'newApiKey', (value) => this.newApiKey = value, true)
               InfoDisclosure({ title: '密钥保存说明', message: '密钥仅发送到当前行简服务端，并加密保存。留空保留现有密钥。' })
               if (this.modelMessage.length > 0) {
                 FeedbackPanel({ kind: this.modelError ? 'error' : 'info', title: '模型配置', message: this.modelMessage })

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 const source = readFileSync(new URL('../entry/src/main/ets/utils/OnboardingTimetable.ets', import.meta.url), 'utf8')
   .replace(/^import \{ TimetableEntry \} from '\.\.\/model\/ApiModels';\r?\n/, '');
 const { normalizeTimetableEntry, validateTimetableEntry, validateTimetableList,
-  parseTimetablePreview, expandWeeklyEntry } = await import(
+  parseTimetablePreview, expandWeeklyEntry, timetableWarningSummary } = await import(
   `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)).toString('base64')}`);
 
 function entry(overrides = {}) {
@@ -226,4 +226,21 @@ test('expanded rows still require combined-draft duplicate and capacity validati
   assert.ok(duplicate.errors.some((issue) => issue.field === 'duplicate'));
   const existing = Array.from({ length: 499 }, (_, index) => entry({ title: `已有课程 ${index}` }));
   assert.equal(validateTimetableList(existing.concat(expanded.entries)).valid, false);
+});
+
+test('summary shows one overlapping pair once while rows keep their own warnings', () => {
+  const rows = [entry({ title: 'A', start_time: '14:00', end_time: '15:26' }),
+    entry({ title: 'B', start_time: '15:25', end_time: '16:00' })];
+  const result = validateTimetableList(rows);
+  assert.equal(result.warnings.length, 2, 'each row is still marked');
+  const summary = timetableWarningSummary(result.warnings);
+  assert.deepEqual(summary.map((item) => [item.index, item.relatedIndex]), [[0, 1]]);
+  const adjacent = validateTimetableList([entry({ start_time: '14:00', end_time: '15:25' }),
+    entry({ title: 'B', start_time: '15:25', end_time: '16:00' })]);
+  assert.equal(timetableWarningSummary(adjacent.warnings).length, 0, 'back-to-back lessons are not reported');
+  const chain = validateTimetableList([entry({ title: 'A', start_time: '08:00', end_time: '09:00' }),
+    entry({ title: 'B', start_time: '08:30', end_time: '09:30' }), entry({ title: 'C', start_time: '08:45', end_time: '10:00' })]);
+  assert.equal(timetableWarningSummary(chain.warnings).length, 2, 'distinct pairs are kept');
+  const source = [{ index: -1, relatedIndex: -1, field: 'source', message: '来源提示' }];
+  assert.deepEqual(timetableWarningSummary(source), source);
 });

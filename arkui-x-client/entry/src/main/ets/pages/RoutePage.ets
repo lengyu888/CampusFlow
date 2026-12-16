@@ -217,6 +217,11 @@ export struct RoutePage {
     }
   }
 
+  // 起终点行在 @Builder 内读取状态，而不是按值接收地点对象；按值传入时“交换”后文字不会刷新。
+  private endpointPlace(origin: boolean): CampusDataPlace | undefined {
+    return this.places[origin ? this.originIndex : this.destinationIndex];
+  }
+
   private placeLabel(place: CampusDataPlace | null | undefined): string {
     // The campus package keeps the familiar display label as the first alias.
     const alias = place?.aliases?.[0];
@@ -595,7 +600,7 @@ export struct RoutePage {
   }
 
   @Builder
-  private EndpointRow(place: CampusDataPlace | undefined, origin: boolean) {
+  private EndpointRow(origin: boolean) {
     Column({ space: 0 }) {
       Button({ type: ButtonType.Normal }) {
         Row({ space: 12 }) {
@@ -603,22 +608,22 @@ export struct RoutePage {
             .stroke(this.palette.accent).strokeWidth(2)
           Column({ space: 3 }) {
             Text(origin ? '起点' : '终点').fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
-            Text(this.placeLabel(place) || (origin ? '选择出发地点' : '选择到达地点'))
+            Text(this.placeLabel(this.endpointPlace(origin)) || (origin ? '选择出发地点' : '选择到达地点'))
               .fontSize(this.palette.bodySize + 2).fontWeight(FontWeight.Medium)
-              .fontColor(place === undefined ? this.palette.secondary : this.palette.ink)
+              .fontColor(this.endpointPlace(origin) === undefined ? this.palette.secondary : this.palette.ink)
               .width('100%').wordBreak(WordBreak.BREAK_WORD)
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           AppIcon({ name: 'chevron', iconSize: 19, color: this.palette.secondary })
         }.width('100%').padding({ top: 11, bottom: 11 })
       }.width('100%').constraintSize({ minHeight: 52 }).padding(0).backgroundColor(Color.Transparent)
-        .accessibilityText((origin ? '选择起点 ' : '选择终点 ') + this.placeLabel(place))
+        .accessibilityText((origin ? '选择起点 ' : '选择终点 ') + this.placeLabel(this.endpointPlace(origin)))
         .onClick(() => this.openEndpointList(origin))
-      if (place !== undefined) {
+      if (this.endpointPlace(origin) !== undefined) {
         Row({ space: 8 }) {
-          Text(this.savedEntryConflict(place) ? `名称需核对 · ${place.selection!.name}` : this.placeSelectionStatus(place))
-            .fontSize(this.palette.metaSize).fontColor(this.savedEntryConflict(place) ? this.palette.warning : this.palette.secondary)
+          Text(this.savedEntryConflict(this.endpointPlace(origin)) ? `名称需核对 · ${this.endpointPlace(origin)!.selection!.name}` : this.placeSelectionStatus(this.endpointPlace(origin)!))
+            .fontSize(this.palette.metaSize).fontColor(this.savedEntryConflict(this.endpointPlace(origin)) ? this.palette.warning : this.palette.secondary)
             .wordBreak(WordBreak.BREAK_WORD).layoutWeight(1)
-          Button(hasPlaceLocation(place) ? '换入口' : '确认入口', { type: ButtonType.Normal })
+          Button(hasPlaceLocation(this.endpointPlace(origin)!) ? '换入口' : '确认入口', { type: ButtonType.Normal })
             .fontSize(this.palette.metaSize).fontColor(this.palette.accent).backgroundColor(Color.Transparent)
             .padding({ left: 6, right: 2 }).constraintSize({ minHeight: 44 })
             .onClick(() => this.openPlacePicker(origin))
@@ -781,9 +786,9 @@ export struct RoutePage {
               this.getUIContext().animateTo({ duration: AppTheme.motion(200), curve: Curve.EaseOut }, () => this.swap());
             })
         }.width('100%')
-        this.EndpointRow(this.places[this.originIndex], true)
+        this.EndpointRow(true)
         Divider().color(this.palette.line).margin({ left: 24 })
-        this.EndpointRow(this.places[this.destinationIndex], false)
+        this.EndpointRow(false)
         if (this.routeActionLabel() === '按已保存入口规划') {
           Text('本次使用已保存的百度入口。').fontSize(this.palette.bodySize)
             .fontColor(this.palette.warning).width('100%').padding({ bottom: 4 })

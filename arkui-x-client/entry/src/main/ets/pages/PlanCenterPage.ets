@@ -261,9 +261,21 @@ export struct PlanCenterPage {
       allowDuringCourse: this.allowDuringCourse, originalText: this.captureOriginalText, durationText: this.durationText, anchorDate: this.draftAnchorDate || shanghaiDate(Date.now()), timezone: 'Asia/Shanghai' };
   }
 
+  // 默认日期不算输入：标题、时刻、时长、课内设置和原句都为空时，没有值得恢复的内容。
+  private taskDraftPristine(): boolean {
+    return this.title.trim().length === 0 && this.draftTaskTime.length === 0 && this.durationText.trim().length === 0 &&
+      !this.allowDuringCourse && this.captureOriginalText.length === 0;
+  }
+
   private stageTaskDraft(): void {
     const lease = this.draftLease;
     if (!this.draftReady || this.recoveredDraft !== null || lease === null || !localDrafts.valid(lease)) { return; }
+    if (this.taskDraftPristine()) {
+      // 打开空白表单（输入框初始化也会触发 onChange）不生成草稿；内容被清空时移除已暂存的旧草稿。
+      const existing = localDrafts.read(lease, { kind: 'new-task', ownerId: 'main' });
+      if (existing !== undefined) { localDrafts.remove(lease, { kind: 'new-task', ownerId: 'main' }, existing.localRevision).catch(() => {}); }
+      return;
+    }
     try { localDrafts.stage(lease, { kind: 'new-task', ownerId: 'main' }, this.taskDraftPayload()); }
     catch { this.draftMessage = '输入尚未保存到本机，请保留页面并重试。'; }
   }
@@ -1230,6 +1242,19 @@ export struct PlanCenterPage {
     return `${this.draftTaskDate} · ${this.draftTaskTime.length === 0 ? '全天' : this.draftTaskTime}`;
   }
 
+  // Builders read live @State by field name: a by-value text parameter is captured at first render and would be
+  // written back into the input whenever the builder re-renders (same failure as the profile semester revert, BUG-10).
+  private editFieldText(field: string): string {
+    if (field === 'editTaskTitle') { return this.editTaskTitle; }
+    if (field === 'editTaskStart') { return this.editTaskStart; }
+    if (field === 'editTaskEnd') { return this.editTaskEnd; }
+    if (field === 'editTaskLocation') { return this.editTaskLocation; }
+    if (field === 'editPlanTitle') { return this.editPlanTitle; }
+    if (field === 'editPlanDate') { return this.editPlanDate; }
+    if (field === 'queryFromDate') { return this.queryFromDate; }
+    if (field === 'queryToDate') { return this.queryToDate; }
+    return '';
+  }
   private reviewRequested(): void {
     if (this.active && !this.mutationBusy && !this.captureOnly) { this.onOpenReview('week', this.selectedDate); }
   }
@@ -1746,10 +1771,10 @@ export struct PlanCenterPage {
   }
 
   @Builder
-  private EditField(label: string, value: string, placeholder: string, change: (value: string) => void) {
+  private EditField(label: string, field: string, placeholder: string, change: (value: string) => void) {
     Column({ space: 8 }) {
       Text(label).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).width('100%')
-      TextInput({ text: value, placeholder: placeholder }).constraintSize({ minHeight: 48 }).width('100%').fontSize(this.palette.bodySize)
+      TextInput({ text: this.editFieldText(field), placeholder: placeholder }).constraintSize({ minHeight: 48 }).width('100%').fontSize(this.palette.bodySize)
         .fontColor(this.palette.ink).backgroundColor(this.palette.field).borderRadius(this.palette.controlRadius)
         .border({ width: 1, color: this.palette.outline }).onChange(change)
     }.width('100%')
@@ -1762,10 +1787,10 @@ export struct PlanCenterPage {
         Text('这份编辑已完成或已放弃，返回任务详情可重新编辑。').fontSize(this.palette.bodySize).fontColor(this.palette.quiet).width('100%')
       } else {
         InfoDisclosure({ title: '编辑说明', message: '时间使用北京时间。返回会保留草稿，预览会列出改动。' })
-        this.EditField('任务名称', this.editTaskTitle, '1–120 字', (value: string) => this.editTaskTitle = value)
-        this.EditField('开始时间', this.editTaskStart, '例如 2026-10-20 18:30，留空待安排', (value: string) => this.editTaskStart = value)
-        this.EditField('结束时间', this.editTaskEnd, '例如 2026-10-20 19:30，可留空', (value: string) => this.editTaskEnd = value)
-        this.EditField('地点', this.editTaskLocation, '可留空', (value: string) => this.editTaskLocation = value)
+        this.EditField('任务名称', 'editTaskTitle', '1–120 字', (value: string) => this.editTaskTitle = value)
+        this.EditField('开始时间', 'editTaskStart', '例如 2026-10-20 18:30，留空待安排', (value: string) => this.editTaskStart = value)
+        this.EditField('结束时间', 'editTaskEnd', '例如 2026-10-20 19:30，可留空', (value: string) => this.editTaskEnd = value)
+        this.EditField('地点', 'editTaskLocation', '可留空', (value: string) => this.editTaskLocation = value)
         this.CoursePermission(this.editTaskAllowDuringCourse, (value: boolean) => this.editTaskAllowDuringCourse = value)
         Button('预览任务更改').width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
           .fontColor(this.palette.onAccent).backgroundColor(this.palette.accent).borderRadius(this.palette.controlRadius)
@@ -1784,12 +1809,12 @@ export struct PlanCenterPage {
         Text('这份编辑已完成或已放弃，返回计划详情可重新编辑。').fontSize(this.palette.bodySize).fontColor(this.palette.quiet).width('100%')
       } else {
         InfoDisclosure({ title: '编辑说明', message: '只编辑计划信息。返回会保留草稿。' })
-        this.EditField('计划名称', this.editPlanTitle, '1–120 字', (value: string) => this.editPlanTitle = value)
+        this.EditField('计划名称', 'editPlanTitle', '1–120 字', (value: string) => this.editPlanTitle = value)
         Text('计划说明').fontSize(this.palette.bodySize).fontColor(this.palette.quiet).width('100%')
         TextArea({ text: this.editPlanSummary, placeholder: '最多 500 字，可留空' }).width('100%').constraintSize({ minHeight: 120 })
           .fontSize(this.palette.bodySize).fontColor(this.palette.ink).backgroundColor(this.palette.surface).borderRadius(this.palette.controlRadius)
           .onChange((value: string) => this.editPlanSummary = value)
-        this.EditField('截止日期', this.editPlanDate, 'YYYY-MM-DD，留空不设截止日', (value: string) => this.editPlanDate = value)
+        this.EditField('截止日期', 'editPlanDate', 'YYYY-MM-DD，留空不设截止日', (value: string) => this.editPlanDate = value)
         Button('预览计划更改').width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
           .fontColor(this.palette.onAccent).backgroundColor(this.palette.accent).borderRadius(this.palette.controlRadius)
           .enabled(!this.writesBlocked()).onClick(() => this.previewPlanEdit())
@@ -1883,8 +1908,8 @@ export struct PlanCenterPage {
         this.QueryDate('待定日期', 'undated') }.width('100%')
       if (this.query().dateMode === 'day') { Text(`所选日期 ${this.selectedDate} · 北京时间`).fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%') }
       if (this.query().dateMode === 'range') {
-        this.EditField('从哪一天', this.queryFromDate, 'YYYY-MM-DD', (value: string) => { this.queryFromDate = value; this.queryPage = 0; })
-        this.EditField('到哪一天（包含当天）', this.queryToDate, 'YYYY-MM-DD', (value: string) => { this.queryToDate = value; this.queryPage = 0; })
+        this.EditField('从哪一天', 'queryFromDate', 'YYYY-MM-DD', (value: string) => { this.queryFromDate = value; this.queryPage = 0; })
+        this.EditField('到哪一天（包含当天）', 'queryToDate', 'YYYY-MM-DD', (value: string) => { this.queryToDate = value; this.queryPage = 0; })
       }
       Row({ space: 8 }) {
         Button(this.querySort === 'schedule' ? '按安排时间 · 已选' : '按安排时间').layoutWeight(1).constraintSize({ minHeight: 48 })

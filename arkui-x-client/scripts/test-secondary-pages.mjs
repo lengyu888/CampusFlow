@@ -251,3 +251,12 @@ test('internal navigation does not clear an unknown settings result or send anot
 test('hidden profile ignores back events while top-level entry remains intact',()=>{
  const p=profileFixture().page;p.toggleGroup('learning');p.active=false;p.backRequested();assert.equal(p.section,'learning');p.active=true;p.backRequested();assert.equal(p.section,'');
 });
+
+test('account fields render the live draft so a successful semester save keeps the new value and is not dirty',async()=>{
+ const f=profileFixture({settings:(name,school,campus,semester)=>Promise.resolve({...user(),display_name:name,school,campus,semester})});
+ f.page.aboutToAppear();f.page.semester='第二学期';assert.equal(f.page.fieldText('semester'),'第二学期');assert.equal(f.page.accountDirty(),true);
+ await f.page.saveProfile();assert.equal(f.page.fieldText('semester'),'第二学期');assert.equal(f.page.accountDirty(),false);
+ assert.match(f.page.profileMessage,/已保存/);
+ const source=readFileSync(new URL('../entry/src/main/ets/pages/ProfilePage.ets',import.meta.url),'utf8');
+ assert.match(source,/TextInput\(\{ text: this\.fieldText\(name\) \}\)/);assert.doesNotMatch(source,/this\.field\('[^']+', this\./);
+});

@@ -1,7 +1,7 @@
 import { CampusDataSnapshot, CampusMapSummary, CampusPlaceImport, TimetableEntry, ScheduleImportRow, UserProfile, OnboardingSnapshot, OnboardingSaveReceipt } from '../model/ApiModels';
 import { CampusFlowApi } from '../services/CampusFlowApi';
 import { CampusFlowRequestError } from '../utils/AgentFeedback';
-import { TimetableFieldErrors, TimetableIssue, normalizeTimetableEntry, validateTimetableEntry, validateTimetableList, expandWeeklyEntry } from '../utils/OnboardingTimetable';
+import { TimetableFieldErrors, TimetableIssue, normalizeTimetableEntry, validateTimetableEntry, validateTimetableList, expandWeeklyEntry, timetableWarningSummary } from '../utils/OnboardingTimetable';
 import { DraftLease, DraftKey, DraftRecord, DraftSaveState, OnboardingDraft, OnboardingSubmission, DraftCampusPlace } from '../utils/DraftStore';
 import { localDrafts } from '../services/LocalDrafts';
 import { historyScope } from '../utils/LocalHistoryStore';
@@ -675,6 +675,14 @@ export struct OnboardingPage {
     finally { if (this.current(revision)) { this.loading = false; this.busyLabel = ''; } }
   }
 
+  private warningSummary(): TimetableIssue[] { return timetableWarningSummary(this.warnings); }
+
+  // Builders read live @State by field name: a by-value text parameter is captured at first render and would be
+  // written back whenever `loading` re-renders the input (same failure as the profile semester revert, BUG-10).
+  private formFieldText(field: string): string {
+    if (field === 'scheduleUrl') { return this.scheduleUrl; }
+    return field === 'semester' ? this.semester : '';
+  }
   @Builder
   private DraftRecovery() {
     if (this.recoverableDraft !== null) {
@@ -728,11 +736,11 @@ export struct OnboardingPage {
   }
 
   @Builder
-  private FormField(label: string, placeholder: string, value: string, error: string,
+  private FormField(label: string, placeholder: string, field: string, error: string,
     onChange: (value: string) => void, inputType: InputType = InputType.Normal) {
     Column({ space: 6 }) {
       Text(label).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).width('100%')
-      TextInput({ text: value, placeholder: placeholder }).type(inputType)
+      TextInput({ text: this.formFieldText(field), placeholder: placeholder }).type(inputType)
         .constraintSize({ minHeight: 50 }).fontSize(this.palette.bodySize).fontColor(this.palette.ink)
         .backgroundColor(this.palette.canvas).borderRadius(this.palette.controlRadius)
         .padding({ left: 12, right: 12 }).enabled(!this.loading && this.editable())
@@ -815,7 +823,7 @@ export struct OnboardingPage {
     Column({ space: 16 }) {
       Text('从订阅获取预览').fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Bold)
         .fontColor(this.palette.ink).width('100%')
-      this.FormField('HDUHelp 课表订阅链接', '粘贴 HTTPS 课表订阅链接', this.scheduleUrl, '',
+      this.FormField('HDUHelp 课表订阅链接', '粘贴 HTTPS 课表订阅链接', 'scheduleUrl', '',
         (value: string) => this.updateScheduleUrl(value), InputType.Password)
       InfoDisclosure({ title: '订阅链接如何使用', message: '链接可能含私人凭据，仅用于这次读取。之后可在校园的课表维护页管理订阅。' })
       Button(this.loading && this.busyLabel === '正在读取课表预览…' ? '正在读取…' : '读取预览，不保存')
@@ -858,15 +866,15 @@ export struct OnboardingPage {
         FeedbackPanel({ kind: 'empty', title: '先添加一门课程',
           message: '可以手动填写，也可从订阅读取预览。只有核对并确认后，课程才会保存到账号。' })
       }
-      if (this.warnings.length > 0) {
+      if (this.warningSummary().length > 0) {
         Column({ space: 8 }) {
-          Text(`有 ${this.warnings.length} 处时间重叠，请核对`).fontSize(this.palette.bodySize)
+          Text(`有 ${this.warningSummary().length} 处时间重叠，请核对`).fontSize(this.palette.bodySize)
             .fontWeight(FontWeight.Medium).fontColor(this.palette.warning).width('100%')
-          ForEach(this.showAllWarnings ? this.warnings : this.warnings.slice(0, 5), (warning: TimetableIssue) => {
+          ForEach(this.showAllWarnings ? this.warningSummary() : this.warningSummary().slice(0, 5), (warning: TimetableIssue) => {
             Text(warning.message).fontSize(this.palette.metaSize).fontColor(this.palette.warning).width('100%')
           }, (_warning: TimetableIssue, index: number) => `warning-${this.draftRevision}-${index}`)
-          if (this.warnings.length > 5) {
-            Button(this.showAllWarnings ? '收起提示' : `查看全部 ${this.warnings.length} 处提示`)
+          if (this.warningSummary().length > 5) {
+            Button(this.showAllWarnings ? '收起提示' : `查看全部 ${this.warningSummary().length} 处提示`)
               .constraintSize({ minHeight: 48 }).fontSize(this.palette.metaSize).fontColor(this.palette.warning)
               .backgroundColor(Color.Transparent).onClick(() => this.showAllWarnings = !this.showAllWarnings)
           }
@@ -910,7 +918,7 @@ export struct OnboardingPage {
               Text(this.campus)
                 .fontSize(this.palette.bodySize).fontColor(this.palette.quiet).width('100%')
               Divider().color(this.palette.line)
-              this.FormField('学期 *', '例如：2026-2027 第一学期', this.semester, '',
+              this.FormField('学期 *', '例如：2026-2027 第一学期', 'semester', '',
                 (value: string) => this.updateSemester(value))
               InfoDisclosure({ title: '首次配置需要什么？', message: '确认校园、学期和至少一门真实课程即可。可手动录入或订阅导入。模型和校园授权可稍后设置。' })
             }.width('100%').alignItems(HorizontalAlign.Start).padding(this.palette.cardInset)

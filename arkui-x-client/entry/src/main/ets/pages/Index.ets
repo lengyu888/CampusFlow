@@ -75,6 +75,8 @@ struct Index {
   @State private taskStatusState: TaskStatusState = { items: [], selectedId: '', lockedTaskIds: [], pendingCount: 0, message: '' };
   @State private taskStatusOpen: boolean = false;
   @State private taskStatusLabels: TaskStatusLabel[] = [];
+  // 已看过的成功回执：切换页面后收起，避免和之后其他操作的失败提示同时出现。
+  @State private dismissedReceiptId: string = '';
   private taskStatusViewRevision: number = 0;
   @State private pendingLogoutConfirm: boolean = false;
   @State private pendingServiceUrl: string = '';
@@ -88,6 +90,8 @@ struct Index {
   @State private focusCleanupBusy: boolean = false;
   @State private focusClearConfirm: boolean = false;
   @State private focusCompletingTask: boolean = false;
+  // 专注结束后已确认完成的任务：完成按钮据此改为“任务已完成”，不再等第二次点击才发现。
+  @State private focusCompletedTaskId: string = '';
   private focusTaskRequestRevision: number = 0;
   @State private reviewPageOpen: boolean = false;
   @State private reviewPeriod: ReviewPeriod = 'day';
@@ -248,7 +252,7 @@ struct Index {
   private resetFocus(): void {
     this.focusManager?.dispose(); this.focusManager = null;
     this.focusState = emptyFocusState(); this.focusPageOpen = false;
-    this.focusEntryTaskId = ''; this.focusEntryTitle = ''; this.focusCompletingTask = false;
+    this.focusEntryTaskId = ''; this.focusEntryTitle = ''; this.focusCompletingTask = false; this.focusCompletedTaskId = '';
     this.focusTaskRequestRevision++; this.focusClearConfirm = false;
   }
 
@@ -328,8 +332,15 @@ struct Index {
       const task = overview.tasks.find((item: PlanningTask) => item.task_id === taskId);
       if (task === undefined) { this.focusNotice = '原任务已不存在或暂不可读取；专注记录仍保留，本次没有标记完成。'; return; }
       if (this.taskStatusState.lockedTaskIds.includes(taskId)) { this.openTaskStatus(taskId); return; }
-      if (task.status === 'completed') { this.focusNotice = '最新任务已经完成，不重复提交，也不会把它恢复为未完成。'; return; }
+      if (task.status === 'completed') {
+        this.focusCompletedTaskId = taskId;
+        this.focusNotice = '最新任务已经完成，不重复提交，也不会把它恢复为未完成。'; return;
+      }
       await this.changeTaskStatus(task);
+      if (this.focusTaskRequestRevision === revision && this.authRevision === auth &&
+        this.taskStatusState.items.some((item: TaskStatusItem) => item.taskId === taskId && item.kind === 'complete' && item.phase === 'applied')) {
+        this.focusCompletedTaskId = taskId;
+      }
     } catch {
       if (this.authRevision === auth && this.focusTaskRequestRevision === revision) { this.focusNotice = '最新任务尚未核对成功，本次未提交完成状态；请重试。'; }
     } finally { if (this.authRevision === auth && this.focusTaskRequestRevision === revision) { this.focusCompletingTask = false; } }
@@ -416,9 +427,32 @@ struct Index {
     if (this.taskStatusState.message.length > 0) { return '状态操作有提示 · 打开核对'; }
     const items = this.taskStatusState.items;
     const latest = items.length > 0 ? items[items.length - 1] : null;
-    if (latest?.phase === 'applied') { return latest.kind === 'complete' ? '这次完成已保存 · 查看记录' : '这次恢复已保存 · 查看记录'; }
+    if (latest?.phase === 'applied') {
+      // 写明是哪项任务，避免被误读为当前页面其他操作（如新增倒数日）的结果。
+      const title = this.taskStatusLabels.find((item: TaskStatusLabel) => item.taskId === latest.taskId)?.title ?? '';
+      const subject = title.length > 0 ? `「${title.length > 12 ? title.substring(0, 12) + '…' : title}」` : '任务';
+      return latest.kind === 'complete' ? `${subject}完成已保存 · 查看记录` : `${subject}恢复已保存 · 查看记录`;
+    }
     if (latest?.phase === 'error' || items.length === 0 && this.taskStatusState.message.length > 0) { return '本次操作未完成 · 查看原因'; }
     return '查看完成与恢复记录';
+  }
+
+  private latestSettledReceiptId(): string {
+    const items = this.taskStatusState.items;
+    const latest = items.length > 0 ? items[items.length - 1] : null;
+    return this.taskStatusState.pendingCount === 0 && this.taskStatusState.message.length === 0 && latest !== null &&
+      latest.phase === 'applied' ? latest.operationId : '';
+  }
+
+  private collapseSettledReceipt(): void {
+    const id = this.latestSettledReceiptId();
+    if (id.length > 0) { this.dismissedReceiptId = id; }
+  }
+
+  private showsTaskStatusBar(): boolean {
+    if (this.taskStatusState.items.length === 0 && this.taskStatusState.message.length === 0) { return false; }
+    const id = this.latestSettledReceiptId();
+    return id.length === 0 || id !== this.dismissedReceiptId;
   }
 
   private closeTaskStatus(): void { this.taskStatusOpen = false; this.taskStatusViewRevision++; }
@@ -703,6 +737,7 @@ struct Index {
     this.navigation = next;
     this.activeTab = currentRoute(next);
     if (this.activeTab === previous) { return; }
+    this.collapseSettledReceipt();
     if (this.activeTab === 0) { this.homeRefresh++; }
     else if (this.activeTab === 2) { this.planRefresh++; }
     const duration = AppTheme.motion(180);
@@ -964,7 +999,7 @@ struct Index {
         .visibility(this.reviewPageOpen ? Visibility.Visible : Visibility.Hidden)
       if (this.focusPageOpen) {
         FocusPage({ state: this.focusState, active: this.voiceForeground && !this.taskStatusOpen,
-          taskId: this.focusEntryTaskId, taskTitle: this.focusEntryTitle, notice: this.focusNotice, completingTask: this.focusCompletingTask,
+          taskId: this.focusEntryTaskId, taskTitle: this.focusEntryTitle, notice: this.focusNotice, completingTask: this.focusCompletingTask, completedTaskId: this.focusCompletedTaskId,
           onBack: () => this.closeFocus(),
           onStart: (id: string, target: number | null, mode: 'online' | 'offline') => this.focusManager?.start(id, target, mode),
           onPause: () => this.focusManager?.pause(), onResume: () => this.focusManager?.resume(), onEnd: () => this.focusManager?.end(),
@@ -1075,7 +1110,7 @@ struct Index {
             .width('100%').constraintSize({ minHeight: 44 }).fontSize(this.palette.metaSize).fontColor(this.palette.accent)
             .backgroundColor(this.palette.surface).borderRadius(0).onClick(() => this.openFocus())
         }
-        if (!this.reviewPageOpen && !this.taskStatusOpen && (this.taskStatusState.items.length > 0 || this.taskStatusState.message.length > 0)) {
+        if (!this.reviewPageOpen && !this.taskStatusOpen && this.showsTaskStatusBar()) {
           Button(this.taskStatusBarLabel())
             .width('100%').constraintSize({ minHeight: 44 }).fontSize(this.palette.metaSize).fontColor(this.palette.accent)
             .backgroundColor(this.palette.surface).borderRadius(0).onClick(() => this.openTaskStatus())

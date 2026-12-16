@@ -129,6 +129,10 @@ export function memoryLifecycleLabel(item: MemoryItem): string {
   if (item.lifecycle_status === 'expired') { return '已过期'; }
   return item.lifecycle_status === 'active' ? '当前有效' : '已保存（时效未核对）';
 }
+export function memoryCardKey(item: MemoryItem): string {
+  return [item.memory_id, item.key, item.value, item.status, item.approval_status ?? '', item.lifecycle_status ?? '',
+    item.updated_at, item.source_excerpt, item.review_at ?? '', item.expires_at ?? ''].join('|');
+}
 export function memoryOperationId(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character: string) => {
     const random = Math.floor(Math.random() * 16); return (character === 'x' ? random : (random & 3) | 8).toString(16);

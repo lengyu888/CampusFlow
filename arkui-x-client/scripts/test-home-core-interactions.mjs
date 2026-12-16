@@ -349,3 +349,15 @@ test('focus entry uses an exact current task and a bounded honest shortcut list 
 });
 
 test('review entry uses exact campus today and is inert while hidden',()=>{const {page}=setup(),calls=[];page.active=true;page.onOpenReview=(...args)=>calls.push(args);page.reviewRequested();assert.deepEqual(calls,[['day','2026-10-19']]);page.active=false;page.reviewRequested();assert.equal(calls.length,1);});
+
+test('the clock switches at the class boundary minute, not up to 30 seconds later, and skips idle redraws', async () => {
+  const { page, clock } = setup();
+  clock.now = Date.parse('2026-10-19T10:59:01+08:00'); page.active = true; page.activityChanged();
+  assert.equal(clock.intervals.size, 1);
+  const tick = [...clock.intervals.values()][0];
+  const before = page.nowMs;
+  clock.now = Date.parse('2026-10-19T10:59:40+08:00'); tick();
+  assert.equal(page.nowMs, before, 'same minute: no redraw');
+  clock.now = Date.parse('2026-10-19T11:00:00.400+08:00'); tick();
+  assert.equal(page.nowMs, clock.now, 'the first tick after 11:00 updates the clock');
+});

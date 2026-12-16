@@ -91,13 +91,20 @@ export struct HomePage {
     if (this.clockTimer !== -1) { clearInterval(this.clockTimer); this.clockTimer = -1; }
   }
 
+  // 课程和待办都以整分钟起止：每秒检查一次，只在跨过整分钟时更新 nowMs，
+  // 上下课边界最多晚 1 秒切换（原来最多晚 30 秒），也不会每秒重绘页面。
+  private tickClock(): void {
+    const now = Date.now();
+    if (Math.floor(now / 60000) !== Math.floor(this.nowMs / 60000)) { this.nowMs = now; }
+  }
+
   private activityChanged(): void {
     this.stopClock();
     this.requestRevision++;
     this.loading = false;
     if (!this.active || !this.pageActive) { return; }
     this.nowMs = Date.now();
-    this.clockTimer = setInterval(() => { this.nowMs = Date.now(); }, 30000);
+    this.clockTimer = setInterval(() => this.tickClock(), 1000);
     this.loadToday();
   }
 

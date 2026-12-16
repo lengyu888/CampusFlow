@@ -42,6 +42,8 @@ export struct LoginPage {
 
   private switchMode(): void {
     this.registerMode = !this.registerMode;
+    // 登录与注册不共用密码：切换模式时清空，避免带着另一种模式里输入的掩码直接提交。
+    this.password = '';
     this.errorText = '';
     this.formScroller.scrollEdge(Edge.Top);
   }

@@ -20,6 +20,7 @@ export struct FocusPage {
   @Prop taskTitle: string = '';
   @Prop notice: string = '';
   @Prop completingTask: boolean = false;
+  @Prop completedTaskId: string = '';
   onBack: () => void = () => {};
   onStart: (taskId: string, targetMs: number | null, mode: 'online' | 'offline') => void = () => {};
   onPause: () => void = () => {};
@@ -181,7 +182,7 @@ export struct FocusPage {
   }
   private completeRequested(): void {
     const taskId = this.completionTaskId();
-    if (this.active && !this.completingTask && taskId.length > 0) { this.onCompleteTask(taskId); }
+    if (this.active && !this.completingTask && taskId.length > 0 && taskId !== this.completedTaskId) { this.onCompleteTask(taskId); }
   }
   private visibleIntervals(): FocusInterval[] { return this.state.intervals.slice(this.intervalPage * 20, this.intervalPage * 20 + 20); }
   private visibleGaps(): FocusGap[] { return this.state.unknownGaps.slice(this.gapPage * 20, this.gapPage * 20 + 20); }
@@ -279,10 +280,16 @@ export struct FocusPage {
   private CompletionStep() {
     if (this.completionTaskId().length > 0) {
       Column({ space: 10 }) {
-        Text('任务做完了吗？').fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).width('100%')
-        Button(this.completingTask ? '正在核对最新任务…' : '标记任务完成').width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
-          .fontColor(this.palette.onAccent).backgroundColor(this.palette.accent).borderRadius(this.palette.controlRadius)
-          .enabled(this.active && !this.completingTask).onClick(() => this.completeRequested())
+        if (this.completionTaskId() === this.completedTaskId) {
+          Text('任务已完成').fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Medium).fontColor(this.palette.success).width('100%')
+          Text('这次专注对应的任务已标记完成，不需要再次提交。').fontSize(this.palette.bodySize).fontColor(this.palette.secondary)
+            .width('100%').wordBreak(WordBreak.BREAK_WORD)
+        } else {
+          Text('任务做完了吗？').fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).width('100%')
+          Button(this.completingTask ? '正在核对最新任务…' : '标记任务完成').width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
+            .fontColor(this.palette.onAccent).backgroundColor(this.palette.accent).borderRadius(this.palette.controlRadius)
+            .enabled(this.active && !this.completingTask).onClick(() => this.completeRequested())
+        }
       }.width('100%').padding(16).alignItems(HorizontalAlign.Start).backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
     }
   }

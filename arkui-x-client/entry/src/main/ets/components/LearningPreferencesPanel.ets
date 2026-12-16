@@ -37,6 +37,12 @@ export struct LearningPreferencesPanel {
   }
   private activityChanged(): void { if (this.alive) { this.instance().setActive(this.active); } }
   private editable(): boolean { return this.controller !== null && this.controller.editable(); }
+  // Builders read live @State by field name: a by-value text parameter is captured at first render and would be
+  // written back into the input whenever the builder re-renders (same failure as the profile semester revert, BUG-10).
+  private draftText(field: string): string {
+    const draft = this.state.draft;
+    return field === 'session' ? draft.session : field === 'rest' ? draft.rest : field === 'daily' ? draft.daily : '';
+  }
   private busy(): boolean { return this.state.phase === 'loading' || this.state.phase === 'saving'; }
   private fieldError(field: string): string { return this.state.issues.find((item: PreferenceIssue) => item.field === field)?.message ?? ''; }
   private editField(field: string, value: string): void {
@@ -60,10 +66,10 @@ export struct LearningPreferencesPanel {
     return `${this.state.snapshot.enabled ? '已启用' : '未启用'} · ${this.state.dirty ? '有未保存草稿' : '只用于后续学习安排'}`;
   }
   @Builder
-  private NumberField(field: string, label: string, value: string, placeholder: string) {
+  private NumberField(field: string, label: string, placeholder: string) {
     Column({ space: 6 }) {
       Text(label).fontSize(this.palette.bodySize).fontColor(this.palette.ink).width('100%')
-      TextInput({ text: value, placeholder: placeholder }).type(InputType.Number).constraintSize({ minHeight: 48 })
+      TextInput({ text: this.draftText(field), placeholder: placeholder }).type(InputType.Number).constraintSize({ minHeight: 48 })
         .fontSize(this.palette.bodySize).backgroundColor(this.palette.field).borderRadius(this.palette.controlRadius)
         .enabled(this.editable()).onChange((text: string) => this.editField(field, text)).accessibilityText(label)
       if (this.fieldError(field).length > 0) { Text(this.fieldError(field)).fontSize(this.palette.metaSize).fontColor(this.palette.danger).width('100%') }
@@ -91,9 +97,9 @@ export struct LearningPreferencesPanel {
         }.width('100%').constraintSize({ minHeight: 48 })
         Divider().color(this.palette.line).strokeWidth(0.5)
         Text('学习节奏').fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).width('100%')
-        this.NumberField('session', '单次学习（分钟）', this.state.draft.session, '15–120')
-        this.NumberField('rest', '单次休息（分钟）', this.state.draft.rest, '0–30')
-        this.NumberField('daily', '每日学习（分钟）', this.state.draft.daily, '30–480')
+        this.NumberField('session', '单次学习（分钟）', '15–120')
+        this.NumberField('rest', '单次休息（分钟）', '0–30')
+        this.NumberField('daily', '每日学习（分钟）', '30–480')
         Text('偏好时段').fontSize(this.palette.bodySize).fontColor(this.palette.ink).width('100%')
         Flex({ wrap: FlexWrap.Wrap }) {
           ForEach(['any', 'morning', 'afternoon', 'evening'], (period: string) => {

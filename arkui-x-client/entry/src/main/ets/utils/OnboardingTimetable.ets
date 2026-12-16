@@ -199,6 +199,22 @@ export function validateTimetableList(entries: TimetableEntry[], allowEmpty: boo
   return { valid: errors.length === 0, entries: normalized, errors: errors, warnings: warnings };
 }
 
+// Summary lists show each overlapping pair once. Validation keeps one warning per row (so rows
+// can be marked individually); a mutual pair would otherwise read "第 1 项与第 2 项" and "第 2 项与第 1 项".
+export function timetableWarningSummary(warnings: TimetableIssue[]): TimetableIssue[] {
+  const seen: string[] = [];
+  const result: TimetableIssue[] = [];
+  for (const warning of warnings) {
+    if (warning.field === 'overlap' && warning.index >= 0 && warning.relatedIndex >= 0) {
+      const key = `${Math.min(warning.index, warning.relatedIndex)}-${Math.max(warning.index, warning.relatedIndex)}`;
+      if (seen.indexOf(key) >= 0) { continue; }
+      seen.push(key);
+    }
+    result.push(warning);
+  }
+  return result;
+}
+
 // Parse an API JSON projection without trusting its compile-time type. Callers may
 // replace the editable draft only when valid is true; failures return no candidate rows.
 export function parseTimetablePreview(json: string): TimetableValidation {

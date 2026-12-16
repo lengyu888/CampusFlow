@@ -6,7 +6,7 @@ import { test } from 'node:test';
 
 const read = name => readFileSync(new URL(`../entry/src/main/ets/utils/${name}.ets`, import.meta.url), 'utf8').replace(/^import [^\n]+;\r?\n/gm, '');
 const feedback = await import(`data:text/javascript;base64,${Buffer.from(stripTypes(read('AgentFeedback'))).toString('base64')}`);
-const names = ['LongTermMemoryController', 'defaultMemoryState', 'validMemorySnapshot', 'memoryDraftIssues', 'memoryOperationId', 'memoryKeyLabel', 'memoryDisplayValue', 'memoryLifecycleLabel'];
+const names = ['LongTermMemoryController', 'defaultMemoryState', 'validMemorySnapshot', 'memoryDraftIssues', 'memoryOperationId', 'memoryKeyLabel', 'memoryDisplayValue', 'memoryLifecycleLabel', 'memoryCardKey'];
 const api = new Function('CampusFlowRequestError', stripTypes(read('LongTermMemory')).replace(/^export /gm, '') + `\nreturn {${names.join(',')}};`)(feedback.CampusFlowRequestError);
 const stamp = '2026-11-29T08:00:00Z';
 const item = (extra = {}) => ({ memory_id: 'm1', key: 'session_minutes', value: '50', status: 'active', source_excerpt: '我通常学50分钟', source_session_id: 'session1', origin: 'auto', updated_at: stamp, ...extra });
@@ -303,4 +303,14 @@ test('memory panel resets private draft for account changes and silences dispose
   const f = panelFixture(); await tick(); f.page.editField('key', 'health'); f.page.editField('value', '敏感草稿');
   f.page.userId = 'b'; f.page.token = 'other'; f.page.connectionChanged(); await tick(); assert.equal(f.page.state.draft.value, ''); assert.equal(f.page.state.dirty, false);
   f.page.aboutToDisappear(); assert.equal(f.page.alive, false);
+});
+
+test('memory card key changes whenever a displayed field changes so an edited card is rebuilt', () => {
+  const before = item({ key: 'preferred_period', value: 'evening' });
+  assert.equal(api.memoryCardKey(before), api.memoryCardKey({ ...before }));
+  assert.notEqual(api.memoryCardKey(before), api.memoryCardKey({ ...before, value: 'morning' }), 'same memory_id with a new value must not reuse the old card');
+  assert.notEqual(api.memoryCardKey(before), api.memoryCardKey({ ...before, lifecycle_status: 'needs_review' }));
+  assert.notEqual(api.memoryCardKey(before), api.memoryCardKey({ ...before, updated_at: '2026-12-16T08:00:00Z' }));
+  const panel = readFileSync(new URL('../entry/src/main/ets/components/LongTermMemoryPanel.ets', import.meta.url), 'utf8');
+  assert.match(panel, /this\.MemoryCard\(item\) \}, \(item: MemoryItem\) => memoryCardKey\(item\)\)/);
 });
