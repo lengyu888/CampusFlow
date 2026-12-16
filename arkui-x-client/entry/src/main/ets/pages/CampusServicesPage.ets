@@ -68,6 +68,9 @@ export struct CampusServicesPage {
   @State private classroomEvidence: DataEvidence[] = [];
   @State private usageEvidence: DataEvidence[] = [];
   @State private classroomTotal: number = 0;
+  @State private classroomHasMore: boolean = false;
+  @State private classroomMoreLoading: boolean = false;
+  @State private classroomMoreError: string = '';
   @State private classroomLabel: string = '当前时段';
   @State private classroomLoading: boolean = true;
   @State private classroomError: CampusDataStatus | null = null;
@@ -114,6 +117,7 @@ export struct CampusServicesPage {
     this.electricityRevision++;
     this.campusRevision++;
     this.classroomLoading = false;
+    this.classroomMoreLoading = false;
     this.usageLoading = false;
     this.electricityLoading = false;
     this.campusInfoLoading = false;
@@ -225,6 +229,9 @@ export struct CampusServicesPage {
       this.classroomStatus = result.data_status ?? null;
       this.classroomResultKey = queryKey;
       this.classroomTotal = result.total;
+      this.classroomHasMore = result.has_more === true;
+      this.classroomMoreError = '';
+      this.classroomMoreLoading = false;
       this.classroomLabel = result.query_label;
       this.classroomLimit = 20;
     } catch (error) {
@@ -236,6 +243,48 @@ export struct CampusServicesPage {
     } finally {
       if (this.current(token, baseUrl) && revision === this.classroomRevision) { this.classroomLoading = false; }
     }
+  }
+
+  // 先展开已取回的教室；都展开后再按 offset 向服务端取下一页，而不是停在第一页的 30 间。
+  private async showMoreClassrooms(): Promise<void> {
+    if (this.classroomLimit < this.classrooms.length) { this.classroomLimit += 20; return; }
+    if (!this.classroomHasMore || this.classroomMoreLoading || this.classroomLoading) { return; }
+    if (!this.pageActive || !this.active || this.activeService !== 0) { return; }
+    const revision = this.classroomRevision;
+    const token = this.token;
+    const baseUrl = this.baseUrl;
+    const queryKey = this.classroomQueryKey();
+    this.classroomMoreLoading = true;
+    this.classroomMoreError = '';
+    try {
+      const result: ClassroomSearchResponse = await new CampusFlowApi(baseUrl, token)
+        .unusedClassrooms(this.buildingIds[this.selectedBuilding], this.periodSections(), this.classrooms.length);
+      if (!this.current(token, baseUrl) || revision !== this.classroomRevision || queryKey !== this.classroomQueryKey()) { return; }
+      const known: string[] = this.classrooms.map((room: ClassroomItem) => room.location_id);
+      const fresh = result.items.filter((room: ClassroomItem) => known.indexOf(room.location_id) < 0);
+      this.classrooms = this.classrooms.concat(fresh);
+      this.classroomTotal = result.total;
+      // 没有带来新教室时停止翻页，避免上游分页异常时反复请求同一页。
+      this.classroomHasMore = result.has_more === true && fresh.length > 0;
+      this.classroomLimit += 20;
+    } catch (error) {
+      if (this.current(token, baseUrl) && revision === this.classroomRevision) {
+        this.classroomMoreError = '暂时没能读取更多教室，已显示的结果仍然有效，可稍后重试。';
+      }
+    } finally {
+      if (revision === this.classroomRevision) { this.classroomMoreLoading = false; }
+    }
+  }
+
+  private moreClassroomsLabel(): string {
+    if (this.classroomMoreLoading) { return '正在读取更多教室…'; }
+    const shown = Math.min(this.classroomLimit, this.classrooms.length);
+    const remaining = Math.max(this.classrooms.length - shown, this.classroomTotal - shown);
+    return remaining > 0 ? `查看更多（还有 ${remaining} 间）` : '查看更多';
+  }
+
+  private canShowMoreClassrooms(): boolean {
+    return this.classroomLimit < this.classrooms.length || this.classroomHasMore;
   }
 
   private async loadUsage(room: ClassroomItem): Promise<void> {
@@ -550,11 +599,19 @@ export struct CampusServicesPage {
               }, (room: ClassroomItem) => room.location_id)
             }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius).clip(true)
           }
-          if (this.classroomLimit < this.classrooms.length) {
-            Button(`查看更多（还有 ${this.classrooms.length - this.classroomLimit} 间）`).constraintSize({ minHeight: 48 })
+          if (this.classrooms.length > 0) {
+            Text(`已显示 ${Math.min(this.classroomLimit, this.classrooms.length)} 间 · 共 ${Math.max(this.classroomTotal, this.classrooms.length)} 间`)
+              .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
+          }
+          if (this.canShowMoreClassrooms()) {
+            Button(this.moreClassroomsLabel()).constraintSize({ minHeight: 48 })
               .fontSize(this.palette.metaSize).fontColor(this.palette.accent).backgroundColor(this.palette.accentSoft)
-              .borderRadius(this.palette.controlRadius)
-              .onClick(() => this.classroomLimit += 20)
+              .borderRadius(this.palette.controlRadius).enabled(!this.classroomMoreLoading)
+              .onClick(() => { this.showMoreClassrooms(); })
+          }
+          if (this.classroomMoreError.length > 0) {
+            Text(this.classroomMoreError).fontSize(this.palette.metaSize).fontColor(this.palette.warning)
+              .width('100%').wordBreak(WordBreak.BREAK_WORD)
           }
         }
       }
@@ -790,6 +847,24 @@ export struct CampusServicesPage {
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
+  @Builder
+  private serviceScroll(index: number) {
+    Scroll(this.scrollers[index]) {
+      Column() {
+        if (index === 0) {
+          this.classroomView()
+        } else if (index === 1) {
+          this.electricityView()
+        } else if (index === 2) {
+          this.libraryView()
+        } else {
+          this.campusCardView()
+        }
+      }.width('100%').alignItems(HorizontalAlign.Start).justifyContent(FlexAlign.Start)
+        .padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: 12, bottom: 28 })
+    }.layoutWeight(1).width('100%').align(Alignment.TopStart)
+  }
+
   build() {
     Column() {
       AppPageHeader({ title: '校园服务', onBack: () => this.onBack() })
@@ -803,20 +878,16 @@ export struct CampusServicesPage {
         }.width('100%').padding(4).backgroundColor(this.palette.field).borderRadius(13)
       }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset, bottom: 8 })
 
-      Scroll(this.scrollers[this.activeService]) {
-        Column() {
-          if (this.activeService === 0) {
-            this.classroomView()
-          } else if (this.activeService === 1) {
-            this.electricityView()
-          } else if (this.activeService === 2) {
-            this.libraryView()
-          } else {
-            this.campusCardView()
-          }
-        }.width('100%').alignItems(HorizontalAlign.Start).justifyContent(FlexAlign.Start)
-          .padding({ left: this.palette.pageInset, right: this.palette.pageInset, top: 12, bottom: 28 })
-      }.layoutWeight(1).width('100%').align(Alignment.TopStart)
+      // 每个标签各用一个 Scroll 节点：切换标签时从该项的主内容顶部开始，不沿用上一页的滚动位置。
+      if (this.activeService === 0) {
+        this.serviceScroll(0)
+      } else if (this.activeService === 1) {
+        this.serviceScroll(1)
+      } else if (this.activeService === 2) {
+        this.serviceScroll(2)
+      } else {
+        this.serviceScroll(3)
+      }
     }.width('100%').height('100%').alignItems(HorizontalAlign.Start)
       .justifyContent(FlexAlign.Start).backgroundColor(this.palette.bg)
   }

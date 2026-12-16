@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -27,6 +28,34 @@ def building_name(building_id: str) -> str:
     return CLASSROOM_BUILDING_NAMES.get(building_id.lower(), f"教学楼 {building_id}")
 
 
+# 上游会把“校际选修课见通知”之类的非实体地点挂在 9999 等占位楼栋下，不能当作可去的空闲教室。
+_PLACEHOLDER_BUILDING = re.compile(r"9{3,}")
+_PLACEHOLDER_NAME_MARKERS = ("见通知",)
+_LOCATION_SIDE = re.compile(r"(?:楼|教)([南北])|([南北])楼")
+
+
+def is_placeholder_classroom(building_id: str, location_name: str) -> bool:
+    if _PLACEHOLDER_BUILDING.fullmatch(building_id.strip()):
+        return True
+    return any(marker in location_name for marker in _PLACEHOLDER_NAME_MARKERS)
+
+
+def classroom_building_label(building_id: str, location_name: str) -> str:
+    """楼栋显示名；楼栋编号与教室名里的南/北不一致时标明待核对，不替上游判断哪个正确。"""
+    label = building_name(building_id)
+    key = building_id.strip().lower()
+    if len(key) < 2 or key[-1] not in ("n", "s") or not key[:-1].isdigit():
+        return label
+    match = _LOCATION_SIDE.search(location_name)
+    if match is None:
+        return label
+    side = "n" if (match.group(1) or match.group(2)) == "北" else "s"
+    if side == key[-1]:
+        return label
+    base = CLASSROOM_BUILDING_NAMES.get(key[:-1], f"教学楼 {key[:-1]}")
+    return f"{base}（南北楼待核对）"
+
+
 def classroom_items(payload: Any) -> list[dict[str, Any]]:
     if not isinstance(payload, list):
         raise ValueError("invalid classroom response")
@@ -35,12 +64,15 @@ def classroom_items(payload: Any) -> list[dict[str, Any]]:
         if not isinstance(raw, dict) or not raw.get("locationID"):
             raise ValueError("invalid classroom item")
         building_id = str(raw.get("buildingID") or "")
+        location_name = str(raw.get("locationName") or "未知教室")
+        if is_placeholder_classroom(building_id, location_name):
+            continue
         result.append(
             {
                 "building_id": building_id,
-                "building_name": building_name(building_id),
+                "building_name": classroom_building_label(building_id, location_name),
                 "location_id": str(raw.get("locationID") or ""),
-                "location_name": str(raw.get("locationName") or "未知教室"),
+                "location_name": location_name,
                 "capacity": int(raw.get("capacity") or 0),
                 "self_study": bool(raw.get("selfStudy")),
                 "available": bool(raw.get("available", True)),

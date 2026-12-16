@@ -188,3 +188,36 @@ test('replacing the campus authorization clears old cards before the next load',
   await refresh;
   assert.deepEqual(page.displayedSections(), [newCard]);
 });
+
+test('free classrooms page past the first 30 with offset and stop when the server has no more', async () => {
+  const page30 = (start, count, hasMore) => ({ items: Array.from({ length: count }, (_, i) => ({ location_id: `r${start + i}`, location_name: `教室${start + i}` })),
+    total: 955, has_more: hasMore, query_label: '全部教学楼' });
+  const offsets = [];
+  const { page } = setup({ unusedClassrooms: async (_building, _sections, offset = 0) => {
+    offsets.push(offset); return offset === 0 ? page30(0, 30, true) : page30(offset, 30, offset < 60); } });
+  page.aboutToAppear(); await flush();
+  assert.equal(page.classrooms.length, 30); assert.equal(page.classroomLimit, 20); assert.equal(page.canShowMoreClassrooms(), true);
+  assert.equal(page.moreClassroomsLabel(), '查看更多（还有 935 间）');
+  await page.showMoreClassrooms();
+  assert.deepEqual(offsets, [0], 'cached rows are revealed before asking for another page');
+  assert.equal(page.classroomLimit, 40);
+  await page.showMoreClassrooms();
+  assert.deepEqual(offsets, [0, 30]); assert.equal(page.classrooms.length, 60); assert.equal(page.classroomLimit, 60);
+  await page.showMoreClassrooms();
+  assert.deepEqual(offsets, [0, 30, 60]); assert.equal(page.classrooms.length, 90); assert.equal(page.classroomHasMore, false);
+  assert.equal(page.canShowMoreClassrooms(), true, 'the last fetched rows can still be revealed');
+});
+
+test('a repeated upstream page stops paging instead of looping, and failures keep the shown rows', async () => {
+  let calls = 0;
+  const same = { items: [{ location_id: 'r0', location_name: '教室' }], total: 955, has_more: true, query_label: 'x' };
+  const { page, hooks } = setup({ unusedClassrooms: async () => { calls++; return same; } });
+  page.aboutToAppear(); await flush();
+  await page.showMoreClassrooms();
+  assert.equal(page.classrooms.length, 1); assert.equal(page.classroomHasMore, false); assert.equal(calls, 2);
+  hooks.unusedClassrooms = async () => { throw Error('offline'); };
+  page.classroomHasMore = true;
+  await page.showMoreClassrooms();
+  assert.equal(page.classrooms.length, 1); assert.match(page.classroomMoreError, /已显示的结果仍然有效/);
+  assert.equal(page.classroomMoreLoading, false);
+});

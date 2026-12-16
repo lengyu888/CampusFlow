@@ -646,8 +646,8 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
     await this.request<void>('/api/v1/hduhelp/connection', http.RequestMethod.DELETE, '{}');
   }
 
-  async unusedClassrooms(buildingId: string, sections: number[]): Promise<ClassroomSearchResponse> {
-    let query = `limit=30&building_id=${encodeURIComponent(buildingId)}`;
+  async unusedClassrooms(buildingId: string, sections: number[], offset: number = 0): Promise<ClassroomSearchResponse> {
+    let query = `limit=30&offset=${Math.max(0, Math.floor(offset))}&building_id=${encodeURIComponent(buildingId)}`;
     sections.forEach((section: number) => {
       query += `&section=${section}`;
     });
