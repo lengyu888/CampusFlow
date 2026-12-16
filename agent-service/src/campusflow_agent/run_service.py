@@ -9,24 +9,18 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import sqlite3
 import time
 from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
-from openai import (
-    APIConnectionError,
-    APIStatusError,
-    AuthenticationError,
-    BadRequestError,
-    RateLimitError,
-)
-
 from .agent import AgentBudgetExceeded, AgentConfigurationError, AgentService
 from .config import Settings
 from .memory_tools import MEMORY_TOOL_NAMES, memory_turn_context
 from .model_catalog import ModelCatalog
+from .model_errors import classify_model_error, log_model_failure
 from .run_budget import CURRENT_RUN_BUDGET, RunBudget
 from .schemas import (
     AgentRunRequest,
@@ -43,6 +37,8 @@ from .schemas import (
 from .session_service import FrozenSession, SessionError, SessionService
 from .store import CampusStore
 from .tool_presentation import present_tool_trace
+
+logger = logging.getLogger(__name__)
 
 ACTIVE = {"queued", "running"}
 
@@ -639,18 +635,13 @@ class RunService:
             self._finish(user_id, run_id, "failed", code=exc.code, message=exc.detail)
         except Exception as exc:
             code, message = "RUN_FAILED", "本次运行未完成，请核对服务与模型配置后再试。"
-            if isinstance(exc, AuthenticationError):
-                code = "MODEL_AUTH_INVALID"
-                message = "模型凭据无效，请核对个人配置或联系服务维护者。"
-            elif isinstance(exc, RateLimitError):
-                code, message = "MODEL_RATE_LIMITED", "模型请求过于频繁或额度不足，请稍后再试。"
-            elif isinstance(exc, BadRequestError):
-                code, message = (
-                    "MODEL_REQUEST_REJECTED",
-                    "模型服务未接受请求，请检查配置或调整输入。",
-                )
-            elif isinstance(exc, (APIConnectionError, APIStatusError)):
-                code, message = "MODEL_UNAVAILABLE", "模型服务暂时不可用，请稍后再试。"
+            failure = classify_model_error(exc)
+            if failure is not None:
+                code, message = failure.code, failure.message
+                log_model_failure("run", exc)
+            else:
+                # Unknown failures were previously silent; keep the traceback for operators.
+                logger.error("agent run failed: error=%s", type(exc).__name__, exc_info=exc)
             self._finish(
                 user_id,
                 run_id,

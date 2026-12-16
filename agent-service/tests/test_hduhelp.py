@@ -96,3 +96,30 @@ async def test_exchange_and_partial_resource_sync() -> None:
     assert requested["/hduhelp-neo/academic/library/reading"] == {"metric": "summary"}
     assert requested["/hduhelp-neo/academic/library/seat/reservations"] == {"limit": "20"}
     assert requested["/hduhelp-neo/subscription/sunrun/detail"] == {"start": "1", "end": "20"}
+
+
+async def test_sync_failures_are_logged_per_endpoint_without_tokens(caplog) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/academic/grade"):
+            return httpx.Response(200, json={"code": 50001, "msg": "教务系统维护中"})
+        if request.url.path.endswith("/academic/exam"):
+            raise httpx.ReadTimeout("slow", request=request)
+        if request.url.path.endswith("/library-booking/bookings"):
+            return httpx.Response(502, json={})
+        return httpx.Response(200, json={"code": 0, "data": {}})
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    service = HDUHelpService(Settings(app_env="test"), client)
+    caplog.set_level("WARNING", logger="campusflow_agent.hduhelp")
+    try:
+        result = await service.sync_resources("secret-access-token")
+    finally:
+        await client.aclose()
+
+    assert set(result.errors) == {"grades", "exams", "library_bookings"}
+    assert result.error_codes["exams"] == "HDUHELP_TIMEOUT"
+    logged = caplog.text
+    assert "path=/hduhelp-neo/academic/grade upstream_code=50001" in logged
+    assert "path=/hduhelp-neo/academic/exam error=timeout" in logged
+    assert "path=/hduhelp-neo/library-booking/bookings http_status=502" in logged
+    assert "secret-access-token" not in logged and "教务系统维护中" not in logged

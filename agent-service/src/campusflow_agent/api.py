@@ -17,9 +17,6 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from openai import APIConnectionError, APIStatusError, BadRequestError
-from openai import AuthenticationError as OpenAIAuthenticationError
-from openai import RateLimitError as OpenAIRateLimitError
 
 from .accounts import (
     AccountConflictError,
@@ -79,6 +76,7 @@ from .memory_service import MemoryService
 from .memory_store import MemoryStore
 from .memory_tools import CURRENT_MEMORY_TURN, MemoryTurn
 from .model_catalog import ModelCatalog
+from .model_errors import classify_model_error, log_model_failure
 from .replanning import ReplanError, ReplanningService
 from .review_schemas import ReviewSnapshot
 from .review_service import ReviewError, ReviewService
@@ -230,35 +228,11 @@ def _user_profile(user: UserRecord) -> UserProfile:
 
 
 def _deepseek_exception(exc: Exception) -> HTTPException:
-    if isinstance(exc, OpenAIAuthenticationError):
+    failure = classify_model_error(exc)
+    log_model_failure("http", exc)
+    if failure is not None:
         return CampusFlowError(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="所选模型的凭据无效、已失效或没有访问权限。",
-            code="MODEL_AUTH_INVALID",
-        )
-    if isinstance(exc, OpenAIRateLimitError):
-        return CampusFlowError(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="模型请求过于频繁或供应商额度不足，请稍后重试或联系服务维护者。",
-            code="MODEL_RATE_LIMITED",
-        )
-    if isinstance(exc, BadRequestError):
-        return CampusFlowError(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="模型服务拒绝了请求，请检查模型配置或输入内容。",
-            code="MODEL_REQUEST_REJECTED",
-        )
-    if isinstance(exc, APIConnectionError):
-        return CampusFlowError(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="暂时无法连接模型服务，请稍后重试或联系服务维护者。",
-            code="MODEL_UNAVAILABLE",
-        )
-    if isinstance(exc, APIStatusError):
-        return CampusFlowError(
-            status_code=status.HTTP_502_BAD_GATEWAY,
-            detail="模型服务暂时不可用，请稍后重试。",
-            code="MODEL_UNAVAILABLE",
+            status_code=failure.http_status, detail=failure.message, code=failure.code
         )
     return CampusFlowError(
         status_code=status.HTTP_502_BAD_GATEWAY,

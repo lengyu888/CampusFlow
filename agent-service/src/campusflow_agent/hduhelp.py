@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import hashlib
+import logging
 import secrets
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -12,6 +13,8 @@ from urllib.parse import urlencode
 import httpx
 
 from .config import Settings
+
+logger = logging.getLogger(__name__)
 
 
 class HDUHelpError(RuntimeError):
@@ -237,15 +240,20 @@ class HDUHelpService:
             status = exc.response.status_code
             code = {401: "HDUHELP_AUTH_INVALID", 403: "HDUHELP_FORBIDDEN"}.get(
                 status, "HDUHELP_UNAVAILABLE")
+            _log_upstream_failure(path, f"http_status={status}")
             raise HDUHelpError(f"HDUHelp API 返回 HTTP {status}。", code=code) from exc
         except httpx.TimeoutException as exc:
+            _log_upstream_failure(path, "error=timeout")
             raise HDUHelpError("HDUHelp API 请求超时。", code="HDUHELP_TIMEOUT") from exc
         except (httpx.HTTPError, ValueError) as exc:
+            _log_upstream_failure(path, f"error={type(exc).__name__}")
             raise HDUHelpError("无法连接或解析 HDUHelp API。") from exc
         if not isinstance(payload, dict):
+            _log_upstream_failure(path, "error=non_object_payload")
             raise HDUHelpError("HDUHelp API 返回了无效数据。")
         code = payload.get("code")
         if code not in (None, 0):
+            _log_upstream_failure(path, f"upstream_code={str(code)[:32]}")
             raise HDUHelpError("HDUHelp API 未返回可用结果。")
         return payload
 
@@ -273,3 +281,12 @@ class HDUHelpService:
             scopes=scopes,
             expires_at=datetime.now(UTC) + timedelta(seconds=max(60, expires_in)),
         )
+
+
+def _log_upstream_failure(path: str, detail: str) -> None:
+    """Log which HDUHelp endpoint failed and how, never tokens, query values or payload text.
+
+    Sync failures (grades, exams, library and Sunrun) were previously invisible on the
+    server, so a client report could not be matched against any log line.
+    """
+    logger.warning("hduhelp request failed: path=%s %s", path.split("?", 1)[0], detail)
