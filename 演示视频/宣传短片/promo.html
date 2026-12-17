@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>行简 CampusFlow 宣传短片</title>
+<!--
+  行简 CampusFlow 竖屏宣传短片（1080×1920，30fps，26 秒）。
+  画面全部由本页按时间 t 确定性绘制：render.mjs 逐帧调用 window.render(t) 截图，
+  make_audio.py 按同一套时间点合成音乐与音效。直接用浏览器打开本页会循环预览。
+  手机画面来自 docs/screenshots 的真实截图，插画来自 App 自带资源。
+-->
+<style>
+@font-face{font-family:SHS;font-weight:900;src:local('Source Han Sans SC Heavy'),local('SourceHanSansSC-Heavy')}
+@font-face{font-family:SHS;font-weight:700;src:local('Source Han Sans SC Bold'),local('SourceHanSansSC-Bold')}
+@font-face{font-family:SHS;font-weight:500;src:local('Source Han Sans SC Medium'),local('SourceHanSansSC-Medium')}
+@font-face{font-family:SHS;font-weight:400;src:local('Source Han Sans SC Regular'),local('SourceHanSansSC-Regular')}
+html,body{margin:0;padding:0;background:#111}
+#stage{position:relative;width:1080px;height:1920px;overflow:hidden;font-family:SHS,'PingFang SC','Hiragino Sans GB',sans-serif;transform-origin:0 0}
+.scene{position:absolute;left:0;top:0;width:1080px;height:1920px;overflow:hidden;visibility:hidden}
+.a{position:absolute;left:0;top:0}
+.blob{position:absolute;border-radius:50%;filter:blur(60px)}
+.row{position:absolute;left:0;width:1080px;display:flex;justify-content:center;align-items:center}
+.sub{font-weight:900;font-size:62px;letter-spacing:2px;gap:22px}
+.main{font-weight:900;font-size:118px;letter-spacing:4px;line-height:1.15}
+.hlwrap{position:relative;display:inline-block;padding:0 10px}
+.hl{position:absolute;left:-6px;bottom:10px;height:44%;border-radius:12px;transform:skewX(-12deg)}
+.txt{position:relative;-webkit-text-stroke:14px #fff;paint-order:stroke fill}
+.phone{position:absolute;transform-style:preserve-3d}
+.pbody{position:absolute;left:0;top:0;right:0;bottom:0;background:linear-gradient(150deg,#4a4e57 0%,#16171b 22%,#0c0d10 60%,#2a2c32 100%)}
+.pscreen{position:absolute;background-repeat:no-repeat;background-size:100% auto;overflow:hidden}
+.glare{position:absolute;left:0;top:0;right:0;bottom:0;background:linear-gradient(115deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,0) 28%,rgba(255,255,255,0) 70%,rgba(255,255,255,.08) 100%)}
+.island{position:absolute;background:#050506;border-radius:99px}
+.pop{position:absolute;background-repeat:no-repeat;transform-origin:50% 50%}
+.chip{position:absolute;display:flex;align-items:center;gap:16px;background:rgba(255,255,255,.88);border-radius:99px;font-weight:700;box-shadow:0 14px 30px rgba(20,60,50,.16)}
+.obj{position:absolute;background-size:contain;background-repeat:no-repeat;background-position:center;filter:drop-shadow(0 26px 30px rgba(40,50,40,.28))}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script>
+(() => {
+const W = 1080, H = 1920, FPS = 30, DURATION = 26;
+const ROOT = '../../';
+const IMG = {
+  today: ROOT + 'docs/screenshots/phone-today.jpg',
+  assistant: ROOT + 'docs/screenshots/phone-assistant.jpg',
+  plan: ROOT + 'docs/screenshots/phone-plan.jpg',
+  campus: ROOT + 'docs/screenshots/phone-campus.jpg',
+  desktop: ROOT + 'docs/screenshots/desktop-today.png',
+  map: ROOT + 'arkui-x-client/entry/src/main/resources/base/media/xj_campus_entry.png',
+  clip: ROOT + 'arkui-x-client/entry/src/main/resources/base/media/xj_course_entry.png',
+  book: ROOT + 'arkui-x-client/entry/src/main/resources/base/media/xj_focus_entry.png',
+};
+// 截图坐标系（1320×2856）中的卡片区域与圆角。
+const CROP = {
+  todayNext: { box: [72, 952, 1248, 1416], r: 46 },
+  asstUser: { box: [188, 600, 1248, 960], r: 46 },
+  asstReply: { box: [68, 1032, 1248, 1760], r: 0 },
+  planWeek: { box: [68, 612, 1248, 1192], r: 40 },
+  campusNav: { box: [68, 456, 1248, 760], r: 46 },
+  campusSrv: { box: [68, 968, 1248, 1408], r: 40 },
+};
+// 场景起点（秒），与 make_audio.py 的 SCENES 保持一致。
+const T = { hook: 0, today: 3.0, ai: 6.5, plan: 10.5, campus: 14.0, sync: 17.5, end: 21.0 };
+const WIPE_LEAD = 0.25, WIPE_LEN = 0.6;
+// 除开场外，每个场景的动画比场景起点提前 SCENE_LEAD 秒开始，条纹扫过时标题已在入场。
+const SCENE_LEAD = 0.2;
+
+// ---------- 缓动与工具 ----------
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const seg = (t, a, d) => clamp((t - a) / d);
+const lerp = (a, b, p) => a + (b - a) * p;
+const eOut = p => 1 - Math.pow(1 - p, 3);
+const eIn = p => p * p * p;
+const eInOut = p => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+const eBack = (p, s = 1.9) => { if (p <= 0) return 0; if (p >= 1) return 1; const c = s + 1; return 1 + c * Math.pow(p - 1, 3) + s * Math.pow(p - 1, 2); };
+// 落地弹跳：0→1，带两次衰减回弹。
+const eBounce = p => { if (p <= 0) return 0; if (p >= 1) return 1; const n = 7.5625, d = 2.75; if (p < 1 / d) return n * p * p; if (p < 2 / d) return n * (p -= 1.5 / d) * p + 0.75; if (p < 2.5 / d) return n * (p -= 2.25 / d) * p + 0.9375; return n * (p -= 2.625 / d) * p + 0.984375; };
+const px = v => v.toFixed(2) + 'px';
+
+function el(tag, parent, style, cls, html) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (style) Object.assign(e.style, style);
+  if (html != null) e.innerHTML = html;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function place(e, x, y, w, h) { e.style.left = px(x); e.style.top = px(y); if (w != null) e.style.width = px(w); if (h != null) e.style.height = px(h); return e; }
+
+const BRAND_BARS = '<rect x="256" y="224" width="134.4" height="576" rx="67.2"/><rect x="444.8" y="224" width="134.4" height="377.6" rx="67.2"/><rect x="633.6" y="422.4" width="134.4" height="377.6" rx="67.2"/>';
+const brandSvg = (size, radius = 288) => `<svg width="${size}" height="${size}" viewBox="0 0 1024 1024"><defs><linearGradient id="bg${size}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16A884"/><stop offset="1" stop-color="#0B8468"/></linearGradient></defs><rect width="1024" height="1024" rx="${radius}" fill="url(#bg${size})"/><g fill="#fff">${BRAND_BARS}</g></svg>`;
+const SPARK_PATH = 'M0,-1 C0.1,-0.16 0.16,-0.1 1,0 C0.16,0.1 0.1,0.16 0,1 C-0.1,0.16 -0.16,0.1 -1,0 C-0.16,-0.1 -0.1,-0.16 0,-1Z';
+let gradSeq = 0;
+function sparkleSvg(color = '#FFC83D') {
+  const id = 'sg' + (gradSeq++);
+  return `<svg viewBox="-1.1 -1.1 2.2 2.2" width="100%" height="100%"><defs><radialGradient id="${id}" cx="0.45" cy="0.4" r="0.7"><stop offset="0" stop-color="#FFF8D6"/><stop offset="0.45" stop-color="${color}"/><stop offset="1" stop-color="#F39A12"/></radialGradient></defs><path d="${SPARK_PATH}" fill="url(#${id})"/></svg>`;
+}
+function arrowSvg(dir, color) {
+  const flip = dir === 'left' ? 'scale(-1,1) translate(-56,0)' : '';
+  return `<svg width="56" height="40" viewBox="0 0 56 40"><g transform="${flip}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20 H40"/><path d="M28 8 L42 20 L28 32"/><path d="M6 8 L14 14" opacity=".55"/></g></svg>`;
+}
+
+// ---------- 通用部件 ----------
+function makeBackground(scene, colors, blobs) {
+  scene.style.background = `linear-gradient(165deg, ${colors[0]} 0%, ${colors[1]} 52%, ${colors[2]} 100%)`;
+  const list = blobs.map(b => {
+    const e = el('div', scene, { background: b.c, opacity: b.o ?? 0.7 }, 'blob');
+    place(e, b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
+    return { e, ...b };
+  });
+  const svg = el('div', scene, {}, 'a');
+  place(svg, 0, 0, W, H);
+  svg.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none">${(scene.dataset.curves || '').split('|').filter(Boolean).map(d => `<path d="${d}" stroke="rgba(255,255,255,.85)" stroke-width="5" stroke-dasharray="18 16" stroke-linecap="round"/>`).join('')}</svg>`;
+  const paths = svg.querySelectorAll('path');
+  return lt => {
+    list.forEach((b, i) => { const dx = Math.sin(lt * 0.6 + i * 2.1) * 26, dy = Math.cos(lt * 0.5 + i) * 20; b.e.style.transform = `translate(${px(dx)},${px(dy)})`; });
+    paths.forEach((p, i) => { p.style.strokeDashoffset = String(-lt * 46 * (i % 2 ? -1 : 1)); });
+  };
+}
+
+function makeSparkles(parent, specs) {
+  const items = specs.map(s => {
+    const e = el('div', parent, {}, 'a', sparkleSvg(s.c));
+    place(e, s.x - s.s / 2, s.y - s.s / 2, s.s, s.s);
+    return { e, ...s };
+  });
+  return lt => items.forEach((s, i) => {
+    const p = eBack(seg(lt, s.d ?? 0.3, 0.35), 2.6);
+    const tw = 0.82 + 0.18 * Math.sin(lt * 4.2 + i * 1.7);
+    s.e.style.opacity = String(clamp(p * 1.4));
+    s.e.style.transform = `scale(${(p * tw).toFixed(3)}) rotate(${(Math.sin(lt * 1.3 + i) * 14).toFixed(1)}deg)`;
+  });
+}
+
+function makeHeadline(scene, cfg) {
+  // cfg: {sub, main, y, color, hl, box?:{bg,color}}
+  const subRow = el('div', scene, { color: cfg.color, top: px(cfg.y) }, 'row sub',
+    `${arrowSvg('right', cfg.color)}<span class="txt" style="-webkit-text-stroke:10px #fff">${cfg.sub}</span>${arrowSvg('left', cfg.color)}`);
+  const mainRow = el('div', scene, { top: px(cfg.y + 92), color: cfg.color }, 'row main');
+  let hl = null, box = null;
+  if (cfg.box) {
+    box = el('div', mainRow, { background: cfg.box.bg, color: cfg.box.color, padding: '6px 44px 14px', borderRadius: '30px', boxShadow: '0 18px 0 rgba(0,0,0,.12), 0 30px 60px rgba(10,50,40,.25)' }, null, cfg.main);
+  } else {
+    const wrap = el('span', mainRow, {}, 'hlwrap');
+    hl = el('span', wrap, { background: cfg.hl }, 'hl');
+    el('span', wrap, {}, 'txt', cfg.main);
+  }
+  return (lt, dur) => {
+    const ps = eOut(seg(lt, 0.08, 0.32));
+    subRow.style.opacity = String(ps);
+    subRow.style.transform = `translateY(${px((1 - ps) * -40)})`;
+    const pm = seg(lt, 0.25, 0.42);
+    const sc = lerp(0.35, 1, eBack(pm, 2.4));
+    mainRow.style.opacity = String(clamp(pm * 3));
+    mainRow.style.transform = `scale(${sc.toFixed(4)}) rotate(${cfg.box ? -2 : 0}deg)`;
+    if (hl) hl.style.width = `calc(${(eOut(seg(lt, 0.6, 0.32)) * 100).toFixed(1)}% + 12px)`;
+    // 离场：转场前标题轻微淡出并模糊，模仿参考视频的过渡。
+    const pe = seg(lt, dur - 0.32, 0.3);
+    const blur = pe * 6;
+    [subRow, mainRow].forEach(r => { r.style.filter = blur > 0.01 ? `blur(${blur.toFixed(2)}px)` : 'none'; });
+    if (pe > 0) { subRow.style.opacity = String(ps * (1 - pe * 0.6)); mainRow.style.opacity = String(clamp(pm * 3) * (1 - pe * 0.6)); }
+  };
+}
+
+function makePhone(parent, img, w) {
+  const bez = w * 0.034, rad = w * 0.155;
+  const sw = w - 2 * bez, sh = sw * 2856 / 1320, h = sh + 2 * bez;
+  const wrap = el('div', parent, { perspective: '2600px', perspectiveOrigin: '50% 30%' }, 'a');
+  place(wrap, 0, 0, W, H);
+  const ph = el('div', wrap, { transformOrigin: '50% 40%' }, 'phone');
+  place(ph, 0, 0, w, h);
+  el('div', ph, { borderRadius: px(rad), boxShadow: `0 ${px(w * 0.07)} ${px(w * 0.16)} rgba(25,30,70,.38), inset 0 0 0 ${px(w * 0.006)} rgba(255,255,255,.25)` }, 'pbody');
+  const screen = el('div', ph, { backgroundImage: `url(${img})`, borderRadius: px(rad - bez), transform: 'translateZ(1px)' }, 'pscreen');
+  place(screen, bez, bez, sw, sh);
+  el('div', screen, {}, 'glare');
+  const island = el('div', ph, { transform: 'translateZ(2px)' }, 'island');
+  place(island, w / 2 - w * 0.13, bez + sw * 0.024, w * 0.26, w * 0.068);
+  return { wrap, ph, w, h, bez, sw, sh, k: sw / 1320, img, screen };
+}
+
+function makePop(phone, crop, opt = {}) {
+  const [x0, y0, x1, y1] = crop.box, k = phone.k;
+  const cw = (x1 - x0) * k, ch = (y1 - y0) * k, pad = (opt.pad || 0) * k;
+  const outer = el('div', phone.ph, { background: opt.pad ? '#fff' : 'transparent', borderRadius: px((opt.pad ? 44 : crop.r) * k) }, 'pop');
+  place(outer, phone.bez + x0 * k - pad, phone.bez + y0 * k - pad, cw + pad * 2, ch + pad * 2);
+  const inner = el('div', outer, {
+    backgroundImage: `url(${phone.img})`, backgroundSize: `${px(1320 * k)} auto`,
+    backgroundPosition: `${px(-x0 * k)} ${px(-y0 * k)}`, borderRadius: px(crop.r * k), position: 'absolute',
+  });
+  place(inner, pad, pad, cw, ch);
+  const lift = opt.lift ?? 1.3, dy = opt.dy ?? 0, dx = opt.dx ?? 0;
+  outer.style.opacity = '0';
+  return (lt, start) => {
+    const p = seg(lt, start, 0.42);
+    const pb = eBack(p, 2.2);
+    outer.style.opacity = p > 0 ? '1' : '0';
+    const z = 90 * eOut(p);
+    const s = lerp(1, lift, pb);
+    const fl = p >= 1 ? Math.sin((lt - start) * 2.4) * 6 : 0;
+    outer.style.transform = `translate3d(${px(dx * pb)},${px(dy * pb + fl)},${px(2 + z)}) scale(${s.toFixed(4)}) rotate(${((opt.rot || 0) * pb).toFixed(2)}deg)`;
+    const sh = eOut(p);
+    outer.style.boxShadow = `0 ${px(34 * sh)} ${px(70 * sh)} rgba(30,25,80,${(0.34 * sh).toFixed(3)}), 0 ${px(6 * sh)} ${px(14 * sh)} rgba(30,25,80,${(0.12 * sh).toFixed(3)})`;
+  };
+}
+
+function makeObj(parent, img, x, y, size, rot) {
+  const e = el('div', parent, { backgroundImage: `url(${img})` }, 'obj');
+  place(e, x, y, size, size);
+  return (lt, start) => {
+    const p = seg(lt, start, 0.45);
+    const s = eBack(p, 2.6);
+    const fl = Math.sin((lt - start) * 2.1) * 10;
+    e.style.opacity = String(clamp(p * 4));
+    e.style.transform = `translateY(${px((1 - eOut(p)) * 140 + fl)}) scale(${s.toFixed(3)}) rotate(${(rot + (1 - s) * -30 + Math.sin(lt * 1.7) * 2).toFixed(2)}deg)`;
+  };
+}
+
+function pinSvg() {
+  return `<svg viewBox="0 0 200 260" width="100%" height="100%"><defs>
+    <radialGradient id="pinG" cx="0.36" cy="0.3" r="0.8"><stop offset="0" stop-color="#3FD6AE"/><stop offset="0.45" stop-color="#11A07D"/><stop offset="1" stop-color="#06604B"/></radialGradient>
+    <linearGradient id="pinS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
+    <path d="M100 252 C80 214 22 160 22 100 A78 78 0 1 1 178 100 C178 160 120 214 100 252Z" fill="url(#pinG)"/>
+    <circle cx="100" cy="98" r="34" fill="#fff"/><circle cx="100" cy="98" r="15" fill="#0B8468"/>
+    <ellipse cx="70" cy="56" rx="22" ry="13" fill="url(#pinS)" transform="rotate(-30 70 56)"/></svg>`;
+}
+function makePin(parent, tipX, tipY, size) {
+  const w = size, h = size * 1.3;
+  const shadow = el('div', parent, { borderRadius: '50%', background: 'radial-gradient(closest-side, rgba(10,60,40,.38), rgba(10,60,40,0))' }, 'a');
+  place(shadow, tipX - w * 0.42, tipY - w * 0.12, w * 0.84, w * 0.24);
+  const ring = el('div', parent, { borderRadius: '50%', border: '6px solid rgba(11,132,104,.75)' }, 'a');
+  place(ring, tipX - w * 0.5, tipY - w * 0.16, w, w * 0.32);
+  const pin = el('div', parent, { transformOrigin: '50% 100%' }, 'a', pinSvg());
+  place(pin, tipX - w / 2, tipY - h, w, h);
+  return (lt, start) => {
+    const p = seg(lt, start, 0.55);
+    const fall = 1 - eBounce(p);
+    const squash = p > 0.33 && p < 0.5 ? 1 - Math.sin((p - 0.33) / 0.17 * Math.PI) * 0.12 : 1;
+    pin.style.opacity = p > 0 ? '1' : '0';
+    const hover = p >= 1 ? Math.sin((lt - start - 0.55) * 2.6) * 8 - 4 : 0;
+    pin.style.transform = `translateY(${px(-460 * fall + hover)}) scale(${(2 - squash).toFixed(3)}, ${squash.toFixed(3)})`;
+    shadow.style.opacity = String(clamp(p * 1.6) * 0.9);
+    shadow.style.transform = `scale(${lerp(0.4, 1, eOut(p)).toFixed(3)})`;
+    const pr = seg(lt, start + 0.2, 0.7);
+    ring.style.opacity = String(pr > 0 && pr < 1 ? (1 - pr) : 0);
+    ring.style.transform = `scale(${lerp(0.3, 1.7, eOut(pr)).toFixed(3)})`;
+  };
+}
+
+// ---------- 场景 ----------
+const stage = document.getElementById('stage');
+const scenes = [];
+function addScene(t0, t1, accent, build) {
+  const root = el('div', stage, { zIndex: String(scenes.length + 1) }, 'scene');
+  const lead = scenes.length ? SCENE_LEAD : 0;
+  const sc = { t0, t1, root, accent, lead, update: null };
+  sc.update = build(root, t1 - t0 + lead);
+  scenes.push(sc);
+}
+
+// 0 钩子：时间怎么排？
+addScene(T.hook, T.today, '#0B8468', (s, dur) => {
+  s.dataset.curves = 'M-40 520 C 200 420, 300 700, 560 600 S 980 420, 1140 560|M-60 1640 C 220 1540, 420 1800, 700 1700 S 1000 1560, 1140 1660';
+  const bg = makeBackground(s, ['#F2FFF5', '#CFF5DF', '#A9E8C9'], [
+    { x: 900, y: 260, r: 260, c: '#E4FFB8', o: 0.7 }, { x: 120, y: 1100, r: 300, c: '#B8F0E0', o: 0.6 }, { x: 980, y: 1500, r: 280, c: '#D6FFC9', o: 0.6 }]);
+  const map = el('div', s, { backgroundImage: `url(${IMG.map})` }, 'obj');
+  place(map, 110, 600, 860, 860);
+  const pin = makePin(s, 556, 900, 210);
+  const clip = makeObj(s, IMG.clip, 20, 1330, 430, -12);
+  const book = makeObj(s, IMG.book, 600, 1350, 470, 8);
+  const chip = el('div', s, { fontSize: '42px', color: '#0B3B2E', padding: '12px 32px 12px 14px' }, 'chip', `${brandSvg(64, 300)}<span>行简 CampusFlow</span>`);
+  place(chip, 0, 92); chip.style.left = '50%';
+  const head1 = el('div', s, { top: '196px', color: '#0B3B2E' }, 'row main', '<span class="txt" style="font-size:112px">课表、作业、复习</span>');
+  const boxRow = el('div', s, { top: '352px' }, 'row main');
+  el('div', boxRow, { background: '#0B3B2E', color: '#D8FF7E', padding: '4px 46px 16px', borderRadius: '30px', fontSize: '134px', boxShadow: '0 18px 0 rgba(0,0,0,.14), 0 34px 70px rgba(10,60,40,.3)' }, null, '时间怎么排？');
+  const ticks = el('div', s, {}, 'a', `<svg width="110" height="110" viewBox="0 0 110 110" fill="none" stroke="#FF6B3D" stroke-width="10" stroke-linecap="round"><path d="M20 70 L42 42"/><path d="M50 82 L88 64"/><path d="M40 30 L48 6"/></svg>`);
+  place(ticks, 935, 150, 110, 110);
+  const sp = makeSparkles(s, [{ x: 160, y: 640, s: 70, d: 0.3 }, { x: 930, y: 700, s: 92, d: 0.45 }, { x: 860, y: 1300, s: 56, d: 1.0 }, { x: 110, y: 1260, s: 48, d: 1.2 }, { x: 560, y: 1820, s: 64, d: 1.6 }]);
+  return lt => {
+    bg(lt);
+    const pc = eBack(seg(lt, 0.0, 0.38), 2.2);
+    chip.style.opacity = String(clamp(seg(lt, 0.0, 0.12)));
+    chip.style.transform = `translateX(-50%) scale(${pc.toFixed(3)})`;
+    const p1 = seg(lt, 0.12, 0.4);
+    head1.style.opacity = String(clamp(p1 * 3));
+    head1.style.transform = `scale(${lerp(0.4, 1, eBack(p1, 2.4)).toFixed(4)})`;
+    const p2 = seg(lt, 0.5, 0.42);
+    boxRow.style.opacity = String(clamp(p2 * 3));
+    boxRow.style.transform = `scale(${lerp(1.9, 1, eOut(p2)).toFixed(4)}) rotate(${lerp(-8, -2, eBack(p2, 2)).toFixed(2)}deg)`;
+    const pt = eBack(seg(lt, 0.8, 0.3), 3);
+    ticks.style.opacity = String(clamp(pt));
+    ticks.style.transform = `scale(${pt.toFixed(3)})`;
+    const pm = seg(lt, 0.0, 0.6);
+    map.style.opacity = String(clamp(pm * 2.5));
+    map.style.transform = `translateY(${px((1 - eOut(pm)) * 260 + Math.sin(lt * 1.8) * 8)}) scale(${lerp(0.72, 1, eBack(pm, 1.6)).toFixed(4)})`;
+    pin(lt, 0.85);
+    clip(lt, 1.3);
+    book(lt, 1.5);
+    sp(lt);
+    const pe = seg(lt, dur - 0.3, 0.28);
+    [head1, boxRow, chip].forEach(r => { r.style.filter = pe > 0 ? `blur(${(pe * 6).toFixed(2)}px)` : 'none'; });
+  };
+});
+
+// 场景模板：标题 + 倾斜手机 + 弹出卡片
+function featureScene(t0, t1, cfg) {
+  addScene(t0, t1, cfg.accent, (s, dur) => {
+    s.dataset.curves = cfg.curves;
+    const bg = makeBackground(s, cfg.bg, cfg.blobs);
+    const head = makeHeadline(s, { sub: cfg.sub, main: cfg.main, y: 120, color: cfg.ink, hl: cfg.hl });
+    const behind = cfg.behind ? cfg.behind(s) : null;
+    const phone = makePhone(s, cfg.img, 740);
+    const pops = (cfg.pops || []).map(p => ({ run: makePop(phone, CROP[p.crop], p), at: p.at }));
+    const extra = cfg.extra ? cfg.extra(s, phone) : null;
+    const sp = makeSparkles(s, cfg.sparks);
+    const baseX = (W - phone.w) / 2 + (cfg.phoneDx || 0), baseY = 600;
+    return lt => {
+      bg(lt);
+      head(lt, dur);
+      if (behind) behind(lt);
+      const pp = seg(lt, 0.12, 0.7);
+      const pe = eBack(pp, 1.5);
+      const fl = Math.sin(lt * 1.7) * 9;
+      const r = cfg.tilt;
+      phone.ph.style.left = px(baseX);
+      phone.ph.style.top = px(baseY);
+      phone.ph.style.opacity = String(clamp(pp * 4));
+      phone.ph.style.transform = `translateY(${px((1 - pe) * 1100 + fl)}) scale(${(1 + 0.04 * clamp(lt / dur)).toFixed(4)}) rotateX(${r[0]}deg) rotateY(${(r[1] + (1 - eOut(pp)) * 20).toFixed(2)}deg) rotateZ(${(r[2] + (1 - eOut(pp)) * 12).toFixed(2)}deg)`;
+      pops.forEach(p => p.run(lt, p.at));
+      if (extra) extra(lt);
+      sp(lt);
+    };
+  });
+}
+
+// 1 今日
+featureScene(T.today, T.ai, {
+  accent: '#7B61FF', ink: '#211B5C', hl: '#C7B8FF', img: IMG.today,
+  bg: ['#F5F2FF', '#E2DCFF', '#CFDDFF'],
+  blobs: [{ x: 950, y: 380, r: 260, c: '#FFFFFF', o: 0.55 }, { x: 90, y: 1250, r: 280, c: '#D9C9FF', o: 0.7 }],
+  curves: 'M-40 470 C 240 380, 380 600, 620 520 S 980 360, 1140 470|M-40 1400 C 240 1300, 420 1560, 760 1470 S 1020 1340, 1140 1420',
+  sub: '打开行简', main: '下节课一眼看到', tilt: [6, -12, -4],
+  pops: [{ crop: 'todayNext', at: 1.1, lift: 1.32, dy: -40 }],
+  extra: (s, phone) => makeObjAt(s, IMG.book, -40, 1450, 440, -14, 1.7),
+  sparks: [{ x: 960, y: 610, s: 84, d: 0.5 }, { x: 110, y: 700, s: 58, d: 0.7 }, { x: 990, y: 1260, s: 52, d: 1.4 }, { x: 70, y: 1180, s: 40, d: 1.6 }],
+});
+
+// 2 AI 助手
+featureScene(T.ai, T.plan, {
+  accent: '#1677FF', ink: '#0B2A4E', hl: '#9ED4FF', img: IMG.assistant,
+  bg: ['#EEFAFF', '#D3EEFF', '#BFE2FF'],
+  blobs: [{ x: 140, y: 360, r: 250, c: '#FFFFFF', o: 0.55 }, { x: 980, y: 1300, r: 300, c: '#B7F0F4', o: 0.65 }],
+  curves: 'M-40 560 C 260 440, 420 690, 700 580 S 1000 470, 1140 540|M-40 1560 C 300 1460, 440 1700, 760 1610 S 1020 1500, 1140 1580',
+  sub: '一句话交给 AI', main: '复习时间帮你排', tilt: [6, 12, 4],
+  pops: [{ crop: 'asstUser', at: 1.05, lift: 1.28, dx: 20, dy: -30 }, { crop: 'asstReply', at: 2.25, lift: 1.24, pad: 40, dy: 10 }],
+  extra: (s, phone) => typingDots(phone, 1.6, 2.3),
+  sparks: [{ x: 120, y: 620, s: 80, d: 0.5 }, { x: 980, y: 660, s: 54, d: 0.7 }, { x: 1000, y: 1150, s: 74, d: 2.3 }, { x: 70, y: 1500, s: 56, d: 2.4 }],
+});
+
+// 3 计划
+featureScene(T.plan, T.campus, {
+  accent: '#FF8A2A', ink: '#4A2306', hl: '#FFC98E', img: IMG.plan,
+  bg: ['#FFF8EC', '#FFE6C8', '#FFD3B4'],
+  blobs: [{ x: 940, y: 320, r: 260, c: '#FFFFFF', o: 0.55 }, { x: 120, y: 1300, r: 300, c: '#FFE0A8', o: 0.7 }],
+  curves: 'M-40 500 C 280 400, 420 650, 680 560 S 1000 420, 1140 510|M-40 1500 C 280 1420, 460 1660, 760 1560 S 1020 1440, 1140 1520',
+  sub: '课程和待办', main: '一周日程全看清', tilt: [6, -12, -4],
+  pops: [{ crop: 'planWeek', at: 1.05, lift: 1.3, dy: -30 }],
+  extra: (s, phone) => { const o = makeObjAt(s, IMG.clip, -40, 1530, 360, -10, 1.6); const c = checkTap(phone, 1109, 2097, 2.15); return lt => { o(lt); c(lt); }; },
+  sparks: [{ x: 970, y: 640, s: 80, d: 0.5 }, { x: 100, y: 740, s: 54, d: 0.7 }, { x: 80, y: 1320, s: 66, d: 1.5 }, { x: 1010, y: 1260, s: 44, d: 1.7 }],
+});
+
+// 4 校园
+featureScene(T.campus, T.sync, {
+  accent: '#0B8468', ink: '#0B3B2E', hl: '#93E6B9', img: IMG.campus,
+  bg: ['#F1FFF4', '#D2F5DE', '#B6EBD3'],
+  blobs: [{ x: 120, y: 330, r: 240, c: '#FFFFFF', o: 0.55 }, { x: 960, y: 1300, r: 300, c: '#D3FFC4', o: 0.7 }],
+  curves: 'M-40 540 C 260 450, 400 680, 680 580 S 1000 440, 1140 520|M-40 1620 C 280 1520, 460 1760, 760 1660 S 1020 1540, 1140 1620',
+  sub: '杭电校园服务', main: '校园导航随手查', tilt: [6, 12, 4],
+  pops: [{ crop: 'campusNav', at: 1.05, lift: 1.3, dy: -30 }, { crop: 'campusSrv', at: 2.05, lift: 1.22, dy: 20 }],
+  extra: s => { const o = makeObjAt(s, IMG.map, 690, 1500, 400, 8, 1.55); const p = makePin(s, 885, 1650, 120); return lt => { o(lt); p(lt, 1.75); }; },
+  sparks: [{ x: 960, y: 620, s: 80, d: 0.5 }, { x: 110, y: 700, s: 52, d: 0.7 }, { x: 1000, y: 1500, s: 64, d: 2.1 }, { x: 330, y: 1380, s: 42, d: 1.9 }],
+});
+
+function makeObjAt(s, img, x, y, size, rot, at) { const run = makeObj(s, img, x, y, size, rot); return lt => run(lt, at); }
+
+function typingDots(phone, start, end) {
+  const k = phone.k;
+  const b = el('div', phone.ph, { background: '#fff', borderRadius: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px', boxShadow: '0 20px 40px rgba(20,40,90,.25)' }, 'pop');
+  place(b, phone.bez + 68 * k, phone.bez + 1060 * k, 230, 96);
+  const dots = [0, 1, 2].map(() => el('div', b, { width: '22px', height: '22px', borderRadius: '50%', background: '#1677FF' }));
+  return lt => {
+    const pin = eBack(seg(lt, start, 0.3), 2.4), pout = seg(lt, end - 0.05, 0.12);
+    b.style.opacity = String(clamp(pin * 3) * (1 - pout));
+    b.style.transform = `translate3d(0,0,80px) scale(${(pin * (1 - pout * 0.4)).toFixed(3)})`;
+    dots.forEach((d, i) => { const ph = Math.sin((lt - start) * 11 - i * 0.9); d.style.transform = `translateY(${px(-Math.max(0, ph) * 14)})`; d.style.opacity = String(0.45 + 0.55 * Math.max(0, ph)); });
+  };
+}
+
+function checkTap(phone, cx, cy, at) {
+  const k = phone.k, r = 40 * k;
+  const ring = el('div', phone.ph, { borderRadius: '50%', border: '5px solid rgba(22,119,255,.7)', transform: 'translateZ(3px)' }, 'a');
+  place(ring, phone.bez + cx * k - r * 2, phone.bez + cy * k - r * 2, r * 4, r * 4);
+  const dot = el('div', phone.ph, { borderRadius: '50%', background: '#1677FF', display: 'flex', alignItems: 'center', justifyContent: 'center' }, 'a',
+    `<svg width="70%" height="70%" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 L10 17 L19 7.5"/></svg>`);
+  place(dot, phone.bez + cx * k - r, phone.bez + cy * k - r, r * 2, r * 2);
+  const path = dot.querySelector('path');
+  path.style.strokeDasharray = '24';
+  return lt => {
+    const pr = seg(lt, at, 0.5);
+    ring.style.opacity = String(pr > 0 && pr < 1 ? 1 - pr : 0);
+    ring.style.transform = `translateZ(3px) scale(${lerp(0.3, 1.2, eOut(pr)).toFixed(3)})`;
+    const pd = seg(lt, at + 0.05, 0.3);
+    dot.style.opacity = pd > 0 ? '1' : '0';
+    dot.style.transform = `translateZ(3px) scale(${eBack(pd, 3).toFixed(3)})`;
+    path.style.strokeDashoffset = String(24 * (1 - eOut(seg(lt, at + 0.15, 0.3))));
+  };
+}
+
+// 5 跨端同步
+addScene(T.sync, T.end, '#4F7BFF', (s, dur) => {
+  s.dataset.curves = 'M-40 520 C 260 420, 420 660, 700 560 S 1000 430, 1140 510|M-40 1700 C 300 1600, 460 1820, 760 1740 S 1020 1620, 1140 1690';
+  const bg = makeBackground(s, ['#F3F6FF', '#DDE7FF', '#E8DDFF'], [
+    { x: 940, y: 360, r: 260, c: '#FFFFFF', o: 0.6 }, { x: 120, y: 1250, r: 300, c: '#CFE0FF', o: 0.7 }]);
+  const head = makeHeadline(s, { sub: '手机电脑都能用', main: '数据多端同步', y: 120, color: '#14215A', hl: '#B8CBFF' });
+  // 笔记本
+  const lap = el('div', s, { perspective: '2400px' }, 'a'); place(lap, 0, 0, W, H);
+  const lapIn = el('div', lap, { transformOrigin: '50% 100%' }, 'a'); place(lapIn, 70, 600, 940, 620);
+  const lid = el('div', lapIn, { borderRadius: '28px', background: 'linear-gradient(160deg,#3b3e46,#111216 40%,#202227)', boxShadow: '0 40px 90px rgba(30,40,90,.35)' }, 'a'); place(lid, 0, 0, 940, 590);
+  const scr = el('div', lid, { backgroundImage: `url(${IMG.desktop})`, backgroundSize: '100% 100%', borderRadius: '10px' }, 'a'); place(scr, 20, 20, 900, 545);
+  el('div', scr, {}, 'glare');
+  const base = el('div', lapIn, { background: 'linear-gradient(180deg,#E9ECF2,#B9BFCB)', borderRadius: '0 0 40px 40px', boxShadow: '0 20px 40px rgba(30,40,90,.25)' }, 'a'); place(base, -50, 588, 1040, 34);
+  el('div', base, { background: '#A3A9B6', borderRadius: '0 0 14px 14px' }, 'a').style.cssText += 'left:440px;top:0;width:160px;height:12px';
+  // 手机
+  const phone = makePhone(s, IMG.today, 360);
+  // 两台设备之间的同步圆标与扩散波纹
+  const rings = [0, 1, 2].map(() => { const r = el('div', s, { borderRadius: '50%', border: '6px solid rgba(22,119,255,.55)' }, 'a'); place(r, 495, 1075, 150, 150); return r; });
+  const disc = el('div', s, { borderRadius: '50%', background: '#fff', boxShadow: '0 18px 40px rgba(30,50,120,.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }, 'a',
+    '<svg width="84" height="84" viewBox="0 0 24 24" fill="none" stroke="#1677FF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9"/><path d="M5 3v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9"/><path d="M19 21v-4h-4"/></svg>');
+  place(disc, 495, 1075, 150, 150);
+  const discIcon = disc.querySelector('svg');
+  const badge = el('div', s, { fontSize: '40px', color: '#14215A', padding: '14px 34px 14px 16px' }, 'chip',
+    `<span style="display:inline-flex;width:58px;height:58px;border-radius:50%;background:#0B8468;align-items:center;justify-content:center"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 L10 17 L19 7.5"/></svg></span><span>已同步到电脑</span>`);
+  place(badge, 90, 1270);
+  const CHECK = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#0B8468" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 L10 17 L19 7.5"/></svg>';
+  const plats = ['鸿蒙', '安卓', 'Windows'].map((name, i) => {
+    const c = el('div', s, { fontSize: '44px', color: '#14215A', padding: '12px 36px 12px 24px' }, 'chip', CHECK + name);
+    place(c, 110, 1410 + i * 118); return c;
+  });
+  const sp = makeSparkles(s, [{ x: 980, y: 560, s: 70, d: 0.5 }, { x: 100, y: 620, s: 52, d: 0.7 }, { x: 1000, y: 1600, s: 60, d: 2.3 }, { x: 80, y: 1560, s: 44, d: 2.4 }]);
+  return lt => {
+    bg(lt); head(lt, dur);
+    const pl = seg(lt, 0.12, 0.7);
+    lapIn.style.opacity = String(clamp(pl * 4));
+    lapIn.style.transform = `translateY(${px((1 - eBack(pl, 1.4)) * 900 + Math.sin(lt * 1.5) * 6)}) rotateX(${lerp(40, 8, eOut(pl)).toFixed(2)}deg)`;
+    const pp = seg(lt, 0.45, 0.65);
+    phone.ph.style.left = px(650); phone.ph.style.top = px(1080);
+    phone.ph.style.opacity = String(clamp(pp * 4));
+    phone.ph.style.transform = `translateY(${px((1 - eBack(pp, 1.6)) * 900 + Math.sin(lt * 1.9 + 1) * 10)}) rotateX(6deg) rotateY(-14deg) rotateZ(${lerp(18, 6, eOut(pp)).toFixed(2)}deg)`;
+    const pd = seg(lt, 1.05, 0.4);
+    disc.style.opacity = String(clamp(pd * 4));
+    disc.style.transform = `scale(${eBack(pd, 2.6).toFixed(3)})`;
+    discIcon.style.transform = `rotate(${(-Math.max(0, lt - 1.05) * 300).toFixed(1)}deg)`;
+    rings.forEach((r, i) => {
+      const u = lt - 1.2 - i * 0.35;
+      const q = u > 0 ? (u % 1.05) / 1.05 : -1;
+      r.style.opacity = q >= 0 && lt < dur - 0.1 ? String((1 - q) * 0.9) : '0';
+      r.style.transform = `scale(${(1 + eOut(clamp(q)) * 1.3).toFixed(3)})`;
+    });
+    const pb = seg(lt, 1.55, 0.42);
+    badge.style.opacity = String(clamp(pb * 3));
+    badge.style.transform = `scale(${eBack(pb, 2.6).toFixed(3)})`;
+    plats.forEach((c, i) => {
+      const p = seg(lt, 2.0 + i * 0.18, 0.38);
+      c.style.opacity = String(clamp(p * 3));
+      c.style.transform = `translateX(${px((1 - eOut(p)) * -80)}) scale(${eBack(p, 2.4).toFixed(3)})`;
+    });
+    sp(lt);
+  };
+});
+
+// 6 结尾
+addScene(T.end, DURATION, '#0B8468', (s, dur) => {
+  s.dataset.curves = 'M-40 300 C 240 200, 420 420, 700 330 S 1000 200, 1140 290|M-40 1080 C 280 980, 460 1180, 760 1100 S 1020 980, 1140 1060';
+  const bg = makeBackground(s, ['#F4FFF6', '#D6F7E2', '#B4EBCF'], [
+    { x: 880, y: 300, r: 280, c: '#E6FFBE', o: 0.7 }, { x: 140, y: 820, r: 260, c: '#FFFFFF', o: 0.55 }]);
+  const icon = el('div', s, { borderRadius: '64px', boxShadow: '0 22px 0 #076A53, 0 44px 70px rgba(5,80,60,.38)', overflow: 'hidden' }, 'a', brandSvg(240, 288));
+  place(icon, 420, 250, 240, 240);
+  const gloss = el('div', icon, { background: 'linear-gradient(160deg,rgba(255,255,255,.35),rgba(255,255,255,0) 45%)' }, 'a'); place(gloss, 0, 0, 240, 240);
+  const title = el('div', s, { top: '560px', color: '#0B3B2E', gap: '18px' }, 'row main',
+    `<span class="txt" style="font-size:112px;letter-spacing:2px">行简</span><span class="txt" style="font-size:92px;letter-spacing:0">CampusFlow</span><span style="font-size:44px;font-weight:700;color:#fff;background:#0B8468;border-radius:99px;padding:2px 20px 6px;margin-left:6px;letter-spacing:0">1.0</span>`);
+  const sloganRow = el('div', s, { top: '730px', color: '#0B3B2E', fontSize: '66px', fontWeight: '900', letterSpacing: '6px' }, 'row');
+  const wrap = el('span', sloganRow, {}, 'hlwrap');
+  const hl = el('span', wrap, { background: '#A8F0C6', height: '40%', bottom: '6px' }, 'hl');
+  el('span', wrap, { WebkitTextStroke: '10px #fff' }, 'txt', '你的跨端 AI 校园助手');
+  const fan = [
+    { img: IMG.plan, x: 40, y: 1090, rot: -13, d: 0.75 },
+    { img: IMG.campus, x: 520, y: 1090, rot: 13, d: 0.85 },
+    { img: IMG.today, x: 270, y: 990, rot: 0, d: 0.6 },
+  ].map(f => { const p = makePhone(s, f.img, 520); return { ...f, p }; });
+  const sp = makeSparkles(s, [{ x: 330, y: 270, s: 70, d: 0.35 }, { x: 760, y: 230, s: 92, d: 0.45 }, { x: 800, y: 480, s: 50, d: 0.6 }, { x: 250, y: 470, s: 44, d: 0.65 }, { x: 990, y: 900, s: 58, d: 1.1 }, { x: 90, y: 920, s: 52, d: 1.2 }]);
+  return lt => {
+    bg(lt);
+    const pi = seg(lt, 0.05, 0.6);
+    icon.style.opacity = String(clamp(pi * 5));
+    const sq = pi > 0.3 && pi < 0.5 ? 1 - Math.sin((pi - 0.3) / 0.2 * Math.PI) * 0.1 : 1;
+    icon.style.transform = `translateY(${px(-560 * (1 - eBounce(pi)) + (pi >= 1 ? Math.sin((lt - 0.65) * 2.2) * 8 : 0))}) scale(${(2 - sq).toFixed(3)},${sq.toFixed(3)}) rotate(${(lerp(-18, 0, eOut(pi))).toFixed(2)}deg)`;
+    const pt = seg(lt, 0.45, 0.42);
+    title.style.opacity = String(clamp(pt * 3));
+    title.style.transform = `scale(${lerp(0.4, 1, eBack(pt, 2.3)).toFixed(4)})`;
+    const ps = seg(lt, 0.8, 0.35);
+    sloganRow.style.opacity = String(eOut(ps));
+    sloganRow.style.transform = `translateY(${px((1 - eOut(ps)) * 40)})`;
+    hl.style.width = `calc(${(eOut(seg(lt, 1.05, 0.4)) * 100).toFixed(1)}% + 12px)`;
+    fan.forEach((f, i) => {
+      const p = seg(lt, f.d, 0.7);
+      f.p.ph.style.left = px(f.x); f.p.ph.style.top = px(f.y);
+      f.p.ph.style.opacity = String(clamp(p * 4));
+      f.p.ph.style.transform = `translateY(${px((1 - eBack(p, 1.5)) * 900 + Math.sin(lt * 1.6 + i) * 7)}) rotateZ(${(f.rot * eOut(p)).toFixed(2)}deg)`;
+    });
+    sp(lt);
+    // 末尾 0.6 秒整体轻微淡出到白色
+    const fo = seg(lt, dur - 0.6, 0.6);
+    s.style.filter = fo > 0 ? `brightness(${(1 + fo * 0.9).toFixed(3)})` : 'none';
+  };
+});
+
+// ---------- 转场条纹 ----------
+const wipe = el('div', stage, { zIndex: '50', pointerEvents: 'none' }, 'a');
+place(wipe, 0, 0, W, H);
+wipe.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><polygon id="w1" fill="#fff"/><polygon id="w2"/><polygon id="w3" fill="#fff"/><polygon id="w4" opacity=".55"/></svg>`;
+const wp = ['w1', 'w2', 'w3', 'w4'].map(id => wipe.querySelector('#' + id));
+const SLOPE = 0.42;
+function band(xc, a, b) {
+  const xt = xc + SLOPE * 960, xb = xc - SLOPE * 960;
+  return `${xt + a},-10 ${xt + b},-10 ${xb + b},${H + 10} ${xb + a},${H + 10}`;
+}
+
+function render(t) {
+  t = clamp(t, 0, DURATION - 1e-6);
+  let wipeOn = false;
+  scenes.forEach((sc, i) => {
+    const ws = sc.t0 - WIPE_LEAD; // 本场景开始被揭开的时刻
+    const next = scenes[i + 1];
+    const visEnd = next ? next.t0 - WIPE_LEAD + WIPE_LEN : DURATION + 1;
+    const visible = (i === 0 ? t >= 0 : t >= ws) && t < visEnd;
+    sc.root.style.visibility = visible ? 'visible' : 'hidden';
+    if (!visible) return;
+    if (i > 0 && t < ws + WIPE_LEN) {
+      const p = eInOut(seg(t, ws, WIPE_LEN));
+      const xc = lerp(-SLOPE * 960 - 40, W + SLOPE * 960 + 260, p);
+      const xt = xc + SLOPE * 960, xb = xc - SLOPE * 960;
+      sc.root.style.clipPath = `polygon(-10px -10px, ${xt}px -10px, ${xb}px ${H + 10}px, -10px ${H + 10}px)`;
+      wp[0].setAttribute('points', band(xc, 0, 26));
+      wp[1].setAttribute('points', band(xc, 26, 150)); wp[1].setAttribute('fill', sc.accent);
+      wp[2].setAttribute('points', band(xc, 150, 176));
+      wp[3].setAttribute('points', band(xc, 176, 236)); wp[3].setAttribute('fill', sc.accent);
+      wipeOn = true;
+    } else {
+      sc.root.style.clipPath = 'none';
+    }
+    sc.update(t - sc.t0 + sc.lead);
+  });
+  wipe.style.visibility = wipeOn ? 'visible' : 'hidden';
+}
+
+window.PROMO = { W, H, FPS, DURATION, T };
+window.render = render;
+window.promoReady = Promise.all([
+  document.fonts.ready,
+  ...Object.values(IMG).map(src => new Promise(res => { const im = new Image(); im.onload = im.onerror = res; im.src = src; })),
+]);
+
+// 普通打开时循环预览（render.mjs 会加 ?capture 关闭预览）
+if (!location.search.includes('capture')) {
+  const fit = () => { const s = Math.min(innerWidth / W, innerHeight / H); stage.style.transform = `scale(${s})`; };
+  fit(); addEventListener('resize', fit);
+  const m = location.search.match(/t=([\d.]+)/);
+  if (m) { window.promoReady.then(() => render(parseFloat(m[1]))); }
+  else {
+    let t0 = null;
+    const loop = ts => { if (t0 == null) t0 = ts; render(((ts - t0) / 1000) % DURATION); requestAnimationFrame(loop); };
+    window.promoReady.then(() => requestAnimationFrame(loop));
+  }
+}
+})();
+</script>
+</body>
+</html>
