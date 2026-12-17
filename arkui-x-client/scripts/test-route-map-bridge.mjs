@@ -7,7 +7,7 @@ const read = name => readFileSync(new URL(`../entry/src/main/ets/${name}.ets`, i
 const clean = text => strip(text.replace(/^import [^\n]+;\r?\n/gm, '').replace(/^export /gm, ''));
 const normalize = new Function(clean(read('utils/SessionPersistence')) + '\nreturn normalizeServiceBaseUrl;')();
 const bridge = new Function('normalizeServiceBaseUrl', clean(read('utils/RouteMapBridge')) +
-  '\nreturn { routeMapUrl, trustedMapDocument, validBaiduRoute, mapStateScript, mapConfigScript, campusRouteScope };')(normalize);
+  '\nreturn { routeMapUrl, trustedMapDocument, validBaiduRoute, agentWalkingRoute, mapStateScript, mapConfigScript, campusRouteScope };')(normalize);
 const place = id => ({ place_id:id, name:`地点${id}`, category:'教学',zone:'教学区',aliases:[],open_now:null,open_hours:'',location:{lat:30.3,lng:120.3} });
 const route = () => ({ package_id:'hdu', package_version:'v1',origin:place('a'),destination:place('b'),provider:'baidu',
   coordinate_system:'bd09ll',polyline:[{lat:30.3,lng:120.3},{lat:30.4,lng:120.4}],distance_meters:123,duration_seconds:121,
@@ -32,6 +32,12 @@ test('real route validation rejects image routes, malformed paths, impossible co
     {polyline:[{lat:91,lng:120},{lat:30,lng:120}]},{polyline:[{lat:30,lng:Infinity},{lat:30,lng:120}]},
     {distance_meters:null},{duration_seconds:-1},{duration_seconds:1.5},{total_minutes:121},{estimated_distance_meters:1},
     {queried_at:null},{queried_at:'bad'}]) assert.equal(bridge.validBaiduRoute({...route(),...extra}),false,JSON.stringify(extra));
+});
+test('agent walking route requires distinct endpoints with usable coordinates', () => {
+  assert.equal(bridge.agentWalkingRoute(route()).origin.place_id,'a');
+  for(const origin of [place('b'),place(''),{...place('a'),location:null},{...place('a'),location:{lat:91,lng:120}}]){
+    assert.equal(bridge.agentWalkingRoute({...route(),origin}),null);
+  }
 });
 test('bridge transports only a whitelisted data projection, and hides all route/selection data when inactive', () => {
   const state={active:true,route:{...route(),token:'SECRET'},origin:{...place('a'),token:'SECRET'},destination:place('b')};
@@ -60,10 +66,17 @@ test('campus route scope includes school and campus without changing account his
  assert.notEqual(scope,bridge.campusRouteScope(account,'其他学校','下沙校区'));
  for(const [school,campus] of [[null,'下沙校区'],['杭州电子科技大学',null],['','下沙校区']]) assert.equal(bridge.campusRouteScope(account,school,campus),'');
  const index=read('pages/Index');const block=index.slice(index.indexOf('RoutePage({'),index.indexOf('CampusServicesPage({'));
- const expression=/routeScope: ([^\n]+)/.exec(block)[1].trim().replace(/,$/,'');
- const binding=new Function('campusRouteScope','historyScope',`return ${expression};`);
- const view={token:'fixture',baseUrl:'https://service',serviceBaseUrl:()=> 'https://service',user:{user_id:'same-user',school:'杭州电子科技大学',campus:'下沙校区'}};
- const historyScope=()=>account;const before=binding.call(view,bridge.campusRouteScope,historyScope);
+ assert.match(block,/routeScope: this\.routeScope\(\)/);
+ assert.match(block,/agentRoute: this\.agentRoute/);
+ const methods=index.slice(index.indexOf('private routeScope()'),index.indexOf('private openCourseRoute('));
+ const View=new Function('campusRouteScope','historyScope',strip(`class View { ${methods} }\n`)+'return View;')(bridge.campusRouteScope,()=>account);
+ const view=Object.assign(new View(),{token:'fixture',serviceBaseUrl:()=> 'https://service',user:{user_id:'same-user',school:'杭州电子科技大学',campus:'下沙校区'},
+  agentRouteRevision:0,selectTab:tab=>assert.equal(tab,6)});
+ const before=view.routeScope();assert.equal(before,scope);
+ view.receiveAgentRoute('run',route());assert.equal(view.agentRoute.scope,before);
+ view.openAgentRoute();assert.equal(view.agentRoute.requestId,2);
  view.user={...view.user,campus:'临安校区'};
- assert.notEqual(binding.call(view,bridge.campusRouteScope,historyScope),before);
+ assert.notEqual(view.routeScope(),before);
+ view.openAgentRoute();assert.equal(view.agentRoute.scope,before);assert.equal(view.agentRoute.requestId,2);
+ view.token='';view.receiveAgentRoute('run',route());assert.equal(view.agentRoute,null);
 });

@@ -1,4 +1,5 @@
-import { HistoryMessage, SessionSummary, PendingAction, PendingMilestonePreview, PendingTaskPreview, ToolDisplaySummary, PlanningTaskDraft, PlanningPlanDraft, RunSnapshot, RunToolProgress, ModelCatalog, ModelOption, RunStartRequest, PlanningTask } from '../model/ApiModels';
+import { HistoryMessage, SessionSummary, PendingAction, PendingMilestonePreview, PendingTaskPreview, ToolDisplaySummary, PlanningTaskDraft, PlanningPlanDraft, RunSnapshot, RunToolProgress, ModelCatalog, ModelOption, RunStartRequest, PlanningTask, CampusRoute, RouteToolTrace } from '../model/ApiModels';
+import { agentWalkingRoute } from '../utils/RouteMapBridge';
 import { CampusFlowApi } from '../services/CampusFlowApi';
 import { localDrafts } from '../services/LocalDrafts';
 import { DraftLease, DraftRecord, DraftOperation, AssistantDraft, DraftRunRequest, DraftSaveState, DraftKey, assistantDraftKey } from '../utils/DraftStore';
@@ -85,6 +86,8 @@ export struct AgentPage {
   @Prop @Watch('voiceActivityChanged') voiceActive: boolean = false;
   onOpenHistory: () => void = () => {};
   onOpenRoute: () => void = () => {};
+  @Prop agentRouteRunId: string = '';
+  onAgentRoute: (runId: string, route: CampusRoute | null) => void = () => {};
   onOpenPlan: () => void = () => {};
   onOpenTaskDetails: (id: string) => void = () => {};
   onOpenPlanDetails: (id: string) => void = () => {};
@@ -320,6 +323,7 @@ export struct AgentPage {
   }
 
   private enterConversation(id: string, context: SessionContext | null): void {
+    if (id !== this.sessionId) { this.onAgentRoute('', null); }
     this.closeDetails();
     this.cancelVoice(); this.voiceExplanationOpen = false;
     this.runInteraction?.dispose(); this.runInteraction = null;
@@ -635,6 +639,7 @@ export struct AgentPage {
     this.historySaveGenerations = [];
     this.conversationRevision++;
     this.sessionId = `arkuix-${this.newRunId()}`;
+    this.onAgentRoute('', null);
     this.savedMessages = [];
     this.messages = [];
     this.pendingActions = [];
@@ -1291,6 +1296,14 @@ export struct AgentPage {
 
   private runSucceeded(run: RunSnapshot): void {
     if (!this.pageActive || run.result === null) { return; }
+    const traces = run.result.tool_traces ?? [];
+    for (let i = traces.length - 1; i >= 0; i--) {
+      const trace = traces[i];
+      if (trace?.tool_name !== 'plan_campus_route') { continue; }
+      const route = trace.status === 'success' ? agentWalkingRoute((trace as RouteToolTrace).result ?? null) : null;
+      this.onAgentRoute(run.run_id, route);
+      break;
+    }
     const messageId = this.upsertRunMessage(run.run_id, 'assistant', run.result.message, displayToolTraces(run.result.tool_traces));
     const restoring = this.restoredRunIds.includes(run.run_id);
     const actions = restoring ? [] : run.result.pending_actions.filter((action: PendingAction) => validActionPreview(action));
@@ -2640,6 +2653,12 @@ export struct AgentPage {
   @Builder
   private ReplyActions(message: ConversationEntry) {
     Row({ space: 5 }) {
+      if (this.agentRouteRunId.length > 0 && message.runId === this.agentRouteRunId && message.incomplete !== true) {
+        Button('查看路线').height(44).fontSize(this.palette.metaSize)
+          .fontColor(this.palette.onAccent).backgroundColor(this.palette.accent)
+          .accessibilityText('在校园导航中查看这条步行路线')
+          .onClick(() => this.onOpenRoute())
+      }
       if (message.tools.length > 0) {
         Button({ type: ButtonType.Normal }) {
           Row({ space: 5 }) {

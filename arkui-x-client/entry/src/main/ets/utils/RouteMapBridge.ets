@@ -78,6 +78,14 @@ function mapPlace(place: CampusDataPlace | null): CampusDataPlace | null {
     baidu_uid: typeof place.baidu_uid === 'string' ? place.baidu_uid : null };
 }
 
+export function agentWalkingRoute(route: CampusRoute | null): CampusRoute | null {
+  const projected = mapRoute(route);
+  if (projected === null || !projected.origin.location || !projected.destination.location ||
+    !projected.origin.place_id || !projected.destination.place_id ||
+    projected.origin.place_id === projected.destination.place_id) { return null; }
+  return projected;
+}
+
 function mapRoute(route: CampusRoute | null): CampusRoute | null {
   if (!validBaiduRoute(route) || route === null) { return null; }
   return { package_id: route.package_id, package_version: route.package_version,

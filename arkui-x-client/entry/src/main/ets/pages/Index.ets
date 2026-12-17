@@ -1,7 +1,7 @@
 import { TaskCaptureIntent } from '../utils/TaskCaptureTypes';
 import { CourseRouteIntent } from '../utils/CourseRouteIntent';
 import { KeyboardAvoidMode } from '@ohos.arkui.UIContext';
-import { AuthResponse, UserProfile, PlanningTask, TaskStatusOperation, CourseAcknowledgement, SessionTitleChange } from '../model/ApiModels';
+import { AuthResponse, UserProfile, PlanningTask, TaskStatusOperation, CourseAcknowledgement, SessionTitleChange, CampusRoute, AgentRouteIntent } from '../model/ApiModels';
 import { CampusFlowApi } from '../services/CampusFlowApi';
 import { localSession } from '../services/LocalSession';
 import { normalizeServiceBaseUrl, SessionStorageError, SessionSourceChangedError } from '../utils/SessionPersistence';
@@ -104,6 +104,8 @@ struct Index {
   @State private captureIntent: TaskCaptureIntent | null = null;
   @State private captureRevision: number = 0;
   @State private courseRouteIntents: RootCourseIntent[] = [];
+  @State private agentRoute: AgentRouteIntent | null = null;
+  private agentRouteRevision: number = 0;
   private courseRouteRevision: number = 0;
   @State private requestedSessionId: string = '';
   @State private renamedSession: SessionTitleChange | null = null;
@@ -687,6 +689,7 @@ struct Index {
     this.renamedSession = null;
     this.historyRenameBusy = false;
     this.quickCaptureOpen = false; this.captureIntent = null; this.courseRouteIntents = [];
+    this.agentRoute = null;
     this.navigation = createNavigation();
     this.activeTab = 0;
     this.focusTaskId = '';
@@ -726,6 +729,25 @@ struct Index {
   private closeCapture(): void {
     this.quickCaptureOpen = false;
     this.homeRefresh++;
+  }
+
+  private routeScope(): string {
+    return this.token.length > 0 ? campusRouteScope(historyScope(this.serviceBaseUrl(), this.user.user_id),
+      this.user.school, this.user.campus) : '';
+  }
+
+  private receiveAgentRoute(runId: string, route: CampusRoute | null): void {
+    const scope = this.routeScope();
+    this.agentRoute = route !== null && scope.length > 0 && runId.length > 0 ?
+      { scope: scope, runId: runId, requestId: ++this.agentRouteRevision, route: route } : null;
+  }
+
+  private openAgentRoute(): void {
+    const current = this.agentRoute;
+    if (current !== null && current.scope === this.routeScope()) {
+      this.receiveAgentRoute(current.runId, current.route);
+    }
+    this.selectTab(6);
   }
 
   private openCourseRoute(intent: CourseRouteIntent): void {
@@ -871,7 +893,9 @@ struct Index {
         onChatBusyChange: (busy) => this.agentChatBusy = busy,
         onPlanningChanged: () => this.timetableChanged(),
         promptRevision: this.promptRevision,
-        onOpenHistory: () => this.selectTab(5), onOpenRoute: () => this.selectTab(6),
+        onOpenHistory: () => this.selectTab(5), onOpenRoute: () => this.openAgentRoute(),
+        agentRouteRunId: this.agentRoute?.scope === this.routeScope() ? this.agentRoute?.runId ?? '' : '',
+        onAgentRoute: (runId: string, route: CampusRoute | null) => this.receiveAgentRoute(runId, route),
         onOpenPlan: () => this.openPlanList(),
         onOpenTaskDetails: (id) => this.openPlanDetails(id, ''),
         onOpenPlanDetails: (id) => this.openPlanDetails('', id), onOpenProfile: () => this.selectTab(4) })
@@ -938,7 +962,7 @@ struct Index {
           onBack: () => this.goBack() })
       }
       RoutePage({ baseUrl: this.serviceBaseUrl(), token: this.token,
-        routeScope: this.token.length > 0 ? campusRouteScope(historyScope(this.serviceBaseUrl(), this.user.user_id), this.user.school, this.user.campus) : '',
+        routeScope: this.routeScope(), agentRoute: this.agentRoute,
         school: this.user.school ?? '', campus: this.user.campus ?? '',
         routeContextKey: `${this.navigation.root}`, courseIntent: this.currentCourseRoute(), active: this.activeTab === 6 && this.voiceForeground,
         backRevision: this.routeBackRevision, onInnerNavigationChanged: (open) => this.routeInnerActive = open,

@@ -13,11 +13,12 @@ const load = async name => {
   return import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(code)).toString('base64')}`);
 };
 const feedback = await load('AgentFeedback');
+const bridge = await load('RouteMapBridge');
 const source = readFileSync(new URL('../entry/src/main/ets/pages/AgentPage.ets', import.meta.url), 'utf8');
 const controllerSource = source.slice(0, source.indexOf('\n  @Builder')).replace(/^import [^\n]+;\r?\n/gm, '')
   .replace(/^@Component\r?\n/m, '').replace(/@(Prop|State)\s+|@Watch\('[^']+'\)\s*/g, '')
   .replace('export struct AgentPage', 'class AgentPage') + '\n}\n';
-const makePage = new Function('CampusFlowApi', 'Scroller', 'CampusFlowRequestError', 'displayToolTraces', 'mergeActions',
+const makePage = new Function('CampusFlowApi', 'Scroller', 'CampusFlowRequestError', 'displayToolTraces', 'mergeActions', 'agentWalkingRoute',
   'restoreDraft', 'localRequestFailure', 'runDiagnosticSummary', 'AppTheme', 'localHistory', 'AgentRunController', 'localDrafts', 'shanghaiDate', ...Object.keys(reliability), ...Object.keys(conversationDependencies),
   stripTypeScriptTypes(controllerSource) + '\nreturn AgentPage;');
 const now = '2028-10-20T08:00:00+08:00';
@@ -204,7 +205,7 @@ async function harness(handlers = {}) {
     history(...args) { return this.invoke('history', args); }
   }
   const drafts = await makeDraftFixture();
-  const Page = makePage(Api, class {}, feedback.CampusFlowRequestError, feedback.displayToolTraces, feedback.mergeActions,
+  const Page = makePage(Api, class {}, feedback.CampusFlowRequestError, feedback.displayToolTraces, feedback.mergeActions, bridge.agentWalkingRoute,
     feedback.restoreDraft, feedback.localRequestFailure, feedback.runDiagnosticSummary, {}, { save: async (...args) => { saves.push(args); return true; } },
     makeRunController(feedback.CampusFlowRequestError, feedback.localRequestFailure), drafts.store, shanghaiDate, ...Object.values(reliability), ...Object.values(conversationDependencies));
   const page = new Page(); page.baseUrl = 'https://fixture.invalid'; page.token = 'secret-token'; page.voiceActive = true;
@@ -213,6 +214,41 @@ async function harness(handlers = {}) {
   page.draftLeaseChanged();
   return { page, calls, saves, drafts };
 }
+
+test('agent route is forwarded from a successful tool result, not from the answer text', async () => {
+  const result = { ...turn('校医院到南大门，724 米'), tool_traces: [
+    { tool_name: 'plan_campus_route', tool_call_id: 'walk', status: 'success',
+      result: { provider: 'baidu', coordinate_system: 'bd09ll', package_id: 'hdu', package_version: 'v1',
+        origin: { place_id: 'clinic', name: '校医院', location: { lat: 30.3, lng: 120.3 } },
+        destination: { place_id: 'south', name: '南门', location: { lat: 30.4, lng: 120.4 } },
+        distance_meters: 724, estimated_distance_meters: 724, duration_seconds: 650, total_minutes: 11,
+        queried_at: now, path: [], steps: [], note: 'fixture', privateField: 'private',
+        polyline: [{lat:30.3,lng:120.3},{lat:30.4,lng:120.4}] } }
+  ] };
+  const { page } = await harness({ startAgentRun: async request => runSnapshot(request, result) });
+  const routes = [];
+  page.onAgentRoute = (id, route) => routes.push([id, route]);
+  page.prompt = '帮我导航从校医院到南大门'; await page.send();
+  assert.equal(routes.length, 1);
+  assert.equal(routes[0][0], page.runState.runId);
+  assert.equal(routes[0][1].distance_meters, 724);
+  assert.equal(routes[0][1].privateField, undefined);
+  assert.equal(page.messages.find(entry => entry.role === 'assistant' && entry.content === result.message).runId, routes[0][0]);
+  page.enterConversation('another-conversation', null);
+  assert.deepEqual(routes.at(-1), ['', null]);
+});
+
+test('agent route ignores prose and clears an earlier result for an unsuccessful or malformed route tool', async () => {
+  for (const trace of [null, { status: 'error' }, { status: 'success', result: { available: false } }]) {
+    const result = { ...turn('百度地图步行路线已生成'), tool_traces: trace === null ? [] :
+      [{ tool_name: 'plan_campus_route', tool_call_id: 'walk', ...trace }] };
+    const { page } = await harness({ startAgentRun: async request => runSnapshot(request, result) });
+    const routes = [];
+    page.onAgentRoute = (id, route) => routes.push(route);
+    page.prompt = '帮我导航'; await page.send();
+    assert.deepEqual(routes, trace === null ? [] : [null]);
+  }
+});
 
 test('actual snapshots replace partial text after model reset and bind final proposals to the same run bubble', async () => {
   let request, next;

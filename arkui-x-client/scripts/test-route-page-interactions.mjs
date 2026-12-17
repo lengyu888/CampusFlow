@@ -38,6 +38,46 @@ function setup(overrides={}){
  page.school='杭州电子科技大学';page.campus='下沙校区';
  page.routeScope='fixture-account';page.accountChanged();page.applyContext();return{page,calls,hooks};
 }
+const agentIntent=(result=route('a','b'),requestId=1)=>({scope:'fixture-account',runId:'run-1',requestId,route:result});
+test('agent route fills both endpoints and the map after the campus list loads',async()=>{
+ const {page,calls}=setup();
+ const result=route('a','b');
+ page.agentRoute=agentIntent(result);
+ page.applyContext();await page.loadPlaces();
+ assert.equal(page.originIndex,0);assert.equal(page.destinationIndex,1);
+ assert.deepEqual(page.route,result);
+ assert.equal(calls.some(call=>call[0]==='route'),false);
+});
+test('agent route respects manual edits per tab and an explicit reopen restores the requested pair',async()=>{
+ const {page}=setup();page.agentRoute=agentIntent();page.applyContext();await page.loadPlaces();
+ page.swap();await page.loadPlaces();
+ assert.deepEqual([page.originIndex,page.destinationIndex,page.route],[1,0,null]);
+ page.routeContextKey='8';page.applyContext();assert.deepEqual(page.route,route('a','b'));
+ page.routeContextKey='0';page.applyContext();assert.deepEqual([page.originIndex,page.destinationIndex,page.route],[1,0,null]);
+ page.agentRoute=agentIntent(route('a','b'),2);page.applyContext();assert.deepEqual(page.route,route('a','b'));
+});
+test('agent route cannot cross accounts or override navigation from a course',async()=>{
+ const {page}=setup();page.agentRoute=agentIntent();page.courseIntent=intent('7教');page.applyContext();await page.loadPlaces();
+ assert.deepEqual([page.originIndex,page.destinationIndex,page.route],[-1,1,null]);
+ page.courseIntent=null;page.applyContext();assert.deepEqual(page.route,route('a','b'));
+ page.routeScope='another-account-or-campus';page.accountChanged();page.applyContext();await page.loadPlaces();
+ assert.deepEqual([page.originIndex,page.destinationIndex,page.route],[-1,-1,null]);
+});
+test('agent route cannot draw stale package or changed entrance geometry',async()=>{
+ for(const change of [{package_version:'old'},{origin:{...places[0],baidu_uid:'moved'}},
+  {destination:{...places[1],location:places[2].location}}]){
+  const {page}=setup();page.agentRoute=agentIntent({...route('a','b'),...change});page.applyContext();await page.loadPlaces();
+  assert.deepEqual([page.originIndex,page.destinationIndex,page.route],[0,1,null]);
+  assert.match(page.errorText,/重新规划/);
+ }
+});
+test('a late campus list cannot replace the most recent agent route',async()=>{
+ const old=deferred();const {page,hooks}=setup({campusData:()=>old.promise});
+ page.agentRoute=agentIntent();page.applyContext();const first=page.loadPlaces();
+ hooks.campusData=async()=>data();page.agentRoute=agentIntent(route('b','c'),2);
+ page.applyContext();await page.loadPlaces();old.resolve(data([places[1],places[0]]));await first;
+ assert.deepEqual(page.route,route('b','c'));assert.deepEqual([page.originIndex,page.destinationIndex],[1,2]);
+});
 test('places load does not presume a current location and refresh preserves explicit choices by ID',async()=>{
  const {page,hooks,calls}=setup();await page.loadPlaces();assert.equal(page.destinationIndex,-1);assert.equal(page.originIndex,-1);
  await page.createRoute();assert.equal(calls.some(call=>call[0]==='route'),false);

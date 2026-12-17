@@ -1,4 +1,4 @@
-import { CampusDataPlace, CampusDataSnapshot, CampusPlaceCandidate, CampusRoute, CampusRouteStep, DataEvidence } from '../model/ApiModels';
+import { AgentRouteIntent, CampusDataPlace, CampusDataSnapshot, CampusPlaceCandidate, CampusRoute, CampusRouteStep, DataEvidence } from '../model/ApiModels';
 import { RouteMap } from '../components/RouteMap';
 import { CampusFlowApi } from '../services/CampusFlowApi';
 import { AppTheme } from '../theme/AppTheme';
@@ -31,6 +31,7 @@ export struct RoutePage {
   @Watch('accountChanged') @Prop campus: string = '';
   @Watch('contextChanged') @Prop routeContextKey: string = '0';
   @Watch('contextChanged') @Prop courseIntent: CourseRouteIntent | null = null;
+  @Watch('contextChanged') @Prop agentRoute: AgentRouteIntent | null = null;
   @Watch('activeChanged') @Prop active: boolean = true;
   @Watch('backPressed') @Prop backRevision: number = 0;
   onBack: () => void = () => {};
@@ -118,7 +119,40 @@ export struct RoutePage {
     });
   }
 
-  private intentKey(): string { return this.courseIntent === null ? 'generic' : `course-${this.courseIntent.requestId}`; }
+  private currentAgentRoute(): AgentRouteIntent | null {
+    const intent = this.agentRoute;
+    return this.courseIntent === null && intent !== null && this.routeScope.length > 0 &&
+      intent.scope === this.routeScope && intent.runId.length > 0 ? intent : null;
+  }
+
+  private intentKey(): string {
+    if (this.courseIntent !== null) { return `course-${this.courseIntent.requestId}`; }
+    const intent = this.currentAgentRoute();
+    return intent === null ? 'generic' : `agent-${intent.runId}-${intent.requestId}`;
+  }
+
+  private sameEntrance(current: CampusDataPlace, previous: CampusDataPlace): boolean {
+    return !!current.location && !!previous.location && current.location.lat === previous.location.lat &&
+      current.location.lng === previous.location.lng && (current.baidu_uid ?? '') === (previous.baidu_uid ?? '');
+  }
+
+  private restoreAgentRoute(): void {
+    const intent = this.currentAgentRoute();
+    if (intent === null || this.snapshot === null || this.appliedIntentKey !== this.intentKey()) { return; }
+    const route = intent.route;
+    if (!validBaiduRoute(route)) { return; }
+    const start = this.places[this.originIndex];
+    const end = this.places[this.destinationIndex];
+    if (!start || !end || start.place_id !== route.origin.place_id ||
+      end.place_id !== route.destination.place_id || start.place_id === end.place_id) { return; }
+    if (route.package_id !== this.snapshot.package.package_id || route.package_version !== this.snapshot.package.version ||
+      !this.sameEntrance(start, route.origin) || !this.sameEntrance(end, route.destination)) {
+      this.errorText = '校园资料或入口已更新，请核对起终点后重新规划。';
+      return;
+    }
+    this.route = route;
+    this.scroller.scrollEdge(Edge.Top);
+  }
 
   private rememberSelection(): void {
     if (this.activeContextKey.length === 0 || this.boundScope.length === 0) { return; }
@@ -138,11 +172,13 @@ export struct RoutePage {
     this.activeContextKey = this.routeContextKey; this.appliedIntentKey = intentKey;
     this.visibleCourse = this.routeScope.length > 0 ? this.courseIntent : null;
     const saved = this.selections.find((item: RouteSelectionState) => item.key === this.activeContextKey && item.intentKey === intentKey);
-    this.pendingOriginId = saved?.originId ?? ''; this.pendingDestinationId = saved?.destinationId ?? '';
+    const route = this.currentAgentRoute()?.route ?? null;
+    this.pendingOriginId = saved?.originId ?? route?.origin?.place_id ?? '';
+    this.pendingDestinationId = saved?.destinationId ?? route?.destination?.place_id ?? '';
     this.originIndex = this.places.findIndex((place: CampusDataPlace) => place.place_id === this.pendingOriginId);
     this.destinationIndex = this.places.findIndex((place: CampusDataPlace) => place.place_id === this.pendingDestinationId);
     this.preselectCourse = saved === undefined && this.courseIntent !== null;
-    this.updateCourseMatch(); this.invalidateRoute();
+    this.updateCourseMatch(); this.invalidateRoute(); this.restoreAgentRoute();
   }
 
   private updateCourseMatch(): void {
@@ -206,6 +242,7 @@ export struct RoutePage {
       this.pendingOriginId = origin >= 0 ? originId : ''; this.pendingDestinationId = destination >= 0 ? destinationId : '';
       this.updateCourseMatch(); this.rememberSelection();
       this.invalidateRoute();
+      this.restoreAgentRoute();
     } catch {
       if (this.current(revision, token, baseUrl, scope, false)) {
         this.snapshot = null;

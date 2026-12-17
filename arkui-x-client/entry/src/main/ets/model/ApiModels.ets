@@ -280,12 +280,24 @@ export interface ToolDisplaySummary {
   evidence?: DataEvidence[];
 }
 
-// Only the server's display projection is consumed by the native interface.
+// Conversation history only keeps the server's display projection.
 export interface ToolTrace {
   tool_call_id: string;
   tool_name: string;
   display?: ToolDisplaySummary | null;
   status?: string | null;
+}
+
+// Narrow this field only for plan_campus_route, then validate and project it for the map.
+export interface RouteToolTrace extends ToolTrace {
+  result?: CampusRoute | null;
+}
+
+export interface AgentRouteIntent {
+  scope: string;
+  runId: string;
+  requestId: number;
+  route: CampusRoute;
 }
 
 export interface ChatResponse {
