@@ -1595,7 +1595,8 @@ export struct PlanCenterPage {
                       Text(item.courseCount + item.taskCount > 0 ? '·' : ' ')
                         .fontSize(this.palette.metaSize)
                     }.width('100%').justifyContent(FlexAlign.Center)
-                  }.width('100%').height(48).padding(0)
+                  // Minimum, not fixed: at large system font sizes the date and marker would be clipped.
+                  }.width('100%').constraintSize({ minHeight: 48 }).padding(0)
                     .fontColor(this.selectedDate === item.date ? this.palette.onAccent : this.palette.ink)
                     .backgroundColor(this.selectedDate === item.date ? this.palette.accent : Color.Transparent)
                     .borderRadius(this.palette.controlRadius)
@@ -1611,13 +1612,14 @@ export struct PlanCenterPage {
   }
 
   @Builder
-  private CoursePermission(value: boolean, change: (value: boolean) => void) {
+  private CoursePermission() {
+    // Reads the live flag: a by-value boolean froze the label and made `!value` set the same value on every tap.
     Column({ space: 8 }) {
-      Button(value ? '已允许 · 可在上课时完成' : '可在上课时完成 · 未开启').width('100%').constraintSize({ minHeight: 48 })
-        .fontSize(this.palette.bodySize).fontColor(value ? this.palette.onAccent : this.palette.accent)
-        .backgroundColor(value ? this.palette.accent : this.palette.accentSoft).borderRadius(this.palette.controlRadius)
-        .enabled(!this.writesBlocked()).onClick(() => change(!value))
-      Text(value ? '课表重叠需在预览中确认。' : '默认避开课程。')
+      Button(this.editTaskAllowDuringCourse ? '已允许 · 可在上课时完成' : '可在上课时完成 · 未开启').width('100%').constraintSize({ minHeight: 48 })
+        .fontSize(this.palette.bodySize).fontColor(this.editTaskAllowDuringCourse ? this.palette.onAccent : this.palette.accent)
+        .backgroundColor(this.editTaskAllowDuringCourse ? this.palette.accent : this.palette.accentSoft).borderRadius(this.palette.controlRadius)
+        .enabled(!this.writesBlocked()).onClick(() => this.editTaskAllowDuringCourse = !this.editTaskAllowDuringCourse)
+      Text(this.editTaskAllowDuringCourse ? '课表重叠需在预览中确认。' : '默认避开课程。')
         .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').wordBreak(WordBreak.BREAK_WORD)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -1791,7 +1793,7 @@ export struct PlanCenterPage {
         this.EditField('开始时间', 'editTaskStart', '例如 2026-10-20 18:30，留空待安排', (value: string) => this.editTaskStart = value)
         this.EditField('结束时间', 'editTaskEnd', '例如 2026-10-20 19:30，可留空', (value: string) => this.editTaskEnd = value)
         this.EditField('地点', 'editTaskLocation', '可留空', (value: string) => this.editTaskLocation = value)
-        this.CoursePermission(this.editTaskAllowDuringCourse, (value: boolean) => this.editTaskAllowDuringCourse = value)
+        this.CoursePermission()
         Button('预览任务更改').width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
           .fontColor(this.palette.onAccent).backgroundColor(this.palette.accent).borderRadius(this.palette.controlRadius)
           .enabled(!this.writesBlocked()).onClick(() => this.previewTaskEdit())
@@ -1881,7 +1883,7 @@ export struct PlanCenterPage {
   private AllTasks() {
     Column({ space: MobileRootLayout.sectionGap }) {
       Row({ space: 8 }) {
-      TextInput({ text: this.queryText, placeholder: '搜索标题或地点' }).layoutWeight(1).height(44)
+      TextInput({ text: this.queryText, placeholder: '搜索标题或地点' }).layoutWeight(1).constraintSize({ minHeight: 44 })
         .fontSize(this.palette.bodySize).fontColor(this.palette.ink).backgroundColor(this.palette.surface).borderRadius(this.palette.controlRadius)
         .onChange((value: string) => { this.queryText = value; this.queryPage = 0; })
       Button(this.taskFiltersExpanded ? '收起' : '筛选').constraintSize({ minWidth: 58, minHeight: 44 })

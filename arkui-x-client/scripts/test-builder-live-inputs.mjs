@@ -39,3 +39,38 @@ test('no builder feeds a by-value string parameter into an editable text input',
   }
   assert.deepEqual(offenders, []);
 });
+
+// ForEach reuses an item whose key is unchanged, so a list whose rows can change in place must key on content.
+test('lists whose rows change in place key on content, not on the bare id', () => {
+  const read = file => readFileSync(new URL(file, root), 'utf8');
+  const stale = [
+    ['components/PlanningExperiencesPanel.ets', '}, (item: ExperienceItem) => item.experience_id)'],
+    ['components/PlanningExperiencesPanel.ets', '}, (item: ExperienceObservation) => item.observation_id)'],
+    ['components/CampusKnowledgePanel.ets', '}, (hit: KnowledgeHit) => hit.source_id)'],
+    ['components/LongTermMemoryPanel.ets', 'this.MemoryCard(item) }, (item: MemoryItem) => item.memory_id'],
+    ['pages/ProfilePage.ets', '}, (account: AdminUserSummary) => account.user_id)'],
+    ['pages/CampusServicesPage.ets', '}, (room: ClassroomItem) => room.location_id)'],
+    ['pages/CampusServicesPage.ets', '}, (item: ElectricityHistoryItem) => item.date)'],
+    ['pages/RoutePage.ets', '(place: CampusDataPlace) => place.place_id)\n      }.width'],
+  ].filter(([file, pattern]) => read(file).includes(pattern)).map(([file, pattern]) => `${file}: ${pattern.split('\n')[0]}`);
+  assert.deepEqual(stale, []);
+  assert.match(read('pages/RoutePage.ets'), /=> `\$\{place\.place_id\}-\$\{this\.choosingSelected\(place\)\}`/);
+});
+
+// An `if`/`.enabled()` re-renders only on the @State it reads; a helper that consults only a plain controller
+// field never refreshes (BUG-06 save footer, learning-preference controls).
+test('editable helpers read published state before consulting the plain controller', () => {
+  for (const [file, stateRead] of [['pages/TimetablePage.ets', 'this.view.phase'], ['components/LearningPreferencesPanel.ets', 'this.state.snapshot']]) {
+    const source = readFileSync(new URL(file, root), 'utf8');
+    const body = source.slice(source.indexOf('private editable(): boolean'), source.indexOf('private editable(): boolean') + 700);
+    assert.ok(body.indexOf(stateRead) >= 0 && body.indexOf(stateRead) < body.indexOf('this.controller'), file);
+  }
+});
+
+test('toggle labels and pagers read live state instead of first-render scalar parameters', () => {
+  const read = file => readFileSync(new URL(file, root), 'utf8');
+  assert.match(read('pages/PlanCenterPage.ets'), /private CoursePermission\(\) \{/);
+  assert.match(read('pages/PlanCenterPage.ets'), /onClick\(\(\) => this\.editTaskAllowDuringCourse = !this\.editTaskAllowDuringCourse\)/);
+  assert.match(read('components/PlanningConflictsPanel.ets'), /private Pagination\(kind: string\) \{\n\s+if \(this\.paginationCount\(kind\) > 6\)/);
+  assert.match(read('pages/ReviewPage.ets'), /private SourceToggle\(label: string, kind: string\) \{\n\s+Button\(`\$\{label\} · \$\{this\.sourceCount\(kind\)\}/);
+});

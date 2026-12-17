@@ -1287,7 +1287,7 @@ export struct ProfilePage {
                     .fontSize(this.palette.metaSize).fontColor(this.palette.muted)
                 }.alignItems(HorizontalAlign.Start).layoutWeight(1)
               }.width('100%')
-            }, (account: AdminUserSummary) => account.user_id)
+            }, (account: AdminUserSummary) => JSON.stringify(account))
           }.width('100%').padding(this.palette.cardInset).backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
             .border({ width: 1, color: this.palette.line })
         }

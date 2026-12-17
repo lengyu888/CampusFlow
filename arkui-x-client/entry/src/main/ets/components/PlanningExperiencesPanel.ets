@@ -163,9 +163,10 @@ export struct PlanningExperiencesPanel {
       if (this.state.snapshot !== null && this.items().length === 0) {
         Text('还没有经验。反馈达到证据门槛后会显示候选，由你核对确认。').fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
       }
-      ForEach(this.items(), (item: ExperienceItem) => { this.ExperienceCard(item) }, (item: ExperienceItem) => item.experience_id)
+      // Keys cover every displayed field so a confirmed or corrected entry is rebuilt (same failure as BUG-09).
+      ForEach(this.items(), (item: ExperienceItem) => { this.ExperienceCard(item) }, (item: ExperienceItem) => JSON.stringify(item))
       Text('可修正与撤回的反馈').fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).width('100%')
-      ForEach(this.observations(), (item: ExperienceObservation) => { this.ObservationCard(item) }, (item: ExperienceObservation) => item.observation_id)
+      ForEach(this.observations(), (item: ExperienceObservation) => { this.ObservationCard(item) }, (item: ExperienceObservation) => JSON.stringify(item))
       if (this.state.confirmClear) {
         Text('清空将删除所有规划经验和反馈，保持经验启停状态。原任务、专注记录和个人偏好保留。').fontSize(this.palette.bodySize).fontColor(this.palette.danger).width('100%')
         Button('确认清空全部经验与反馈').width('100%').constraintSize({ minHeight: 48 }).fontColor(this.palette.danger).backgroundColor(this.palette.dangerSoft)

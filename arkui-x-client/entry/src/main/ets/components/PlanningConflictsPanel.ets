@@ -226,6 +226,13 @@ export struct PlanningConflictsPanel {
     return Math.max(0, Math.min(page, Math.ceil(count / 6) - 1));
   }
 
+  // Builders read counts from live @State: a by-value number is captured at first render and goes stale on reload.
+  private paginationCount(kind: string): number {
+    if (kind === 'unchecked') { return this.state.report?.unchecked.length ?? 0; }
+    if (kind === 'changes') { return this.state.preview?.changes.length ?? 0; }
+    if (kind === 'unresolved') { return this.state.preview?.unresolved.length ?? 0; }
+    return this.overlapCount(kind);
+  }
   private movePage(kind: string, offset: number, count: number): void {
     const page = this.validPage(this.pageFor(kind) + offset, count);
     if (kind === 'conflicts') { this.conflictPage = page; }
@@ -237,16 +244,16 @@ export struct PlanningConflictsPanel {
   }
 
   @Builder
-  private Pagination(kind: string, count: number) {
-    if (count > 6) {
+  private Pagination(kind: string) {
+    if (this.paginationCount(kind) > 6) {
       Row({ space: 8 }) {
         Button('上一页').layoutWeight(1).constraintSize({ minHeight: 48 }).fontSize(13)
           .fontColor(this.palette.accent).backgroundColor(this.palette.accentSoft)
-          .enabled(this.pageFor(kind) > 0).onClick(() => this.movePage(kind, -1, count))
-        Text(`${this.pageFor(kind) + 1} / ${Math.ceil(count / 6)}`).fontSize(13).fontColor(this.palette.secondary)
+          .enabled(this.pageFor(kind) > 0).onClick(() => this.movePage(kind, -1, this.paginationCount(kind)))
+        Text(`${this.pageFor(kind) + 1} / ${Math.ceil(this.paginationCount(kind) / 6)}`).fontSize(13).fontColor(this.palette.secondary)
         Button('下一页').layoutWeight(1).constraintSize({ minHeight: 48 }).fontSize(13)
           .fontColor(this.palette.accent).backgroundColor(this.palette.accentSoft)
-          .enabled((this.pageFor(kind) + 1) * 6 < count).onClick(() => this.movePage(kind, 1, count))
+          .enabled((this.pageFor(kind) + 1) * 6 < this.paginationCount(kind)).onClick(() => this.movePage(kind, 1, this.paginationCount(kind)))
       }.width('100%')
     }
   }
@@ -298,7 +305,7 @@ export struct PlanningConflictsPanel {
       }.width('100%').alignItems(HorizontalAlign.Start).padding(12)
         .backgroundColor(this.palette.canvas).borderRadius(this.palette.controlRadius)
     }, (item: PlanningCourseConflict) => `${kind}-${item.task_id}-${this.viewRevision}`)
-    this.Pagination(kind, this.overlapCount(kind))
+    this.Pagination(kind)
   }
 
   @Builder
@@ -312,7 +319,7 @@ export struct PlanningConflictsPanel {
       ForEach(this.uncheckedRows(), (item: ReplanUnresolved) => {
         this.UnresolvedRow(item)
       }, (item: ReplanUnresolved) => `unchecked-${item.task_id}-${this.viewRevision}`)
-      this.Pagination('unchecked', this.state.report?.unchecked.length ?? 0)
+      this.Pagination('unchecked')
     }
   }
 
@@ -342,13 +349,13 @@ export struct PlanningConflictsPanel {
         }.width('100%').alignItems(HorizontalAlign.Start).padding(12)
           .backgroundColor(this.palette.accentSoft).borderRadius(this.palette.controlRadius)
       }, (item: ReplanChange) => `change-${item.task_id}-${this.viewRevision}`)
-      this.Pagination('changes', this.state.preview?.changes.length ?? 0)
+      this.Pagination('changes')
       if ((this.state.preview?.unresolved.length ?? 0) > 0) {
         Text('以下任务仍需处理，确认不会改变它们的时间。').fontSize(13).fontColor(this.palette.warning).width('100%')
         ForEach(this.unresolvedRows(), (item: ReplanUnresolved) => {
           this.UnresolvedRow(item)
         }, (item: ReplanUnresolved) => `unresolved-${item.task_id}-${this.viewRevision}`)
-        this.Pagination('unresolved', this.state.preview?.unresolved.length ?? 0)
+        this.Pagination('unresolved')
       }
       if (this.state.phase === 'review') {
         if (this.lockedChangeId().length > 0) {

@@ -236,7 +236,7 @@ export struct CampusKnowledgePanel {
                   AppActionRow({ title: hit.title, detail: this.source?.source_id === hit.source_id ? '已展开' : '',
                     divider: true, onAction: () => this.chooseCatalogSource(hit) })
                   if (this.source?.source_id === hit.source_id) { this.SourceDetail(hit) }
-                }, (hit: KnowledgeHit) => hit.source_id)
+                }, (hit: KnowledgeHit) => JSON.stringify(hit))
               }
             }, (group: KnowledgeCatalogGroup) => `${group.category_id}-${this.catalogPresentationRevision}`)
           }.width('100%').backgroundColor(this.palette.field).borderRadius(this.palette.controlRadius)
@@ -292,7 +292,7 @@ export struct CampusKnowledgePanel {
                   .onClick(() => this.openSource(hit.source_id))
               }
             }.width('100%').alignItems(HorizontalAlign.Start).padding(12).backgroundColor(this.palette.field).borderRadius(12)
-          }, (hit: KnowledgeHit) => hit.source_id)
+          }, (hit: KnowledgeHit) => JSON.stringify(hit))
           EvidencePanel({ evidence: this.result.evidence, active: this.active })
         }
       }

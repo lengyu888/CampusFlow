@@ -36,7 +36,12 @@ export struct LearningPreferencesPanel {
     this.instance().setActive(this.active);
   }
   private activityChanged(): void { if (this.alive) { this.instance().setActive(this.active); } }
-  private editable(): boolean { return this.controller !== null && this.controller.editable(); }
+  private editable(): boolean {
+    // Read the published @State first: the controller is a plain field, so a check that never touches `state` would
+    // leave every `.enabled(this.editable())` control frozen at its first-render value (disabled before loading).
+    const loaded = this.state.snapshot !== null && !['loading', 'stale'].includes(this.state.phase);
+    return loaded && this.controller !== null && this.controller.editable();
+  }
   // Builders read live @State by field name: a by-value text parameter is captured at first render and would be
   // written back into the input whenever the builder re-renders (same failure as the profile semester revert, BUG-10).
   private draftText(field: string): string {

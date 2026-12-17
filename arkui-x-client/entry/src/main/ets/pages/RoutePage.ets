@@ -218,6 +218,9 @@ export struct RoutePage {
   }
 
   // 起终点行在 @Builder 内读取状态，而不是按值接收地点对象；按值传入时“交换”后文字不会刷新。
+  private choosingSelected(place: CampusDataPlace): boolean {
+    return this.endpointPlace(this.choosingEndpoint === 'origin')?.place_id === place.place_id;
+  }
   private endpointPlace(origin: boolean): CampusDataPlace | undefined {
     return this.places[origin ? this.originIndex : this.destinationIndex];
   }
@@ -657,7 +660,7 @@ export struct RoutePage {
   private EndpointList() {
     TextInput({ text: this.placeQuery, placeholder: '搜索楼宇、简称或区域' })
       .fontColor(this.palette.ink).backgroundColor(this.palette.surface).borderRadius(this.palette.controlRadius)
-      .height(48).width('100%').maxLength(80).onChange((value: string) => this.placeQuery = value)
+      .constraintSize({ minHeight: 48 }).width('100%').maxLength(80).onChange((value: string) => this.placeQuery = value)
     if (this.matchingPlaces().length === 0) {
       FeedbackPanel({ kind: 'empty', title: '没有匹配的校园地点', message: '试试楼名或常用简称。' })
     } else {
@@ -665,9 +668,9 @@ export struct RoutePage {
         ForEach(this.matchingPlaces(), (place: CampusDataPlace, index: number) => {
           if (index > 0) { Divider().color(this.palette.line).margin({ left: 15, right: 15 }) }
           this.PlaceRow(this.placeLabel(place), place.name === this.placeLabel(place) ? place.zone : place.name,
-            this.places[this.choosingEndpoint === 'origin' ? this.originIndex : this.destinationIndex]?.place_id === place.place_id,
-            () => this.selectEndpoint(place.place_id))
-        }, (place: CampusDataPlace) => place.place_id)
+            this.choosingSelected(place), () => this.selectEndpoint(place.place_id))
+          // The list stays open after a choice; the key carries the selection so the check mark moves with it.
+        }, (place: CampusDataPlace) => `${place.place_id}-${this.choosingSelected(place)}`)
       }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius).clip(true)
     }
   }
@@ -684,7 +687,7 @@ export struct RoutePage {
       Row({ space: 8 }) {
         TextInput({ text: this.candidateQuery, placeholder: '输入地点或入口名称' })
           .fontColor(this.palette.ink).backgroundColor(this.palette.field).borderRadius(this.palette.controlRadius)
-          .layoutWeight(1).height(46).maxLength(200).enterKeyType(EnterKeyType.Search)
+          .layoutWeight(1).constraintSize({ minHeight: 46 }).maxLength(200).enterKeyType(EnterKeyType.Search)
           .onChange((value: string) => this.candidateQueryChanged(value)).onSubmit(() => this.loadCandidates(false))
         Button('搜索').fontSize(this.palette.bodySize).fontColor(this.palette.onAccent)
           .backgroundColor(this.palette.accent).borderRadius(this.palette.controlRadius).constraintSize({ minHeight: 46 })

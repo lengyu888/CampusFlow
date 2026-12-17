@@ -596,7 +596,7 @@ export struct CampusServicesPage {
               ForEach(this.classrooms.slice(0, this.classroomLimit), (room: ClassroomItem, index: number) => {
                 if (index > 0) { Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 16, right: 16 }) }
                 this.classroomCard(room)
-              }, (room: ClassroomItem) => room.location_id)
+              }, (room: ClassroomItem) => JSON.stringify(room))
             }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius).clip(true)
           }
           if (this.classrooms.length > 0) {
@@ -687,7 +687,7 @@ export struct CampusServicesPage {
                 Text(item.change === '-' ? '首日' : `${item.change} 元`).fontSize(this.palette.metaSize)
                   .fontColor(item.change.startsWith('-') ? this.palette.warning : this.palette.success)
               }.width('100%').padding({ top: 8, bottom: 8 })
-            }, (item: ElectricityHistoryItem) => item.date)
+            }, (item: ElectricityHistoryItem) => JSON.stringify(item))
           }
         }.width('100%').padding(this.palette.cardInset).backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
       }

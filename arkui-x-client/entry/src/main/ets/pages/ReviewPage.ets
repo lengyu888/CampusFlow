@@ -1,4 +1,4 @@
-import { ReviewPeriod, ReviewSnapshot, ReviewTask, ReviewAllocation, ReviewUnknownGap } from '../model/ReviewModels';
+import { ReviewPeriod, ReviewTask, ReviewAllocation, ReviewUnknownGap } from '../model/ReviewModels';
 import { ReviewController, ReviewState, emptyReviewState } from '../utils/ReviewController';
 import { reviewRange, reviewToday, reviewShiftAnchor } from '../utils/ReviewTime';
 import { reviewSummary } from '../utils/ReviewSummary';
@@ -285,6 +285,16 @@ export struct ReviewPage {
     return start.slice(5, 7) === end.slice(5, 7) ? `${startMonthDay}–${Number(end.slice(8, 10))}日` :
       `${startMonthDay}–${Number(end.slice(5, 7))}月${Number(end.slice(8, 10))}日`;
   }
+  // Builders read counts from live @State: a by-value number is captured at first render and goes stale on reload.
+  private sourceCount(kind: string): number {
+    const snapshot = this.state.snapshot;
+    if (snapshot === null) { return 0; }
+    if (kind === 'completed') { return snapshot.completed_tasks.length; }
+    if (kind === 'unscheduled') { return snapshot.unscheduled_tasks.length; }
+    if (kind === 'unattributed') { return snapshot.unattributed_completed_tasks.length; }
+    if (kind === 'focus') { return snapshot.focus_intervals.length; }
+    return kind === 'gaps' ? snapshot.unknown_gaps.length : 0;
+  }
   private toggleSource(kind: string): void { this.sourceKind = this.sourceKind === kind ? '' : kind; this.sourcePage = 0; }
   private sourceCount(): number {
     const snapshot = this.state.snapshot; if (snapshot === null) { return 0; }
@@ -336,18 +346,18 @@ export struct ReviewPage {
       .backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
   }
   @Builder
-  private SourceToggle(label: string, kind: string, count: number) {
-    Button(`${label} · ${count} ${this.sourceKind === kind ? '收起' : '查看'}`).width('100%').constraintSize({ minHeight: 44 }).fontSize(this.palette.bodySize).fontColor(this.palette.accent)
+  private SourceToggle(label: string, kind: string) {
+    Button(`${label} · ${this.sourceCount(kind)} ${this.sourceKind === kind ? '收起' : '查看'}`).width('100%').constraintSize({ minHeight: 44 }).fontSize(this.palette.bodySize).fontColor(this.palette.accent)
       .backgroundColor(this.palette.surface).onClick(() => this.toggleSource(kind))
   }
   @Builder
-  private Sources(snapshot: ReviewSnapshot) {
+  private Sources() {
     Column({ space: 10 }) {
-      this.SourceToggle('本期完成事项', 'completed', snapshot.completed_tasks.length)
-      this.SourceToggle('当前待安排', 'unscheduled', snapshot.unscheduled_tasks.length)
-      this.SourceToggle('完成时间未记录', 'unattributed', snapshot.unattributed_completed_tasks.length)
-      this.SourceToggle('已确认专注片段', 'focus', snapshot.focus_intervals.length)
-      this.SourceToggle('本期开始的待核对区间', 'gaps', snapshot.unknown_gaps.length)
+      this.SourceToggle('本期完成事项', 'completed')
+      this.SourceToggle('当前待安排', 'unscheduled')
+      this.SourceToggle('完成时间未记录', 'unattributed')
+      this.SourceToggle('已确认专注片段', 'focus')
+      this.SourceToggle('本期开始的待核对区间', 'gaps')
       ForEach(this.visibleTasks(), (task: ReviewTask) => {
         Column({ space: 8 }) {
           Text(task.title).fontSize(this.palette.bodySize).fontColor(this.palette.ink).width('100%').wordBreak(WordBreak.BREAK_WORD)
@@ -554,7 +564,7 @@ export struct ReviewPage {
                 if (this.expandedEvidence.includes('snapshot')) {
                   Text(`读取于 ${this.readingTime()}\n范围 ${this.state.snapshot.period_start} 至 ${this.state.snapshot.period_end}（不含结束时刻）\n快照 ${this.state.snapshot.snapshot_digest}`).fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%').wordBreak(WordBreak.BREAK_WORD).padding({ bottom: 12 })
                 }
-                this.Sources(this.state.snapshot)
+                this.Sources()
               }
             }.width('100%').padding({ left: 16, right: 16, top: 8, bottom: 8 }).alignItems(HorizontalAlign.Start).backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
           }

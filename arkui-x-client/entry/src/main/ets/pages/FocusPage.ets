@@ -209,7 +209,7 @@ export struct FocusPage {
       Column({ space: 6 }) {
         Row({ space: 8 }) {
           Text('目标时长').fontSize(this.palette.bodySize).fontColor(this.palette.ink).layoutWeight(1)
-          TextInput({ text: this.targetText, placeholder: '选填' }).height(48).width(96).fontSize(this.palette.bodySize)
+          TextInput({ text: this.targetText, placeholder: '选填' }).constraintSize({ minHeight: 48 }).width(96).fontSize(this.palette.bodySize)
             .backgroundColor(this.palette.field).borderRadius(this.palette.controlRadius)
             .accessibilityText('目标分钟，可不填写').onChange((value: string) => { this.targetText = value; this.inputMessage = ''; })
           Text('分钟').fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
