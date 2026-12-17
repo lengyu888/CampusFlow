@@ -36,7 +36,7 @@ from .hduhelp_query import (
 from .hduhelp_refresh import CURRENT_HDU_TURN, snapshot_resources
 from .key_vault import ApiKeyVault
 from .knowledge import KnowledgeService
-from .route_presentation import route_failure, route_model_receipt
+from .route_presentation import failed_walk, route_failure, route_model_receipt
 from .schemas import CampusDataIssue, CampusDataStatus, PlanEditRequest, PlanningActionRequest
 from .store import CampusStore
 from .timetable_service import TimetableService
@@ -256,6 +256,8 @@ def build_tools(
                     result.append(
                         {
                             "date": begins.date().isoformat(),
+                            "task_id": task.task_id,
+                            "status": task.status,
                             "title": task.title,
                             "start": begins.strftime("%H:%M"),
                             "end": ends.strftime("%H:%M") if ends else "",
@@ -384,10 +386,7 @@ def build_tools(
             route = store.plan_campus_route(
                 origin, destination, user_id=CURRENT_USER_ID.get(), deadline=deadline)
         except BaiduMapsError as exc:
-            failure = route_failure(exc.code)
-            failure["evidence"] = missing_source(
-                "baidu:walking", "百度地图步行规划", failure["message"], status="error")
-            return failure, None
+            return failed_walk(exc.code, store._campus_data, origin, destination), None
         except KeyError:
             return route_failure("MAP_PLACE_UNRESOLVED"), None
         data = route.model_dump(mode="json")
@@ -560,10 +559,33 @@ def build_tools(
         }
 
     @tool
-    def get_planning() -> dict:
-        """读取本人计划、里程碑和待办的准确 ID 与当前字段，修改删除前必须先核对。"""
+    def get_planning(keyword: str = "", date: str | None = None) -> dict:
+        """无参数读取本人计划和待办。定位待办时传标题关键词 keyword，可加原开始日 date
+        （北京时间 YYYY-MM-DD）。筛选后只列匹配待办，统计仍为全局。重名须核实，勿猜 ID。
+        """
+        day = _parse_schedule_date(date, "date") if date is not None else None
+        term = keyword.strip().casefold()
+        overview = store.planning_overview(CURRENT_USER_ID.get())
+        if term or day is not None:
+            tasks = [
+                item for item in overview.tasks
+                if term in item.title.casefold() and (
+                    day is None or (
+                        item.start_at and store._campus_local(item.start_at).date() == day
+                    )
+                )
+            ]
+            result = {
+                **overview.model_dump(mode="json", exclude={"tasks", "plans"}),
+                "query": {"keyword": keyword.strip(), "date": date, "matched_total": len(tasks),
+                          "total_plans": len(overview.plans), "scope": "tasks_only"},
+                "tasks": [item.model_dump(mode="json") for item in tasks],
+                "plans": [],
+            }
+        else:
+            result = overview.model_dump(mode="json")
         return {
-            **store.planning_overview(CURRENT_USER_ID.get()).model_dump(mode="json"),
+            **result,
             "evidence": [
                 data_evidence(
                     "user:planning",
@@ -587,7 +609,7 @@ def build_tools(
         task_id: str | None = None,
         clear_fields: list[str] | None = None,
     ) -> dict:
-        """生成待确认提案。update/delete 必须提供 get_planning 返回的 task_id。
+        """生成待确认提案。update/delete 必须提供 get_planning 或 get_schedule 返回的 task_id。
 
         update 未填写的时间、地点、提醒保持原值；显式清空须在 clear_fields 列出字段名。
         不按相同标题猜测 ID，不直接执行。

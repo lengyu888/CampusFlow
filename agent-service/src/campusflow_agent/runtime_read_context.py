@@ -23,12 +23,12 @@ READ_TOOLS = frozenset({
 _LEVELS = ((64, 32, 200), (32, 32, 160), (16, 32, 140),
            (8, 32, 200), (4, 24, 140), (2, 20, 100), (1, 16, 60))
 _SCHEDULE_FIELDS = ("date", "title", "start", "end", "location", "source",
-                    "id", "task_id", "plan_id")
+                    "id", "task_id", "plan_id", "status")
 _PRIORITY = (
     "query", "connected", "resource", "needs_sync", "available", "status",
     "scope", "upstream_complete", "filter_complete", "summary_scope", "offset",
     "filters", "matched_total", "source_items", "returned", "limit", "notes",
-    "balance", "amount", "gpa", "date", "title", "start", "end", "location",
+    "task_id", "plan_id", "balance", "amount", "gpa", "date", "title", "start", "end", "location",
 )
 _NOTICE = (
     "这是资料节选，未展示不代表不存在；完整结果保留。需要未展示资料时保持当前页起点，"

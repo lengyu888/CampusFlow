@@ -728,7 +728,7 @@ export interface SyncResponse {
 }
 
 export type CampusDataIssue = 'not_connected' | 'auth_invalid' | 'forbidden' | 'timeout' | 'upstream_error' |
-  'connection_changed' | 'cache_unreadable';
+  'connection_changed' | 'cache_unreadable' | 'not_open' | 'service_authorization';
 
 export interface CampusDataStatus {
   state: 'live' | 'cached' | 'stale' | 'unverified' | 'unavailable';

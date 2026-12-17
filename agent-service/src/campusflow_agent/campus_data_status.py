@@ -10,6 +10,8 @@ ISSUE_MESSAGES: dict[CampusDataIssue, str] = {
     "not_connected": "请先连接 HDUHelp。",
     "auth_invalid": "HDUHelp 令牌或授权已失效，请重新连接。",
     "forbidden": "该项校园资料缺少访问权限，请核对 HDUHelp 授权。",
+    "not_open": "该项查询暂未开放，请在教务处正式通知后重试。",
+    "service_authorization": "请先在杭电助手的「服务授权」中授权图书馆预约，再重试。",
     "timeout": "校园资料更新超时，请稍后重试。",
     "upstream_error": "该项校园资料更新失败，请稍后重试。",
     "connection_changed": "校园连接已变化，请重新查询。",

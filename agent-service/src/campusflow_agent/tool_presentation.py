@@ -514,6 +514,12 @@ def _present_content(trace: ToolTrace, pending_actions: list[PendingAction]) -> 
             overview = PlanningOverview.model_validate(result)
         except ValidationError:
             return _unverified(label)
+        query = result.get("query")
+        if isinstance(query, dict) and query.get("scope") == "tasks_only":
+            return ToolDisplaySummary(
+                label=label, state="success" if overview.tasks else "empty",
+                summary=f"匹配 {len(overview.tasks)} 项待办，账号共 {overview.total_tasks} 项。",
+            )
         return ToolDisplaySummary(
             label=label,
             state="success" if overview.tasks or overview.plans else "empty",

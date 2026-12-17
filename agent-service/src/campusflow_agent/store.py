@@ -257,6 +257,8 @@ class CampusStore:
                 local_end = self._campus_local(task.end_at) if task.end_at else None
                 scheduled_tasks.append(
                     {
+                        "task_id": task.task_id,
+                        "status": task.status,
                         "title": task.title,
                         "start": local_start.strftime("%H:%M"),
                         "end": local_end.strftime("%H:%M") if local_end else "",

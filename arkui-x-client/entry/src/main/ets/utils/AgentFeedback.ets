@@ -76,6 +76,10 @@ function knownErrorMessage(code: string): string {
       return 'HDUHelp 授权已失效，请在校园数据连接中更新令牌或重新授权。';
     case 'HDUHELP_FORBIDDEN':
       return 'HDUHelp 未授予这项数据的访问权限，请核对授权范围。';
+    case 'HDUHELP_NOT_OPEN':
+      return '该项查询暂未开放，请在教务处正式通知后重试。';
+    case 'HDUHELP_SERVICE_AUTHORIZATION':
+      return '请先在杭电助手的「服务授权」中授权图书馆预约，再重试。';
     case 'HDUHELP_TIMEOUT':
       return 'HDUHelp 读取超时，请稍后重试。';
     case 'HDUHELP_UPSTREAM_ERROR':

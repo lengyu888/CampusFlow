@@ -107,6 +107,20 @@ test('an expired cache keeps its original timestamp and failure reason', () => {
   assert.deepEqual(status, { ...timedOut, state: 'stale' });
 });
 
+test('academic release windows and library authorization keep the HDUHelp connection', () => {
+  for (const [code, issue, hint] of [
+    ['HDUHELP_NOT_OPEN', 'not_open', /教务处/],
+    ['HDUHELP_SERVICE_AUTHORIZATION', 'service_authorization', /服务授权/]
+  ]) {
+    const error = requestFailure(502, JSON.stringify({code, detail: 'private-token'}));
+    const status = presentation.campusStatusFailure(error, '请求失败', null, false);
+    assert.equal(status.issue, issue);
+    assert.equal(status.action, 'retry');
+    assert.match(status.message, hint);
+    assert.doesNotMatch(status.message, /private-token/);
+  }
+});
+
 test('expired authorization keeps only matching classroom results and offers connection repair', async () => {
   const { page, hooks } = setup({ unusedClassrooms: async () => ({ ...rooms(), data_status: cachedStatus }) });
   await page.loadClassrooms();

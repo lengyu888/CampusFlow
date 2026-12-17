@@ -46,6 +46,8 @@ export function campusStatusFailure(error: Error, fallback: string, previous: Ca
   if (code === 'HDUHELP_NOT_CONNECTED') { issue = 'not_connected'; }
   else if (code === 'HDUHELP_AUTH_INVALID') { issue = 'auth_invalid'; }
   else if (code === 'HDUHELP_FORBIDDEN') { issue = 'forbidden'; }
+  else if (code === 'HDUHELP_NOT_OPEN') { issue = 'not_open'; }
+  else if (code === 'HDUHELP_SERVICE_AUTHORIZATION') { issue = 'service_authorization'; }
   else if (code === 'HDUHELP_TIMEOUT') { issue = 'timeout'; }
   else if (code === 'HDUHELP_CONNECTION_CHANGED') { issue = 'connection_changed'; }
   else if (code === 'HDUHELP_CACHE_UNREADABLE') { issue = 'cache_unreadable'; }

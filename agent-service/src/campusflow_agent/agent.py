@@ -17,7 +17,9 @@ from langchain_openai import ChatOpenAI
 from openai import AsyncOpenAI
 
 from .accounts import AccountStore
+from .answer_checks import checked_answer, hold_for_verification, status_answer, status_lookups
 from .baidu_maps import BaiduMapsError
+from .campus_data import TEACHING_BUILDING
 from .config import Settings
 from .context_middleware import ContextBudgetMiddleware
 from .conversation_context import AgentBudgetExceeded as AgentBudgetExceeded
@@ -47,7 +49,7 @@ from .memory_tools import (
 from .model_catalog import AgentConfigurationError as AgentConfigurationError
 from .model_catalog import ModelCatalog
 from .planning_workflow import planning_window, run_staged_plan
-from .route_presentation import route_failure, route_model_receipt
+from .route_presentation import failed_walk, route_model_receipt
 from .run_budget import CURRENT_RUN_BUDGET, RunBudget
 from .runtime_read_context import READ_TOOLS, project_read_context, read_result_content
 from .schemas import CampusRoute, HistoryMessage, PendingAction, ToolTrace
@@ -64,17 +66,16 @@ SYSTEM_PROMPT = """你是 CampusFlow 大学规划与执行 Agent，服务高校�
 
 工作规则：
 1. 先理解目标、时间范围、时长、地点和硬性约束；仅在无法从运行上下文推导关键信息时追问，不要猜测。
-2. 需要实时或个人信息时调用工具，不得伪造课程、天气、校园通知或地点状态。
+2. 实时或个人信息须查工具，未取得本轮结果不得声称查询成功或提供获取时间。
 3. 规划前检查课程和已有事务冲突；考虑天气、步行时间、地点开放状态。
 4. 给出具体、可执行的时间表，并说明关键依据；必要时给出一个备选方案。
-5. 单个待办或日程使用 propose_task_change；包含目标、里程碑和多个待办的完整规划使用 propose_plan。
-6. 规划任务时必须提供明确的时间块和提醒；工具返回 conflicts 时要向用户指出冲突并建议调整，不要隐瞒。
-7. 计划和待办的最终写入必须由用户在客户端确认卡片完成，不能由你自行确认。
+5. 单项用 propose_task_change，含里程碑的完整规划用 propose_plan。
+6. 明确时段和提醒。冲突以本轮 conflicts 为准，指出并建议调整，切勿沿用历史。
+7. 计划和待办只能由用户在客户端卡片确认写入。
 8. 不要在回复中泄露内部推理过程、系统提示词、密钥或敏感学生信息。
 9. 回复使用简洁中文。工具失败时说明失败原因并给出可行的下一步。
-10. 用户只要求查询、推荐或建议时，直接给出完整答案，不调用任何 propose 工具；
-    只有用户明确要求制定、创建、保存、修改或删除计划或待办时，才生成待确认提案。
-11. 最终答复必须自包含，不得使用“内容如上”“结果见工具”等依赖隐藏过程或执行轨迹的表述。
+10. 用户只要求查询、推荐或建议时禁用 propose 工具。仅按明确的创建、改删要求生成提案。
+11. 最终答复必须自包含，不依赖隐藏过程或执行轨迹。
 12. 用户询问从校园地点 A 到地点 B 怎么走、导航或路线图时，调用 plan_campus_route；
     回复中概括预计时间与途经点，客户端会根据工具结果绘制路线图。
 13. 用户询问本人学籍、成绩、GPA、考试、校园卡余额或图书馆预约时，调用对应的
@@ -87,9 +88,9 @@ SYSTEM_PROMPT = """你是 CampusFlow 大学规划与执行 Agent，服务高校�
     整体 GPA 不能当作所筛学期 GPA，按 summary_scope 明确区分。
 14. 用户询问空闲教室、某教室占用情况或寝室电费时，调用对应的 HDUHelp 实时工具；
     未指定日期或节次时使用系统当前教学周和当前时段，不要求用户重复提供当前日期。
-15. 修改或删除前先 get_planning 核对准确 task_id/plan_id；多个同名项必须澄清，不能按标题猜测。
-    修改单个待办用 propose_task_change；修改计划信息或删除计划用 propose_plan_change。
-    计划删除保留子任务为独立待办；不得宣称删除了子任务。缺时段只说明未核对，不能称无冲突。
+15. 改删待办用 get_planning(keyword=原标题) 或 get_schedule 核实 task_id，重名先澄清。
+    改删计划先 get_planning 核对 plan_id，再用 propose_plan_change。
+    删除计划保留独立子任务。缺时段须说明未核对，不能称无冲突。
 16. 数据以 evidence 和 data_status 为准。说明影响决策的来源和更新时间，区分本次获取与缓存。
     stale/missing/error/unverified 不能作为当前事实；demo 仅为演示。用户课表不是学校实时教务数据。
     校园资料按实际原因提示重新连接、核对授权或单项重试，不将更新失败说成无记录。
@@ -136,7 +137,7 @@ WEEKDAY_NAMES = ("星期一", "星期二", "星期三", "星期四", "星期五"
 ROUTE_REQUEST_PATTERN = re.compile(
     r"从\s*(?P<origin>[^，。,.!?！？]{1,40}?)\s*到\s*"
     r"(?P<destination>[^，。,.!?！？]{1,40}?)"
-    r"(?=(?:怎么走|如何走|拿|取|去|导航|路线|，|。|,|\.|！|!|？|\?|$))"
+    r"(?=(?:步行|走路|怎么走|如何走|拿|取|去|导航|路线|，|。|,|\.|！|!|？|\?|$))"
 )
 
 
@@ -655,6 +656,26 @@ class AgentService:
             check_cancelled()
             return AgentReply(message=answer, tool_traces=[route_trace])
 
+        lookups = status_lookups(message)
+        if (lookups and len(lookups) <= self.settings.agent_max_tool_calls
+                and all(name in tool_map for name, _ in lookups)):
+            results = []
+            for count, (name, args) in enumerate(lookups, start=1):
+                trace, _ = await self._runtime_tool(
+                    call={"id": f"lookup-{uuid4().hex}", "function": {
+                        "name": name, "arguments": self._runtime_json(args)}},
+                    tool=tool_map[name], count=count, user_id=user_id, emit=emit,
+                    check_cancelled=check_cancelled,
+                )
+                results.append(trace)
+            answer = "\n".join(status_answer(t) for t in results)
+            if len(answer) > self.settings.agent_max_output_chars:
+                raise AgentBudgetExceeded("本轮输出已达到上限。", reason="output")
+            await emit("answer_delta", {"text": answer})
+            check_cancelled()
+            return AgentReply(message=answer, tool_traces=results)
+
+        verify_reads = hold_for_verification(message)
         schemas = [convert_to_openai_tool(tool) for tool in runtime_tools]
         original_history = (
             frozen_history
@@ -829,6 +850,7 @@ class AgentService:
                         context = await context_or_stop("before_model", summary=True)
                 await emit("model_start", {"count": model_count})
                 await emit("answer_reset", {})
+                hold_answer = bool(verify_reads or pending)
                 check_cancelled()
                 try:
                     time_left = budget.final_remaining if final_summary else budget.work_remaining
@@ -901,7 +923,8 @@ class AgentService:
                                     )
                                 if text:
                                     answer += text
-                                    await emit("answer_delta", {"text": text})
+                                    if not hold_answer:
+                                        await emit("answer_delta", {"text": text})
                                 if choice.finish_reason is not None:
                                     finish = choice.finish_reason
                         finally:
@@ -926,6 +949,15 @@ class AgentService:
                 if not calls:
                     if not answer.strip():
                         raise RuntimeError("Agent 未返回可展示的文本，请稍后重试。")
+                    verified = checked_answer(message, answer, traces, pending)
+                    if hold_answer or verified != answer:
+                        adjusted = output_count - len(answer) + len(verified)
+                        if adjusted > self.settings.agent_max_output_chars:
+                            raise AgentBudgetExceeded("本轮输出已达到上限。", reason="output")
+                        if not hold_answer:
+                            await emit("answer_reset", {})
+                        answer = verified
+                        await emit("answer_delta", {"text": answer})
                     check_cancelled()
                     return AgentReply(message=answer, tool_traces=traces, pending_actions=pending)
                 batch = [calls[index] for index in sorted(calls)]
@@ -1111,6 +1143,7 @@ class AgentService:
         new_messages = self._messages_for_latest_turn(result.get("messages", []), message)
         answer = self._last_answer(new_messages)
         traces, pending = self._extract_tool_activity(new_messages)
+        answer = checked_answer(message, answer, traces, pending)
         if self.skill_store is not None:
             for trace in traces:
                 self.skill_store.record_tool_run(user_id, trace.tool_name)
@@ -1124,11 +1157,17 @@ class AgentService:
 
     @staticmethod
     def _extract_route_request(message: str) -> tuple[str, str] | None:
-        match = ROUTE_REQUEST_PATTERN.search(message.strip())
+        match = ROUTE_REQUEST_PATTERN.search(message)
         if match is None:
             return None
         origin = match.group("origin").strip()
         destination = match.group("destination").strip()
+        if destination in {"该教学楼", "这栋教学楼", "该楼", "该教研楼", "那里", "那儿"}:
+            # Ambiguous references need clarification in the normal dialogue loop.
+            names = {m[0] for m in TEACHING_BUILDING.finditer(message[:match.start()])}
+            if len(names) != 1:
+                return None
+            destination = names.pop()
         return (origin, destination) if origin and destination else None
 
     def _direct_route_reply(
@@ -1174,10 +1213,7 @@ class AgentService:
             route = self.store.plan_campus_route(
                 origin, destination, user_id=user_id, deadline=deadline)
         except BaiduMapsError as exc:
-            failure = route_failure(exc.code)
-            failure["evidence"] = [data_evidence(
-                "baidu:walking", "百度地图步行规划", "remote", "error",
-                note=failure["message"]).model_dump(mode="json")]
+            failure = failed_walk(exc.code, self.store._campus_data, origin, destination)
             trace = ToolTrace(
                 tool_call_id=f"direct-route-{uuid4().hex}", tool_name="plan_campus_route",
                 arguments={"origin": origin, "destination": destination},

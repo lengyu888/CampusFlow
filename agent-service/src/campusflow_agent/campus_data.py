@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from datetime import UTC, datetime, timedelta, timezone
 from heapq import heappop, heappush
@@ -24,6 +25,22 @@ from .schemas import (
 
 CAMPUS_TIMEZONE = timezone(timedelta(hours=8), name="Asia/Shanghai")
 DEFAULT_PACKAGE_ID = "hdu-xiasha"
+
+_BUILDINGS = {"三": "3", "四": "4", "六": "6", "七": "7", "十二": "12"}
+TEACHING_BUILDING = re.compile(
+    r"(?<![0-9一二三四五六七八九十])第?(三|四|六|七|十二|3|4|6|7|12)教(?:学科研楼|学楼|研楼)?"
+    r"(?!室|[0-9])"
+)
+
+
+def _place_key(value: str) -> str:
+    """Normalize whole building aliases only. A room or entrance is not a building."""
+    key = "".join(value.lower().split())
+    match = TEACHING_BUILDING.fullmatch(key.removeprefix("下沙校区"))
+    if match:
+        number = match.group(1)
+        return _BUILDINGS.get(number, number) + "教"
+    return key
 
 
 PACKAGE = {
@@ -581,7 +598,7 @@ class CampusDataStore:
         )
 
     def _resolve_place_id(self, value: str) -> str | None:
-        needle = self._normalized(value)
+        needle = _place_key(value)
         if not needle:
             return None
         rows = self._connection.execute(
@@ -734,7 +751,7 @@ class CampusDataStore:
         user_id: str | None = None,
     ) -> list[CampusDataPlace]:
         current = at or datetime.now(UTC)
-        needle = self._normalized(query)
+        needle = _place_key(query)
         with self._lock:
             rows = self._connection.execute(
                 "SELECT * FROM campus_data_places WHERE package_id = ? ORDER BY category, name",
@@ -780,11 +797,7 @@ class CampusDataStore:
 
     def _resolve_route_place_id(self, value: str) -> str | None:
         """Real routes require an exact identity; fuzzy legacy search can change campuses."""
-        needle = self._normalized(value)
-        # Common spoken building names remain supported without substring matching.
-        spoken_names = {"三教": "3教", "四教": "4教", "六教": "6教",
-                        "七教": "7教", "十二教": "12教"}
-        needle = spoken_names.get(needle, needle)
+        needle = _place_key(value)
         if not needle:
             return None
         rows = self._connection.execute(

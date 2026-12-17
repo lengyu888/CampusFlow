@@ -245,6 +245,13 @@ class HDUHelpService:
         if not isinstance(payload, dict):
             raise HDUHelpError("HDUHelp API 返回了无效数据。")
         code = payload.get("code")
+        # These are business refusals inside HTTP 200 responses. Never relay the
+        # upstream message or treat either as a global credential failure.
+        if path in (RESOURCE_REQUESTS["grades"][0], RESOURCE_REQUESTS["exams"][0]):
+            if code in (711000005, "711000005"):
+                raise HDUHelpError("教务查询暂未开放。", code="HDUHELP_NOT_OPEN")
+        if path == RESOURCE_REQUESTS["library_bookings"][0] and code in (40920, "40920"):
+            raise HDUHelpError("需要图书馆服务授权。", code="HDUHELP_SERVICE_AUTHORIZATION")
         if code not in (None, 0):
             raise HDUHelpError("HDUHelp API 未返回可用结果。")
         return payload

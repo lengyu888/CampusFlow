@@ -4,6 +4,8 @@ import json
 
 from pydantic import ValidationError
 
+from .campus_data import CampusDataStore
+from .evidence import data_evidence
 from .schemas import CampusRoute
 
 ROUTE_ERROR_MESSAGES = {
@@ -23,6 +25,24 @@ def route_failure(code: object) -> dict:
     safe_code = (code if isinstance(code, str) and code in ROUTE_ERROR_MESSAGES
                  else "MAP_UPSTREAM_ERROR")
     return {"available": False, "code": safe_code, "message": ROUTE_ERROR_MESSAGES[safe_code]}
+
+
+def failed_walk(code: str, places: CampusDataStore, origin: str, destination: str) -> dict:
+    """Keep verified building identities even if entrances or routing are unavailable."""
+    failure = route_failure(code)
+    failure["evidence"] = [data_evidence(
+        "baidu:walking", "百度地图步行规划", "remote", "error",
+        note=failure["message"]).model_dump(mode="json")]
+    try:
+        start, end, *_ = places.route_context(origin, destination)
+    except KeyError:
+        return failure
+    failure["message"] = (
+        f"校园地点资料显示，起点为{start.name}，终点为{end.name}。"
+        + failure["message"] + "暂无可核验的步行耗时和通行信息。"
+    )
+    failure["evidence"].extend(item.model_dump(mode="json") for item in places.reference_evidence())
+    return failure
 
 
 def route_model_receipt(value: object, limit: int = 2400) -> dict | None:
