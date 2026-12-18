@@ -19,6 +19,7 @@ export struct FocusPage {
   @Prop taskId: string = '';
   @Prop taskTitle: string = '';
   @Prop notice: string = '';
+  @Prop completedTaskId: string = '';
   @Prop completingTask: boolean = false;
   onBack: () => void = () => {};
   onStart: (taskId: string, targetMs: number | null, mode: 'online' | 'offline') => void = () => {};
@@ -181,7 +182,7 @@ export struct FocusPage {
   }
   private completeRequested(): void {
     const taskId = this.completionTaskId();
-    if (this.active && !this.completingTask && taskId.length > 0) { this.onCompleteTask(taskId); }
+    if (this.active && !this.completingTask && taskId !== this.completedTaskId && taskId.length > 0) { this.onCompleteTask(taskId); }
   }
   private visibleIntervals(): FocusInterval[] { return this.state.intervals.slice(this.intervalPage * 20, this.intervalPage * 20 + 20); }
   private visibleGaps(): FocusGap[] { return this.state.unknownGaps.slice(this.gapPage * 20, this.gapPage * 20 + 20); }
@@ -279,10 +280,10 @@ export struct FocusPage {
   private CompletionStep() {
     if (this.completionTaskId().length > 0) {
       Column({ space: 10 }) {
-        Text('任务做完了吗？').fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).width('100%')
-        Button(this.completingTask ? '正在核对最新任务…' : '标记任务完成').width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
+        Text(this.completedTaskId === this.completionTaskId() ? '任务已完成' : '任务做完了吗？').fontSize(this.palette.sectionTitle).fontWeight(FontWeight.Medium).fontColor(this.palette.ink).width('100%')
+        Button(this.completedTaskId === this.completionTaskId() ? '已完成' : this.completingTask ? '正在核对最新任务…' : '标记任务完成').width('100%').constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize)
           .fontColor(this.palette.onAccent).backgroundColor(this.palette.accent).borderRadius(this.palette.controlRadius)
-          .enabled(this.active && !this.completingTask).onClick(() => this.completeRequested())
+          .enabled(this.active && !this.completingTask && this.completedTaskId !== this.completionTaskId()).onClick(() => this.completeRequested())
       }.width('100%').padding(16).alignItems(HorizontalAlign.Start).backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius)
     }
   }

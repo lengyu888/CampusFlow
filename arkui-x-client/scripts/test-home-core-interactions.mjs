@@ -20,7 +20,7 @@ const evidence = await import(`data:text/javascript;base64,${Buffer.from(stripTy
 const timetableHelpers = await import(`data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(readFileSync(new URL('../entry/src/main/ets/utils/OnboardingTimetable.ets', import.meta.url), 'utf8').replace(/^import [^\n]+;\r?\n/gm, ''))).toString('base64')}`);
 const freeSource = readFileSync(new URL('../entry/src/main/ets/utils/FreeWindows.ets', import.meta.url), 'utf8').replace(/^import [^\n]+;\r?\n/gm, '').replace(/^export /gm, '');
 const free = new Function('buildDailyAgenda', 'shanghaiDate', 'shanghaiTime', 'validateTimetableEntry', stripTypeScriptTypes(freeSource) + '\nreturn { partitionToday, findFreeWindow };')(helpers.buildDailyAgenda, helpers.shanghaiDate, helpers.shanghaiTime, timetableHelpers.validateTimetableEntry);
-const create = new Function('CampusFlowRequestError', 'CampusFlowApi', 'Scroller', 'Date', 'setInterval', 'clearInterval',
+const create = new Function('CampusFlowRequestError', 'CampusFlowApi', 'Scroller', 'Date', 'setTimeout', 'clearTimeout',
   'buildDailyAgenda', 'shanghaiDate', 'shanghaiTime', 'partitionToday', 'findFreeWindow', 'hasFreshEvidence', 'validateTimetableEntry', stripTypeScriptTypes(controller) + '\nreturn HomePage;');
 
 function deferred() {
@@ -53,7 +53,7 @@ function setup(overrides = {}) {
   const clock = { now: Date.parse('2026-10-19T09:00:00+08:00'), nextId: 1, intervals: new Map() };
   class ClockDate extends Date { static now() { return clock.now; } }
   const HomePage = create(feedback.CampusFlowRequestError, Api, class Scroller {}, ClockDate,
-    (callback) => { const id = clock.nextId++; clock.intervals.set(id, callback); return id; },
+    (callback, delay) => { clock.delay = delay; const id = clock.nextId++; clock.intervals.set(id, callback); return id; },
     (id) => clock.intervals.delete(id), helpers.buildDailyAgenda, helpers.shanghaiDate, helpers.shanghaiTime, free.partitionToday, free.findFreeWindow, evidence.hasFreshEvidence, timetableHelpers.validateTimetableEntry);
   const page = new HomePage();
   page.baseUrl = 'https://campus.invalid'; page.token = 'account-a';
@@ -349,3 +349,21 @@ test('focus entry uses an exact current task and a bounded honest shortcut list 
 });
 
 test('review entry uses exact campus today and is inert while hidden',()=>{const {page}=setup(),calls=[];page.active=true;page.onOpenReview=(...args)=>calls.push(args);page.reviewRequested();assert.deepEqual(calls,[['day','2026-10-19']]);page.active=false;page.reviewRequested();assert.equal(calls.length,1);});
+
+test('home wakes at adjacent course boundaries and recalibrates after resume', async () => {
+  const rows = [{...course('A'),start_time:'10:59',end_time:'11:00'}, {...course('B'),start_time:'11:00',end_time:'11:40'}];
+  const {page, clock} = setup({ timetable: async () => snapshot(rows), planning: async () => overview() });
+  clock.now = Date.parse('2026-10-19T10:58:59+08:00');
+  page.activityChanged(); await flush();
+  assert.equal(clock.delay, 1000);
+  clock.now += 1000;
+  [...clock.intervals.values()][0]();
+  assert.equal(page.nowMs, clock.now);
+  page.active = false; page.activityChanged();
+  assert.equal(clock.intervals.size, 0);
+  clock.now += 60000;
+  page.active = true; page.activityChanged(); await flush();
+  assert.equal(page.nowMs, clock.now);
+  assert.equal(clock.intervals.size, 1);
+  page.aboutToDisappear();
+});

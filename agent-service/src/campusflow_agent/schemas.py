@@ -853,6 +853,7 @@ class ClassroomItem(BaseModel):
 
 
 class ClassroomSearchResponse(BaseModel):
+    raw_count: int = 0
     query_label: str
     items: list[ClassroomItem] = Field(default_factory=list)
     total: int = 0

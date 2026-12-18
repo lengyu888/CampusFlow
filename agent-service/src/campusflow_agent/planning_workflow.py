@@ -65,6 +65,10 @@ class PlanWindow:
     end: date
 
 
+def planning_now() -> datetime:
+    return datetime.now(ZONE).replace(second=0, microsecond=0)
+
+
 def planning_window(message: str, now: datetime | None = None) -> PlanWindow | None:
     """Conservative routing: uncertain intent/ranges remain with the normal agent."""
     if not _CREATE.search(message) or _EXCLUDE.search(message) or _OTHER_START.search(message):
@@ -79,7 +83,7 @@ def planning_window(message: str, now: datetime | None = None) -> PlanWindow | N
                 return None
             start, end = map(date.fromisoformat, dates)
         elif not dates and len(weeks) == 1:
-            today = (now or datetime.now(ZONE)).astimezone(ZONE).date()
+            today = (now or planning_now()).astimezone(ZONE).date()
             if weeks[0] in {"本周", "下周"}:
                 start = today - timedelta(days=today.weekday())
                 if weeks[0] == "下周":
@@ -283,6 +287,7 @@ async def run_staged_plan(
     service: AgentService,
     *,
     window,
+    turn_time: datetime,
     tools,
     user_id,
     session_id,
@@ -445,7 +450,7 @@ async def run_staged_plan(
     )
     system = {
         "role": "system",
-        "content": service._build_user_system_prompt(user_id)
+        "content": service._build_user_system_prompt(user_id, turn_time)
         + memory_prompt(project_constraints(history, message))
         + "\n\n"
         "本次已完成资料读取。仅生成一份 propose_plan 待确认提案，不再查询其他工具。"
@@ -545,7 +550,7 @@ async def run_staged_plan(
             candidate = json.loads(calls[0]["function"]["arguments"])
             milestone_count = len(candidate["milestones"])
             task_count = sum(len(m["tasks"]) for m in candidate["milestones"])
-            includes_past = window.start < datetime.now(ZONE).date()
+            includes_past = window.start < turn_time.date()
 
             # Reserve the longest necessary variant before creating a proposal.
             reserved_receipt = _compact_receipt(

@@ -210,3 +210,13 @@ test('UX11 closing the operation panel or opening another focus record prevents 
  wait.reject(Error('ambiguous'));await running;assert.equal(f.page.taskStatusOpen,false);assert.equal(f.page.taskStatusState.items[0].phase,'unknown');assert.match(f.page.taskStatusBarLabel(),/待核对/);
  }
 });
+
+test('verified focus completion and page scoped receipt', async () => {
+  const f = await fixture();
+  f.page.focusPageOpen = true;
+  await f.page.changeTaskStatus(statusTask());
+  assert.equal(f.page.focusCompletedTaskId, statusTask().task_id);
+  f.page.closeFocus();
+  assert.equal(f.page.taskStatusBarLabel(), '查看完成与恢复记录');
+  assert.equal(f.page.taskStatusState.items.length, 1);
+});

@@ -109,7 +109,9 @@ export class TimetableMaintenance {
   restoreDraft(draft: TimetableDraftSnapshot, editorPending: boolean = false): boolean {
     if (draft === null || typeof draft !== 'object' || this.disposed || this.operation !== null || this.receipt !== null ||
       ['saving', 'checking'].includes(this.state.phase) || !validRevision(draft.expectedRevision) ||
-      !validateTimetableList(draft.baselineEntries, true).valid || !validateTimetableList(draft.draftEntries, true).valid) { return false; }
+      !validateTimetableList(draft.baselineEntries, true).valid) { return false; }
+    const checked = validateTimetableList(draft.draftEntries, true);
+    if (!checked.valid) { return false; }
     const operation = draft.operation;
     if (operation !== null && (typeof operation !== 'object' || operation === undefined || typeof operation.id !== 'string' ||
       !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(operation.id) ||
@@ -121,6 +123,7 @@ export class TimetableMaintenance {
     this.generation++;
     this.baseline = entriesCopy(draft.baselineEntries);
     this.state.entries = entriesCopy(draft.draftEntries);
+    this.state.warnings = checked.warnings;
     this.state.revision = draft.expectedRevision;
     this.state.evidence = [];
     this.state.latestEntries = [];

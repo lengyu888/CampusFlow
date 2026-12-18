@@ -2,7 +2,7 @@ import { TimetableEntry, ScheduleImportRow } from '../model/ApiModels';
 import { CampusFlowRequestError } from '../utils/AgentFeedback';
 import { CampusFlowApi } from '../services/CampusFlowApi';
 import { TimetableMaintenance, TimetableMaintenanceState, TimetableDraftSnapshot, timetableOperationId } from '../utils/TimetableMaintenance';
-import { TimetableFieldErrors, TimetableIssue, normalizeTimetableEntry, validateTimetableEntry, validateTimetableList, expandWeeklyEntry } from '../utils/OnboardingTimetable';
+import { TimetableFieldErrors, TimetableIssue, summaryWarnings, normalizeTimetableEntry, validateTimetableEntry, validateTimetableList, expandWeeklyEntry } from '../utils/OnboardingTimetable';
 import { DraftLease, DraftKey, DraftRecord, DraftSaveState, TimetableDraft, TimetableSubmission } from '../utils/DraftStore';
 import { localDrafts } from '../services/LocalDrafts';
 import { shanghaiDate } from '../utils/DailyAgenda';
@@ -95,7 +95,7 @@ export struct TimetablePage {
           }
           if (state.latestRevision !== this.view.latestRevision) { this.latestPage = 0; }
           this.view = state;
-          this.warnings = state.warnings;
+          this.warnings = summaryWarnings(state.warnings);
           this.loading = this.previewBusy || ['loading', 'saving', 'checking'].includes(state.phase);
           if (state.phase === 'saved') {
             this.reviewOpen = false; this.notice = ''; this.message = ''; this.clearAppliedDraft();
@@ -264,7 +264,11 @@ export struct TimetablePage {
     return (this.view.latestEntries ?? []).slice(this.latestPage * 10, this.latestPage * 10 + 10)
       .map((entry: TimetableEntry, index: number): CourseRow => ({ index: this.latestPage * 10 + index, entry: entry }));
   }
-  private editable(): boolean { return this.recoverableDraft === null && this.controller !== null && this.controller.canEdit(); }
+  private editable(): boolean {
+    // Read the reactive snapshot even when the controller is still loading on first render.
+    return this.view.revision.length > 0 && this.recoverableDraft === null &&
+      this.controller !== null && this.controller.canEdit();
+  }
   private current(revision: number): boolean { return this.pageActive && this.active && this.requestRevision === revision; }
   private editorConnectionChanged(): void {
     this.editorGeneration++;

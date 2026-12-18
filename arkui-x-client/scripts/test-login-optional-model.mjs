@@ -21,13 +21,20 @@ function fixture(response = async () => ({ user: { user_id: 'synthetic' }, acces
   return { page, calls, authenticated };
 }
 
-test('switching login and registration reveals the first field without clearing the draft', () => {
+test('switching modes clears credentials but preserves non-sensitive fields', () => {
   const { page, calls } = fixture();
-  for (const expected of [false, true]) {
+  for (let i = 0; i < 10; i++) {
+    const expected = !page.registerMode;
+    page.password = 'synthetic-password';
+    page.apiKey = 'synthetic-key';
+    page.showModelConfig = true;
     page.formScroller.edge = 'bottom';
     page.errorText = 'previous error';
     page.switchMode();
     assert.equal(page.registerMode, expected);
+    assert.equal(page.password, '');
+    assert.equal(page.apiKey, '');
+    assert.equal(page.showModelConfig, false);
     assert.equal(page.formScroller.edge, 'top');
     assert.equal(page.errorText, '');
     assert.equal(page.displayName, '同学');

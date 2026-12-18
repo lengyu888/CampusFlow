@@ -127,7 +127,12 @@ export struct PlanCenterPage {
   @State private querySort: string = 'schedule';
   @State private queryPage: number = 0;
   @State private calendarMonth: number = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
+  @State private todayDate: string = shanghaiDate(Date.now());
+  private midnightTimer: number = -1;
+  private calendarMounted: boolean = false;
   @State private selectedDate: string = '';
+  private draftDefaultDate: string = '';
+  private stagedTaskRevision: number = -1;
   @State private draftTaskDate: string = '';
   @State private draftDateChoice: string = 'today';
   @State private draftTaskTime: string = '';
@@ -191,7 +196,7 @@ export struct PlanCenterPage {
     if (!this.initialized) {
       this.initialized = true;
       this.selectDay(shanghaiDate(Date.now()));
-      this.draftTaskDate = this.selectedDate;
+      this.draftTaskDate = this.selectedDate; this.draftDefaultDate = this.selectedDate;
       this.draftDateChoice = 'today';
     }
     this.draftScopeChanged();
@@ -212,7 +217,25 @@ export struct PlanCenterPage {
     this.actionController = null;
   }
 
+  private syncToday(today: string): void {
+    if (this.todayDate === today) { return; }
+    const followingToday = this.selectedDate === this.todayDate;
+    this.todayDate = today;
+    if (followingToday) { this.selectDay(today); }
+  }
+
+  private updateCalendarClock(): void {
+    if (this.midnightTimer !== -1) { clearTimeout(this.midnightTimer); this.midnightTimer = -1; }
+    if (!this.active) { return; }
+    const now = Date.now();
+    this.syncToday(shanghaiDate(now));
+    if (!this.calendarMounted) { return; }
+    const midnight = Date.parse(`${this.todayDate}T00:00:00+08:00`) + 86400000;
+    this.midnightTimer = setTimeout(() => this.updateCalendarClock(), Math.max(1, midnight - now));
+  }
+
   private activityChanged(): void {
+    this.updateCalendarClock();
     this.actionController?.setActive(this.active);
     if (!this.active) { this.flushTaskDraft(); this.requestRevision++; return; }
     this.refreshPlanning();
@@ -234,7 +257,8 @@ export struct PlanCenterPage {
       this.clearDetails(); this.selectDay(shanghaiDate(Date.now()));
       this.title = ''; this.durationText = ''; this.allowDuringCourse = false; this.captureOriginalText = ''; this.captureIssues = [];
       this.captureOpened = false; this.capturePreviousStack = []; this.pendingCaptureIntent = null;
-      this.draftTaskDate = shanghaiDate(Date.now()); this.draftDateChoice = 'today'; this.draftTaskTime = '';
+      this.draftDefaultDate = shanghaiDate(Date.now()); this.stagedTaskRevision = -1;
+      this.draftTaskDate = this.draftDefaultDate; this.draftDateChoice = 'today'; this.draftTaskTime = '';
       this.actionController?.dispose(); this.actionController = null;
       this.actionState = { phase: 'idle', action: null, message: '' };
       this.draftStorageBusy = false;
@@ -249,7 +273,14 @@ export struct PlanCenterPage {
     this.pendingProposals = localDrafts.operations(lease).filter((item: DraftOperation) => item.kind === 'proposal');
     this.draftUnsubscribe = localDrafts.subscribe((state: DraftSaveState) => {
       if (!this.pageActive || this.draftLease !== lease || state.generation !== lease.generation) { return; }
-      this.draftMessage = state.message;
+      // The store also publishes receipts for other pages and task status changes.
+      if (state.phase !== 'saved') {
+        this.draftMessage = state.message;
+      } else {
+        const current = localDrafts.read(lease, { kind: 'new-task', ownerId: 'main' });
+        this.draftMessage = current !== undefined && current.localRevision === this.stagedTaskRevision &&
+          this.hasTaskInput() ? '已保存到本机。' : '';
+      }
       this.pendingProposals = localDrafts.operations(lease).filter((item: DraftOperation) => item.kind === 'proposal');
     });
     this.draftReady = true;
@@ -261,10 +292,27 @@ export struct PlanCenterPage {
       allowDuringCourse: this.allowDuringCourse, originalText: this.captureOriginalText, durationText: this.durationText, anchorDate: this.draftAnchorDate || shanghaiDate(Date.now()), timezone: 'Asia/Shanghai' };
   }
 
+  private hasTaskInput(): boolean {
+    return this.title.trim().length > 0 || this.draftTaskDate !== this.draftDefaultDate ||
+      this.draftTaskTime.length > 0 || this.durationText.trim().length > 0 ||
+      this.allowDuringCourse || this.captureOriginalText.trim().length > 0;
+  }
+
   private stageTaskDraft(): void {
     const lease = this.draftLease;
     if (!this.draftReady || this.recoveredDraft !== null || lease === null || !localDrafts.valid(lease)) { return; }
-    try { localDrafts.stage(lease, { kind: 'new-task', ownerId: 'main' }, this.taskDraftPayload()); }
+    if (!this.hasTaskInput()) {
+      // Only remove a revision written or explicitly restored by this form.
+      const revision = this.stagedTaskRevision;
+      if (revision < 0) { return; }
+      localDrafts.remove(lease, { kind: 'new-task', ownerId: 'main' }, revision).then((removed: boolean) => {
+        if (removed && this.draftLease === lease && this.stagedTaskRevision === revision) { this.stagedTaskRevision = -1; }
+      }).catch(() => {
+        if (this.draftLease === lease) { this.draftMessage = '草稿移除失败，请重试。'; }
+      });
+      return;
+    }
+    try { this.stagedTaskRevision = localDrafts.stage(lease, { kind: 'new-task', ownerId: 'main' }, this.taskDraftPayload()).localRevision; }
     catch { this.draftMessage = '输入尚未保存到本机，请保留页面并重试。'; }
   }
 
@@ -281,6 +329,7 @@ export struct PlanCenterPage {
     const record = this.recoveredDraft;
     if (record === null || this.draftLease === null || !localDrafts.valid(this.draftLease)) { return; }
     const payload = record.payload as NewTaskDraft;
+    this.stagedTaskRevision = record.localRevision;
     this.title = payload.title; this.draftTaskDate = payload.date; this.draftTaskTime = payload.time;
     this.draftDateChoice = payload.dateChoice; this.draftAnchorDate = payload.anchorDate;
     this.durationText = payload.durationText ?? (payload.durationMinutes === undefined || payload.durationMinutes === null ? '' : `${payload.durationMinutes}`);
@@ -629,7 +678,7 @@ export struct PlanCenterPage {
     if (this.taskFilter === 'overdue') { parts.push('已逾期'); }
     else if (query.status !== 'all') { parts.push(query.status === 'pending' ? '待完成' : '已完成'); }
     if (query.dateMode === 'day') {
-      parts.push(this.selectedDate === shanghaiDate(Date.now()) ? '今天' : this.selectedDate);
+      parts.push(this.selectedDate === this.todayDate ? '今天' : this.selectedDate);
     } else if (query.dateMode === 'range') {
       parts.push(`${this.queryFromDate || '开始日期'} 至 ${this.queryToDate || '结束日期'}`);
     } else if (query.dateMode === 'undated') {
@@ -1283,7 +1332,7 @@ export struct PlanCenterPage {
   @Builder
   private DayTimeline() {
     Column({ space: 8 }) {
-      AppSectionHeader({ title: this.selectedDate === shanghaiDate(Date.now()) ? '今日日程' : `${this.selectedDate} 日程` })
+      AppSectionHeader({ title: this.selectedDate === this.todayDate ? '今日日程' : `${this.selectedDate} 日程` })
       Column({ space: 6 }) {
         if (this.dayTimeline().length === 0 && this.sourcesComplete()) {
           Text(this.allDayTasks().length > 0 ? '暂无定时安排' : '这一天还没有安排')
@@ -1567,8 +1616,8 @@ export struct PlanCenterPage {
                     Column({ space: 3 }) {
                       Text(`${item.day}`).fontSize(this.palette.bodySize)
                         .fontWeight(this.selectedDate === item.date ? FontWeight.Bold : FontWeight.Regular)
-                      Text(item.courseCount + item.taskCount > 0 ? '·' : ' ')
-                        .fontSize(this.palette.metaSize)
+                      Circle().width(4).height(4).fill(item.courseCount + item.taskCount === 0 ? Color.Transparent :
+                        this.selectedDate === item.date ? this.palette.onAccent : this.palette.accent)
                     }.width('100%').justifyContent(FlexAlign.Center)
                   }.width('100%').height(48).padding(0)
                     .fontColor(this.selectedDate === item.date ? this.palette.onAccent : this.palette.ink)
@@ -1730,7 +1779,7 @@ export struct PlanCenterPage {
           Text('填写内容后可预览').fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
         }
         Blank()
-        if (this.draftMessage === '已保存到本机。') {
+        if (this.draftMessage === '已保存到本机。' && this.hasTaskInput()) {
           Text('草稿已保存').fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
         }
       }.width('100%')
@@ -1929,8 +1978,11 @@ export struct PlanCenterPage {
   private ViewTab(label: string, icon: string, view: string) {
     Button({ type: ButtonType.Normal }) {
       Row({ space: 5 }) {
-        AppIcon({ name: icon, iconSize: 17, color: this.currentView === view ? this.palette.accent : this.palette.secondary })
-        Text(label).fontSize(this.palette.metaSize).fontWeight(this.currentView === view ? FontWeight.Bold : FontWeight.Medium)
+        if (this.getUIContext().fp2px(this.palette.metaSize * 4) + this.getUIContext().vp2px(32) <
+          this.getUIContext().vp2px((this.pageWidth - 48) / 3)) {
+          AppIcon({ name: icon, iconSize: 17, color: this.currentView === view ? this.palette.accent : this.palette.secondary })
+        }
+        Text(label).fontSize(this.palette.metaSize).flexShrink(1).fontWeight(this.currentView === view ? FontWeight.Bold : FontWeight.Medium)
           .fontColor(this.currentView === view ? this.palette.accent : this.palette.secondary)
           .textAlign(TextAlign.Center).wordBreak(WordBreak.BREAK_WORD)
       }.width('100%').justifyContent(FlexAlign.Center)
@@ -1946,7 +1998,7 @@ export struct PlanCenterPage {
       ForEach(this.weekDays(), (day: CalendarDay, index: number) => {
         Button({ type: ButtonType.Normal }) {
           Column({ space: 2 }) {
-            Text(day.date === shanghaiDate(Date.now()) ? '今' : ['一', '二', '三', '四', '五', '六', '日'][index])
+            Text(day.date === this.todayDate ? '今' : ['一', '二', '三', '四', '五', '六', '日'][index])
               .fontSize(12).fontColor(this.selectedDate === day.date ? this.palette.onAccent : this.palette.secondary)
             Text(`${day.day}`).fontSize(17).fontWeight(FontWeight.Bold)
               .fontColor(this.selectedDate === day.date ? this.palette.onAccent : this.palette.ink)
@@ -1958,7 +2010,7 @@ export struct PlanCenterPage {
           .borderRadius(this.palette.controlRadius)
           .accessibilityText(`${day.date}，${day.courseCount} 节课，${day.taskCount} 项任务${this.selectedDate === day.date ? '，已选中' : ''}`)
           .onClick(() => this.openWeekDay(day.date))
-      }, (day: CalendarDay) => `${day.key}-${day.courseCount}-${day.taskCount}-${this.selectedDate}`)
+      }, (day: CalendarDay) => `${day.key}-${day.courseCount}-${day.taskCount}-${this.selectedDate}-${this.todayDate}`)
     }.width('100%').padding(3).backgroundColor(this.palette.field).borderRadius(15)
   }
 
@@ -1989,7 +2041,7 @@ export struct PlanCenterPage {
           }.layoutWeight(1).padding(2).backgroundColor(this.palette.field).borderRadius(12)
           Button('回到今天').constraintSize({ minHeight: MobileRootLayout.controlHeight }).fontSize(13).padding({ left: 5, right: 5 })
             .fontColor(this.palette.accent).backgroundColor(Color.Transparent)
-            .onClick(() => this.openWeekDay(this.relativeDate(0)))
+            .onClick(() => { this.updateCalendarClock(); this.openWeekDay(this.todayDate); })
           Button(this.calendarExpanded ? '收起月历' : '月历').constraintSize({ minHeight: MobileRootLayout.controlHeight })
             .fontSize(13).fontColor(this.palette.accent).padding({ left: 8, right: 8 })
             .backgroundColor(this.palette.accentSoft).borderRadius(this.palette.controlRadius).onClick(() => this.toggleCalendar())
@@ -2277,6 +2329,8 @@ export struct PlanCenterPage {
       .linearGradient({ direction: GradientDirection.Bottom,
         colors: [[this.detailKind.length === 0 ? this.palette.rootWash : this.palette.canvas, 0],
           [this.palette.canvas, MobileRootLayout.washEnd], [this.palette.canvas, 1]] })
+      .onAppear(() => { this.calendarMounted = true; this.updateCalendarClock(); })
+      .onDisAppear(() => { this.calendarMounted = false; this.updateCalendarClock(); })
       .onAreaChange((_oldArea, newArea) => { this.pageWidth = Number(newArea.width); })
   }
 }

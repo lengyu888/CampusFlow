@@ -22,10 +22,64 @@ function setup(override={}) {
     hduHelpData:async()=>({status:{configured:true},sections:[],suggested_prompts:[]}),...override};
   class Api { constructor(base,token){this.base=base;this.token=token;} }
   for(const name of Object.keys(hooks)) Api.prototype[name]=function(...args){calls.push([name,...args,this.token]);return hooks[name](...args);};
-  const Page=create(Api,class Scroller{},...Object.values(presentation)); const page=new Page();
+  const Page=create(Api,class Scroller { scrollTo() {} },...Object.values(presentation)); const page=new Page();
   page.baseUrl='https://fixture.invalid';page.token='account-a';page.classroomLoading=false;
   return {page,calls,hooks};
 }
+
+function roomPage(offset, count, total = 65) {
+  return {items:Array.from({length:count},(_,i)=>rooms(String(offset+i+1)).items[0]),
+    total,query_label:'全部',has_more:offset+count<total};
+}
+
+test('classroom pages expand locally then request offsets 30 and 60 through the final room',async()=>{
+  const {page,calls}=setup({unusedClassrooms:async(_building,_period,offset)=>
+    roomPage(offset,Math.min(30,65-offset))});
+  await page.loadClassrooms();
+  assert.equal(page.classroomLimit,20);
+  await page.moreClassrooms();
+  assert.equal(calls.length,1);
+  await page.moreClassrooms();
+  assert.equal(page.classrooms[30].location_id,'31');
+  await page.moreClassrooms();
+  await page.moreClassrooms();
+  assert.deepEqual(calls.map(call=>call[3]),[0,30,60]);
+  assert.equal(page.classrooms.length,65);
+  assert.equal(page.classrooms[64].location_id,'65');
+  assert.equal(page.classroomHasMore,false);
+});
+
+test('next page retries the same offset and ignores double taps and late results after filter change',async()=>{
+  const next=deferred();
+  const {page,calls,hooks}=setup({unusedClassrooms:async()=>roomPage(0,30)});
+  await page.loadClassrooms();await page.moreClassrooms();
+  hooks.unusedClassrooms=async()=>{throw Error('private-token');};
+  await page.moreClassrooms();
+  assert.equal(page.classrooms.length,30);
+  assert.equal(page.classroomMoreFailed,true);
+  hooks.unusedClassrooms=()=>next.promise;
+  const pending=page.moreClassrooms();await page.moreClassrooms();
+  assert.deepEqual(calls.map(call=>call[3]),[0,30,30]);
+  hooks.unusedClassrooms=async()=>rooms('new');
+  page.choosePeriod(3);await flush();
+  next.resolve(roomPage(30,30));await pending;
+  assert.deepEqual(page.classrooms,rooms('new').items);
+  assert.equal(page.classroomMoreLoading,false);
+});
+
+test('overlapping pages use raw offsets, and empty or repeated pages cannot loop',async()=>{
+  for(const last of [[],roomPage(0,2).items]){
+    const {page,hooks,calls}=setup({unusedClassrooms:async()=>roomPage(0,2)});
+    await page.loadClassrooms();
+    hooks.unusedClassrooms=async()=>roomPage(1,2);
+    await page.moreClassrooms();
+    assert.equal(page.classrooms.length,3);
+    hooks.unusedClassrooms=async()=>({...roomPage(0,2),items:last});
+    await page.moreClassrooms();await page.moreClassrooms();
+    assert.deepEqual(calls.map(call=>call[3]),[0,2,4]);
+    assert.equal(page.classroomHasMore,false);
+  }
+});
 
 test('initial entry reads only selected service and changing service reads the actual destination',async()=>{
  const {page,calls}=setup();page.aboutToAppear();await flush();assert.deepEqual(calls.map(x=>x[0]),['unusedClassrooms']);
@@ -201,4 +255,19 @@ test('replacing the campus authorization clears old cards before the next load',
   oldRefresh.resolve(payload(oldCard));
   await refresh;
   assert.deepEqual(page.displayedSections(), [newCard]);
+});
+
+test('reset on service change only and advance by unfiltered page length', async () => {
+  const {page} = setup();
+  const scrolls = [];
+  page.serviceScroller = {scrollTo: options => scrolls.push(options.yOffset)};
+  page.selectService(2); page.selectService(2); page.selectService(3);
+  assert.deepEqual(scrolls,[0,0]);
+  page.applyClassroomPage({...roomPage(0,0),raw_count:30},false);
+  assert.equal(page.classroomOffset,30);
+  assert.equal(page.classroomHasMore,true);
+  page.applyClassroomPage({...roomPage(30,29),raw_count:30},true);
+  assert.equal(page.classroomOffset,60);
+  assert.equal(page.classrooms.length,29);
+  assert.deepEqual(scrolls,[0,0]);
 });

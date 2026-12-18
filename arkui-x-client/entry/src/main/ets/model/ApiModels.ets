@@ -821,6 +821,7 @@ export interface ClassroomItem {
 }
 
 export interface ClassroomSearchResponse {
+  raw_count?: number;
   query_label: string;
   items: ClassroomItem[];
   total: number;

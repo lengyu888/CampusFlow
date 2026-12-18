@@ -161,7 +161,7 @@ async def test_five_campus_reads_leave_context_for_a_complete_summary(monkeypatc
     monkeypatch.setattr(
         service,
         "_build_system_prompt",
-        lambda: AgentService._build_system_prompt(datetime(2030, 11, 1, tzinfo=UTC)),
+        lambda now=None: AgentService._build_system_prompt(datetime(2030, 11, 1, tzinfo=UTC)),
     )
     events, sizes = [], []
     original = service._runtime_context

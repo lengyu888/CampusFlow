@@ -497,7 +497,18 @@ export struct RoutePage {
       candidatePreviewPlace(place, candidate) : place;
   }
 
-  private placeSelectionStatus(place: CampusDataPlace): string {
+  private endpoint(origin: boolean): CampusDataPlace | undefined {
+    return this.places[origin ? this.originIndex : this.destinationIndex];
+  }
+
+  private endpointHasLocation(origin: boolean): boolean {
+    const place = this.endpoint(origin);
+    return place !== undefined && hasPlaceLocation(place);
+  }
+
+  private placeSelectionStatus(place: CampusDataPlace | undefined): string {
+    if (place === undefined) { return ''; }
+    if (this.savedEntryConflict(place)) { return `名称需核对 · ${place.selection!.name}`; }
     if (validPlaceSelection(place.selection, place.place_id)) { return `已确认 · ${place.selection!.name}`; }
     return hasPlaceLocation(place) ? '已有地图入口' : '待确认地图入口';
   }
@@ -632,7 +643,7 @@ export struct RoutePage {
   }
 
   @Builder
-  private EndpointRow(place: CampusDataPlace | undefined, origin: boolean) {
+  private EndpointRow(origin: boolean) {
     Column({ space: 0 }) {
       Button({ type: ButtonType.Normal }) {
         Row({ space: 12 }) {
@@ -640,22 +651,22 @@ export struct RoutePage {
             .stroke(this.palette.accent).strokeWidth(2)
           Column({ space: 3 }) {
             Text(origin ? '起点' : '终点').fontSize(this.palette.metaSize).fontColor(this.palette.secondary)
-            Text(this.placeLabel(place) || (origin ? '选择出发地点' : '选择到达地点'))
+            Text(this.placeLabel(this.endpoint(origin)) || (origin ? '选择出发地点' : '选择到达地点'))
               .fontSize(this.palette.bodySize + 2).fontWeight(FontWeight.Medium)
-              .fontColor(place === undefined ? this.palette.secondary : this.palette.ink)
+              .fontColor(this.endpoint(origin) === undefined ? this.palette.secondary : this.palette.ink)
               .width('100%').wordBreak(WordBreak.BREAK_WORD)
           }.layoutWeight(1).alignItems(HorizontalAlign.Start)
           AppIcon({ name: 'chevron', iconSize: 19, color: this.palette.secondary })
         }.width('100%').padding({ top: 11, bottom: 11 })
       }.width('100%').constraintSize({ minHeight: 52 }).padding(0).backgroundColor(Color.Transparent)
-        .accessibilityText((origin ? '选择起点 ' : '选择终点 ') + this.placeLabel(place))
+        .accessibilityText((origin ? '选择起点 ' : '选择终点 ') + this.placeLabel(this.endpoint(origin)))
         .onClick(() => this.openEndpointList(origin))
-      if (place !== undefined) {
+      if (this.endpoint(origin) !== undefined) {
         Row({ space: 8 }) {
-          Text(this.savedEntryConflict(place) ? `名称需核对 · ${place.selection!.name}` : this.placeSelectionStatus(place))
-            .fontSize(this.palette.metaSize).fontColor(this.savedEntryConflict(place) ? this.palette.warning : this.palette.secondary)
+          Text(this.placeSelectionStatus(this.endpoint(origin)))
+            .fontSize(this.palette.metaSize).fontColor(this.savedEntryConflict(this.endpoint(origin)) ? this.palette.warning : this.palette.secondary)
             .wordBreak(WordBreak.BREAK_WORD).layoutWeight(1)
-          Button(hasPlaceLocation(place) ? '换入口' : '确认入口', { type: ButtonType.Normal })
+          Button(this.endpointHasLocation(origin) ? '换入口' : '确认入口', { type: ButtonType.Normal })
             .fontSize(this.palette.metaSize).fontColor(this.palette.accent).backgroundColor(Color.Transparent)
             .padding({ left: 6, right: 2 }).constraintSize({ minHeight: 44 })
             .onClick(() => this.openPlacePicker(origin))
@@ -818,9 +829,9 @@ export struct RoutePage {
               this.getUIContext().animateTo({ duration: AppTheme.motion(200), curve: Curve.EaseOut }, () => this.swap());
             })
         }.width('100%')
-        this.EndpointRow(this.places[this.originIndex], true)
+        this.EndpointRow(true)
         Divider().color(this.palette.line).margin({ left: 24 })
-        this.EndpointRow(this.places[this.destinationIndex], false)
+        this.EndpointRow(false)
         if (this.routeActionLabel() === '按已保存入口规划') {
           Text('本次使用已保存的百度入口。').fontSize(this.palette.bodySize)
             .fontColor(this.palette.warning).width('100%').padding({ bottom: 4 })
