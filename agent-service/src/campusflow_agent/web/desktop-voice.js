@@ -57,6 +57,7 @@
   trigger.className = 'desktop-voice-trigger';
   trigger.setAttribute('aria-haspopup', 'dialog');
   trigger.textContent = '语音输入';
+  window.CampusFlowWorkspace?.setChatIcon?.(trigger, 'mic', '语音输入');
   submit.before(trigger);
 
   const dialog = document.createElement('dialog');

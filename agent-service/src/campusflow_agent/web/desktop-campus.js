@@ -25,6 +25,54 @@
   let request = null;
   let routeDraft = null;
 
+  function routeScope() {
+    const user = windows()?.user();
+    return user?.user_id && !appView.hidden ? JSON.stringify([user.user_id, user.school, user.campus]) : "";
+  }
+
+  function validWalk(value) {
+    return value?.provider === "baidu" && value.coordinate_system === "bd09ll" &&
+      typeof value.package_id === "string" && !!value.package_id &&
+      typeof value.package_version === "string" && !!value.package_version &&
+      [value.origin, value.destination].every(p => typeof p?.place_id === "string" && p.place_id &&
+        typeof p.name === "string" && validPoint(p.location)) &&
+      value.origin.place_id !== value.destination.place_id &&
+      Array.isArray(value.polyline) && value.polyline.length >= 2 && value.polyline.length <= 20000 &&
+      value.polyline.every(validPoint) && Number.isSafeInteger(value.distance_meters) && value.distance_meters >= 0 &&
+      Number.isSafeInteger(value.total_minutes) && value.total_minutes >= 0 &&
+      Array.isArray(value.steps) && value.steps.every(step => typeof step?.instruction === "string");
+  }
+
+  function sameEntrance(place, previous) {
+    const location = place?.selection?.location ?? place?.location;
+    return validPoint(location) && previous.location.lat === location.lat && previous.location.lng === location.lng &&
+      (place.selection?.baidu_uid ?? place.baidu_uid ?? "") === (previous.baidu_uid ?? "");
+  }
+
+  function clearAgentRoute() {
+    if (routeDraft?.walk) routeDraft = null;
+  }
+
+  // Only the current user's in-memory draft can be handed over to the campus tab.
+  windows().clearAgentRoute = clearAgentRoute;
+  windows().offerAgentRoute = value => {
+    const owner = routeScope();
+    clearAgentRoute();
+    if (!owner || !validWalk(value)) return null;
+    const draft = { owner, origin: value.origin.place_id, destination: value.destination.place_id, walk: value };
+    routeDraft = draft;
+    return () => {
+      if (owner !== routeScope()) return;
+      routeDraft = draft;
+      active = "route";
+      windows().open("campus");
+      if (key()) render();
+    };
+  };
+  document.addEventListener("campusflow:desktop-view", event => {
+    if (event.detail?.tab === "logout") routeDraft = null;
+  });
+
   function node(tag, text, className) {
     const element = document.createElement(tag);
     if (text !== undefined) element.textContent = text;
@@ -307,6 +355,7 @@
   }
 
   function route(host, signal) {
+    const routeOwner = routeScope();
     const card = section("校园步行导航");
     const inputs = node("div", undefined, "win-campus-route");
     const results = node("div", undefined, "win-campus-results");
@@ -316,6 +365,7 @@
 
     function load() {
       void run(signal, inputs, () => windows().api("/api/v1/campus-data", { signal, cache: "no-store" }), data => {
+        if (routeOwner !== routeScope()) return;
         const from = routeField("起点", data.places);
         const to = routeField("终点", data.places);
         const endpoints = node("div", undefined, "win-campus-route-endpoints win-campus-filters");
@@ -354,7 +404,7 @@
           results.removeAttribute("aria-busy");
           const origin = chosen(from);
           const destination = chosen(to);
-          routeDraft = { owner: scope, origin: origin?.place_id ?? "", destination: destination?.place_id ?? "" };
+          routeDraft = { owner: routeOwner, origin: origin?.place_id ?? "", destination: destination?.place_id ?? "" };
           const valid = origin && destination && origin.place_id !== destination.place_id;
           const needsReview = valid && (savedEntranceConflict(origin) || savedEntranceConflict(destination));
           routeStatus.textContent = message || (origin && destination && !valid ? "请选择两个不同的地点。" :
@@ -420,6 +470,7 @@
 
         function plan() {
           if (!picker.hidden) return;
+          clearAgentRoute();
           planRequest?.abort();
           planRequest = new AbortController();
           const requestSignal = AbortSignal.any([signal, planRequest.signal]);
@@ -438,38 +489,56 @@
             }
           },
             value => {
-              if (value.provider !== "baidu" || value.coordinate_system !== "bd09ll" || value.origin?.place_id !== origin ||
-                value.destination?.place_id !== destination || !Array.isArray(value.polyline) || value.polyline.length < 2 ||
-                value.polyline.length > 20000 || !value.polyline.every(validPoint) ||
-                !validPoint(value.origin.location) || !validPoint(value.destination.location) ||
-                value.package_id !== data.package.package_id || value.package_version !== data.package.version) {
+              if (!validWalk(value) || !matchesPackage(value) ||
+                value.origin.place_id !== origin || value.destination.place_id !== destination) {
                 throw new Error("未取得可显示的百度步行路线。");
               }
-              results.replaceChildren(node("h3", value.origin.name + " → " + value.destination.name),
-                statusText("约 " + value.total_minutes + " 分钟 · " + value.distance_meters + " 米"));
-              const endpoint = item => ({ place_id: item.place_id, location: item.location });
-              const routeOrigin = endpoint(value.origin);
-              const routeDestination = endpoint(value.destination);
-              drawMap(results, { origin: routeOrigin, destination: routeDestination, route: {
-                provider: value.provider, coordinate_system: value.coordinate_system,
-                origin: routeOrigin, destination: routeDestination, polyline: value.polyline,
-              } }, requestSignal);
-              const steps = node("ol", undefined, "win-campus-steps");
-              for (const step of value.steps) steps.append(node("li", step.instruction));
-              results.append(steps);
-              if (value.note) results.append(statusText(value.note));
-              addSource(results, value);
+              displayWalk(value, requestSignal);
             }, plan).finally(() => { if (!requestSignal.aborted) updateSubmit(); });
+        }
+
+        function matchesPackage(value) {
+          return value.package_id === data.package?.package_id && value.package_version === data.package?.version;
+        }
+
+        function displayWalk(value, requestSignal) {
+          results.replaceChildren(node("h3", value.origin.name + " → " + value.destination.name),
+            statusText("约 " + value.total_minutes + " 分钟 · " + value.distance_meters + " 米"));
+          const point = ({ lat, lng }) => ({ lat, lng });
+          const endpoint = item => ({ place_id: item.place_id, location: point(item.location) });
+          const routeOrigin = endpoint(value.origin);
+          const routeDestination = endpoint(value.destination);
+          drawMap(results, { origin: routeOrigin, destination: routeDestination, route: {
+            provider: value.provider, coordinate_system: value.coordinate_system,
+            origin: routeOrigin, destination: routeDestination, polyline: value.polyline.map(point),
+          } }, requestSignal);
+          const steps = node("ol", undefined, "win-campus-steps");
+          for (const step of value.steps) steps.append(node("li", step.instruction));
+          results.append(steps);
+          if (value.note) results.append(statusText(value.note));
+          addSource(results, value);
         }
 
         endpoints.append(from.wrapper, to.wrapper);
         actions.append(routeStatus, swap, submit);
         inputs.replaceChildren(endpoints, actions, picker);
-        if (routeDraft?.owner === scope) {
-          from.select.value = routeDraft.origin;
-          to.select.value = routeDraft.destination;
+        const saved = routeDraft?.owner === routeOwner ? routeDraft : null;
+        if (saved) {
+          from.select.value = saved.origin;
+          to.select.value = saved.destination;
         }
         update();
+        const walk = saved?.walk;
+        if (walk) {
+          if (!matchesPackage(walk) || !sameEntrance(chosen(from), walk.origin) ||
+              !sameEntrance(chosen(to), walk.destination)) {
+            update("校园资料或入口已更新，请核对起终点后重新规划。");
+            return;
+          }
+          routeDraft = saved;
+          planRequest = new AbortController();
+          displayWalk(walk, AbortSignal.any([signal, planRequest.signal]));
+        }
       }, load);
     }
     load();
@@ -1086,7 +1155,7 @@
 
   function render(serviceChanged = false) {
     cancel();
-    if (routeDraft && routeDraft.owner !== windows()?.user()?.user_id) routeDraft = null;
+    if (routeDraft && routeDraft.owner !== routeScope()) routeDraft = null;
     scope = key();
     if (!scope) {
       root.replaceChildren();

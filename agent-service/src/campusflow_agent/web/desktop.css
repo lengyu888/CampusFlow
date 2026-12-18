@@ -100,10 +100,24 @@ html[data-workspace] .desktop-version {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+html[data-platform="windows"] .web-version,
 html[data-workspace] .desktop-version:empty { display: none; }
-html[data-workspace] .side-foot .topbar-actions:has(.desktop-version:not(:empty)) {
-  grid-template-columns: max-content minmax(max-content, 1fr) max-content;
-  align-items: center;
+@media (min-width: 861px) {
+  html[data-workspace] .side-foot .topbar-actions {
+    display: flex;
+    justify-self: stretch;
+    justify-content: space-between;
+    align-items: center;
+    padding-inline: 10px;
+    gap: 4px;
+  }
+  html[data-workspace] .side-foot .topbar-actions .line-button {
+    padding-inline: 0;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 860px) {
+  html[data-workspace] .side-foot .desktop-version { display: none; }
 }
 
 html[data-workspace] :is(.today-hero h1, .course-block, .next-focus, .goal-card, .context-list, .settings-identity) {
@@ -279,15 +293,77 @@ html[data-workspace] .chat-workspace .starter-grid button:hover {
   transform: none;
 }
 
-html[data-workspace] .chat-workspace .reply-details-button {
-  border-radius: 8px;
-  background: var(--h2-bg);
-  color: var(--h2-ink);
+.chat-workspace [data-chat-icon] svg {
+  display: block;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
-
-html[data-workspace] .chat-workspace .reply-details-button:hover {
-  background: color-mix(in srgb, var(--h2-bar) 16%, var(--h2-bg));
+.chat-workspace [data-chat-icon]:not(.view-walk) .chat-icon-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
 }
+html[data-workspace] .chat-workspace button[data-chat-icon] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-width: 0;
+  height: 36px;
+  min-height: 36px;
+  border-radius: 50%;
+  padding: 0;
+  gap: 4px;
+  vertical-align: middle;
+  color: var(--cf-muted);
+}
+html[data-workspace] .chat-workspace button[data-chat-icon][hidden] { display: none; }
+html[data-workspace] .chat-workspace button[data-chat-icon]:focus-visible {
+  outline: 2px solid var(--cf-accent);
+  outline-offset: 2px;
+}
+html[data-workspace] .chat-workspace button[data-chat-icon]:is(:hover,:focus-visible):not(:disabled),
+html[data-workspace] .chat-workspace button[data-chat-icon="stop"] {
+  color: var(--cf-accent-strong);
+  background: var(--cf-accent-soft);
+}
+html[data-workspace] .chat-workspace .message .meta {
+  width: fit-content;
+  color: var(--cf-accent-strong);
+  margin-bottom: 6px;
+}
+html[data-workspace] .chat-workspace .message.user .meta { margin-left: auto; color: var(--cf-muted); }
+html[data-workspace] .chat-workspace .message button[data-chat-icon] { margin: 6px 4px 0 0; }
+html[data-workspace] .chat-workspace .message :is(.reply-details-button,.view-walk)[data-chat-icon] {
+  width: auto;
+  padding-inline: 9px;
+  border-radius: 18px;
+  font-size: var(--cf-t13);
+}
+.chat-workspace .reply-details-button::after { content: attr(data-count); font-variant-numeric: tabular-nums; }
+html[data-workspace] .chat-workspace .message .view-walk[data-chat-icon] {
+  color: var(--cf-accent-strong);
+  background: var(--cf-accent-soft);
+}
+html[data-workspace] .chat-workspace .message .view-walk[data-chat-icon]:hover { text-decoration: underline; }
+html[data-workspace] .chat-workspace .composer-footer button[data-chat-icon] { width: 40px; height: 40px; }
+html[data-workspace] .chat-workspace .composer-footer .desktop-voice-trigger[data-chat-icon] { border-radius: 50%; }
+html[data-workspace] .chat-workspace .composer-footer #sendButton[data-chat-icon] {
+  padding: 0;
+  border-radius: 50%;
+  color: var(--cf-on-accent);
+  background: var(--cf-btn);
+}
+.chat-workspace [data-chat-icon="send"] svg { width: 22px; height: 22px; stroke-width: 2.2; }
 
 html[data-workspace] .reply-tool-list > li { overflow-wrap: anywhere; }
 html[data-workspace] .reply-tool-heading { align-items: center; }

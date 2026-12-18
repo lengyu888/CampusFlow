@@ -304,6 +304,8 @@ function responseError(response, payload) {
       MAP_PLACE_SELECTION_REQUIRED: "请到设置 → 学习数据 → 校园地点确认，检索并确认起点和终点入口后重新规划。",
       MAP_SELECTION_EXPIRED: "候选已过期，请重新检索并确认地点。",
       MAP_SELECTION_INVALID: "候选已失效，请重新检索并确认地点。",
+      HDUHELP_NOT_OPEN: "该项查询暂未开放，请在教务处正式通知后重试。",
+      HDUHELP_SERVICE_AUTHORIZATION: "请先在杭电助手的「服务授权」中授权图书馆预约，再重试。",
     }[payload.detail?.code ?? payload.code];
     if (selectionMessage) return selectionMessage;
     if (Array.isArray(payload.detail)) {
@@ -1954,7 +1956,8 @@ function appendMessage(role, content, options = {}) {
   article.className = `message ${role}${options.loading ? " loading" : ""}`;
   const meta = document.createElement("div");
   meta.className = "meta";
-  meta.textContent = role === "user" ? "你" : "助手";
+  meta.setAttribute("role", "img");
+  setChatIcon(meta, role === "user" ? "user" : "assistant", role === "user" ? "你" : "助手");
   const bubble = document.createElement("div");
   bubble.className = "bubble";
   if (options.loading) {
@@ -1972,17 +1975,25 @@ function appendMessage(role, content, options = {}) {
     const speak = document.createElement("button");
     speak.type = "button";
     speak.className = "chat-small-button windows-speak";
-    speak.textContent = "朗读";
+    let current;
+    const setReading = (utterance) => {
+      current = utterance;
+      setChatIcon(speak, current ? "stop" : "speaker", current ? "停止朗读" : "朗读");
+    };
+    setReading(null);
     speak.addEventListener("click", () => {
-      if (speak.textContent === "停止朗读") { window.speechSynthesis.cancel(); return; }
+      const stopping = Boolean(current);
+      setReading(null);
       window.speechSynthesis.cancel();
+      if (stopping) return;
       const utterance = new SpeechSynthesisUtterance(bubble.innerText.slice(0, 12000));
       utterance.lang = "zh-CN";
-      utterance.onstart = () => { speak.textContent = "停止朗读"; };
-      utterance.onend = () => { speak.textContent = "朗读"; };
+      setReading(utterance);
+      utterance.onend = () => { if (current === utterance) setReading(null); };
       utterance.onerror = (event) => {
-        speak.textContent = "朗读";
-        if (!["canceled", "interrupted"].includes(event.error)) showToast("当前 Windows 语音不可用。", "error");
+        if (current !== utterance) return;
+        setReading(null);
+        if (!["canceled", "interrupted"].includes(event.error)) showToast("当前设备无法朗读。", "error");
       };
       window.speechSynthesis.speak(utterance);
     });
@@ -1991,6 +2002,38 @@ function appendMessage(role, content, options = {}) {
   elements.messages.append(article);
   scrollMessages();
   return article;
+}
+
+const chatGlyphs = {
+  assistant: "M10 3c.8 5.1 2.9 7.2 8 8-5.1.8-7.2 2.9-8 8-.8-5.1-2.9-7.2-8-8 5.1-.8 7.2-2.9 8-8Z M19 2v5m-2.5-2.5h5 M18 16v6m-3-3h6",
+  user: "M16 7.5a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4.5 21v-1.5C4.5 13 19.5 13 19.5 19.5V21",
+  edit: "m15 5 4 4M4 20l4.8-1L21 6.8a1.5 1.5 0 0 0 0-2.1L19.3 3a1.5 1.5 0 0 0-2.1 0L5 15.2 4 20Z",
+  runs: "M3 6h6m-6 6h4m-4 6h6M13 5l9 7-9 7Z",
+  history: "M3 4v6h6M3.4 10a9 9 0 1 1 1.3 7M12 7v5l3.5 2",
+  settings: "M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM18 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+  speaker: "M3 9h4l5-4v14l-5-4H3ZM16 9a4.5 4.5 0 0 1 0 6M19 5.5a9 9 0 0 1 0 13",
+  stop: "M6 5h12a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z",
+  tools: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM11 11h1v5m-1.5 0h3M12 7.4v.2",
+  mic: "M8.5 6a3.5 3.5 0 0 1 7 0v5a3.5 3.5 0 0 1-7 0ZM5 11a7 7 0 0 0 14 0M12 18v4",
+  send: "M12 20V4m-7 7 7-7 7 7",
+  route: "M4 20 10.5 14 17 20l-5-17Z",
+};
+
+function setChatIcon(control, kind, label) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  const path = document.createElementNS(ns, "path");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("d", chatGlyphs[kind]);
+  svg.append(path);
+  control.dataset.chatIcon = kind;
+  control.title = label;
+  control.setAttribute("aria-label", label);
+  const text = document.createElement("span");
+  text.className = "chat-icon-label";
+  text.textContent = label;
+  control.replaceChildren(svg, text);
 }
 
 function campusRouteMapAllowed() {
@@ -2369,7 +2412,8 @@ function appendReplyDetails(message, context, tools, routes = []) {
   button.className = "chat-small-button reply-details-button";
   button.setAttribute("aria-haspopup", "dialog");
   const title = routes.length ? "步行路线与来源" : "工具与来源";
-  button.textContent = `${title} · ${tools.length} 项`;
+  setChatIcon(button, "tools", `${title} · ${tools.length} 项`);
+  button.dataset.count = String(tools.length);
   button.addEventListener("click", () => {
     if (!message.isConnected || !isCurrentReplyContext(context) || openReplyDetails?.open) return;
     const dialog = document.createElement("dialog");
@@ -2929,7 +2973,8 @@ async function openDesktopRuns() {
 
 async function sendMessage(message) {
   if (!message || state.sending) return;
-  const routeContext = {owner: state.user?.user_id, sessionId: state.sessionId};
+  const routeContext = {owner: state.user?.user_id, sessionId: state.sessionId,
+    school: state.user?.school, campus: state.user?.campus};
   state.sending = true;
   elements.sendButton.disabled = true;
   elements.messageInput.disabled = true;
@@ -2995,6 +3040,19 @@ function renderChatResponse(payload, context) {
   const routes = traces.filter((trace) => trace?.tool_name === "plan_campus_route" && trace.result?.origin && trace.result.destination)
     .map((trace) => trace.result);
   appendReplyDetails(response, context, traces.map((trace) => trace?.display), routes);
+  const walk = traces.findLast(trace => trace?.tool_name === "plan_campus_route");
+  if (walk && context && isCurrentReplyContext(context) &&
+      context.school === state.user?.school && context.campus === state.user?.campus) {
+    const open = window.CampusFlowWorkspace?.offerAgentRoute?.(walk.status === "success" ? walk.result : null);
+    if (open) {
+      const view = document.createElement("button");
+      view.type = "button";
+      view.className = "chat-small-button view-walk";
+      setChatIcon(view, "route", "查看路线");
+      view.addEventListener("click", () => { if (response.isConnected && isCurrentReplyContext(context)) open(); });
+      response.append(view);
+    }
+  }
   scrollMessages();
   return response;
 }
@@ -3005,6 +3063,7 @@ function resizeComposer() {
 }
 
 function resetSession(notify = true) {
+  window.CampusFlowWorkspace?.clearAgentRoute?.();
   closeReplyDetails();
   clearCampusRouteMaps();
   state.sessionId = createSessionId();
@@ -3175,6 +3234,7 @@ async function openSession(sessionId) {
     const known = state.sessions.find(item => item.session_id === sessionId);
     const session = known ?? state.historySessions?.find(item => item.session_id === sessionId);
     if (window.CampusFlowWorkspace) void rememberDesktopSession(sessionId, context.owner, history, session?.title);
+    if (state.sessionId !== sessionId) window.CampusFlowWorkspace?.clearAgentRoute?.();
     state.sessionId = sessionId;
     syncCampusPlaceSelection();
     if (session?.model_name) {
@@ -3566,7 +3626,13 @@ function initializeWorkspace() {
   $$('[data-desktop-destination]').forEach((button) => {
     button.addEventListener("click", () => navigate(button.dataset.desktopDestination));
   });
+  for (const [id, kind, label] of [
+    ["chatRenameButton", "edit", "修改会话名称"], ["windowsRecentRuns", "runs", "运行记录"],
+    ["agentHistoryButton", "history", "历史会话"], ["agentControlButton", "settings", "助手设置"],
+    ["sendButton", "send", "发送"],
+  ]) setChatIcon(document.getElementById(id), kind, label);
   window.CampusFlowWorkspace = {
+    setChatIcon,
     api, toast: showToast, open: navigate, user: () => state.user, uuid: desktopOperationId,
     playMotion: playWindowsMotion, courseHues,
     campusPlaceError: campusPlaceFailureMessage,
