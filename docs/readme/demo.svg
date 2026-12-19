@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="150" height="60" viewBox="0 -8 150 60" role="img">
+  <title>下载 60 秒演示视频</title>
+  <style>
+    svg {color:#784513}
+    rect {fill:#fff3d8;stroke:#edcc8a}
+    @media (prefers-color-scheme:dark) {
+      svg {color:#ffe3a6}
+      rect {fill:#392c18;stroke:#856430}
+    }
+  </style>
+  <rect x=".5" y=".5" width="149" height="43" rx="11.5"/>
+  <circle cx="22" cy="22" r="9" fill="none" stroke="currentColor" stroke-width="1.65"/>
+  <path d="M20 17.6 26.5 22 20 26.4Z" fill="currentColor"/>
+  <text x="41" y="27" fill="currentColor" font-family="Microsoft YaHei,PingFang SC,Noto Sans SC,sans-serif" font-weight="600" font-size="14">60 秒演示</text>
+  <path d="M126 15v10m-4-4 4 4 4-4m-10 8h12" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

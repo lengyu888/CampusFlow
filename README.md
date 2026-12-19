@@ -4,6 +4,8 @@
   <a href="https://github.com/lengyu888/CampusFlow/releases/download/v3.2.0/CampusFlow-Windows-x64-V3.2.zip"><img src="docs/readme/windows.svg" width="160" alt="下载 Windows x64 V3.2 压缩包"></a>
   &nbsp;
   <a href="http://121.196.109.225:8000"><img src="docs/readme/web.svg" width="109" alt="体验网页版（公网 HTTP 演示）"></a>
+  &nbsp;
+  <a href="https://github.com/lengyu888/CampusFlow/releases/download/v3.2.0/CampusFlow_60s_HD.mp4" title="下载鸿蒙、Windows 与 Web 三端演示（MP4，58.7 MB）"><img src="docs/readme/demo.svg" width="128" alt="下载 60 秒三端演示视频（MP4，58.7 MB）"></a>
 </p>
 
 <p align="center">
