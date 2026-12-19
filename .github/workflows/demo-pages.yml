@@ -1,0 +1,54 @@
+name: Publish CampusFlow demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/demo-pages.yml
+      - docs/demo/**
+      - docs/readme/campusflow.svg
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: campusflow-demo-pages
+  cancel-in-progress: false
+
+jobs:
+  package:
+    if: github.repository == 'lengyu888/CampusFlow' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            docs/demo
+            docs/readme
+      - name: Prepare the player and verify the release video
+        run: |
+          mkdir _site
+          cp docs/demo/index.html docs/demo/poster.jpg docs/demo/captions.vtt docs/readme/campusflow.svg _site/
+          curl --fail --location --retry 3 --silent --show-error \
+            https://github.com/lengyu888/CampusFlow/releases/download/v3.2.0/CampusFlow_60s_HD.mp4 \
+            --output _site/CampusFlow_60s_HD.mp4
+          echo '96a0b8aff8c8f4d29bc98c09290fd13eba41cd53ef6cc8141fc4cdcecb778e6f  _site/CampusFlow_60s_HD.mp4' | sha256sum --check
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: _site
+
+  deploy:
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - name: Deploy GitHub Pages
+        id: pages
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
