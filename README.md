@@ -5,7 +5,7 @@
   &nbsp;
   <a href="http://121.196.109.225:8000"><img src="docs/readme/web.svg" width="109" alt="体验网页版（公网 HTTP 演示）"></a>
   &nbsp;
-  <a href="https://github.com/lengyu888/CampusFlow/releases/download/v3.2.0/CampusFlow_60s_HD.mp4" title="下载鸿蒙、Windows 与 Web 三端演示（MP4，58.7 MB）"><img src="docs/readme/demo.svg" width="128" alt="下载 60 秒三端演示视频（MP4，58.7 MB）"></a>
+  <a href="https://lengyu888.github.io/CampusFlow/" title="在线播放鸿蒙、Windows 与 Web 三端演示"><img src="docs/readme/demo.svg" width="109" alt="在线观看 60 秒三端演示"></a>
 </p>
 
 <p align="center">
