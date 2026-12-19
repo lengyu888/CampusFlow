@@ -5,10 +5,11 @@
   &nbsp;
   <a href="http://121.196.109.225:8000"><img src="docs/readme/web.svg" width="109" alt="体验网页版（公网 HTTP 演示）"></a>
   &nbsp;
-  <a href="https://lengyu888.github.io/CampusFlow/" title="在线播放鸿蒙、Windows 与 Web 三端演示"><img src="docs/readme/demo.svg" width="109" alt="在线观看 60 秒三端演示"></a>
+  <a href="https://lengyu888.github.io/CampusFlow/demo/" title="在线播放鸿蒙、Windows 与 Web 三端演示"><img src="docs/readme/demo.svg" width="109" alt="在线观看 60 秒三端演示"></a>
 </p>
 
 <p align="center">
+  <a href="https://lengyu888.github.io/CampusFlow/">产品官网</a> &nbsp;·&nbsp;
   <a href="arkui-x-client/README.md">手机端构建</a> &nbsp;·&nbsp;
   <a href="#连接服务">连接服务</a> &nbsp;·&nbsp;
   <a href="#本地运行与开发">本地运行</a>
