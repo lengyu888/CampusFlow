@@ -9,14 +9,73 @@ from langchain_core.messages import AIMessage, ToolMessage
 from campusflow_agent.accounts import AccountStore
 from campusflow_agent.agent import AgentService
 from campusflow_agent.config import Settings
+from campusflow_agent.planning_time import checked_advice, remaining_day
 from campusflow_agent.skills import SkillStore
 from campusflow_agent.store import CampusStore
+from campusflow_agent.tools import build_tools
+
+
+def test_remaining_day_distinguishes_course_facts_and_future_advice():
+    now = datetime.fromisoformat("2026-12-17T17:37:00+08:00")
+    assert remaining_day("根据课表和待办建议今天剩余时间如何学习")
+    assert remaining_day("请根据我的课表和待办安排今晚的学习")
+    for msg in ("今天有哪些课程？", "请回顾今天学习计划", "安排明天的复习", "补录今天的安排"):
+        assert not remaining_day(msg)
+    facts = "今天课表\n08:05–09:40 第一节\n剩余时间建议\n"
+    for valid in ("17:37–18:20 复习", "明天 09:00–09:30 预习", "2026-12-18 08:00–09:00 复习"):
+        assert checked_advice(facts + valid, now) == facts + valid
+    for invalid in ("09:40–10:00 复习", "16:50 至 18:30 学习", "下午 3:00-4:00 自习"):
+        assert "重试" in checked_advice(facts + invalid, now)
+    assert "23:59" in AgentService._build_system_prompt(datetime(2026, 12, 17, 15, 59, tzinfo=UTC))
+
+
+@pytest.mark.parametrize("answer", [
+    "今天剩余时间建议：上午9点40分到10点复习",
+    "建议上午九点四十分至十点复习",
+    "下午三点半到四点整理错题",
+    "课表回顾：08:00–09:00 已结束；建议今天 09:40–10:00 复习",
+    "课表回顾：08:00–09:00 已结束，建议今天 09:40–10:00 复习",
+    "课表回顾：08:00–09:00 已结束 | 建议今天 09:40–10:00 复习",
+    "## 今天的课表\n08:00–09:00 数学\n## 后续安排\n09:40–10:00 复习",
+    "课表回顾\n08:00–09:00 数学\n**后续安排：**\n| 09:40–10:00 | 复习 |",
+    "明天 08:00–09:00 看书；今天 09:40–10:00 复习",
+])
+def test_past_advice_is_checked_independently(answer):
+    now = datetime.fromisoformat("2026-12-18T15:35:00+08:00")
+    assert "重试" in checked_advice(answer, now)
+
+
+@pytest.mark.parametrize("answer", [
+    "课表回顾：08:00–09:00 已结束；建议今天 15:35–16:00 复习",
+    "## 今天的课表\n上午九点四十分到十点 数学\n## 后续安排\n下午四点到五点复习",
+    "今天已完成 08:00–09:00 复习，今晚 7点半到9点看书",
+    "明天上午9点40分到10点复习",
+    "## 明天的复习计划\n09:40–10:00 复习",
+    "今天剩余安排：下午3点35分到4点复习",
+])
+def test_history_and_valid_intervals_are_preserved(answer):
+    now = datetime.fromisoformat("2026-12-18T15:35:00+08:00")
+    assert checked_advice(answer, now) == answer
+
+
+def test_remaining_day_rejects_past_task_and_plan_before_preview():
+    now = datetime.fromisoformat("2026-12-17T17:37:00+08:00")
+    tools = {tool.name: tool for tool in build_tools(CampusStore(), planning_floor=now)}
+    task = {"title": "复习", "start_at": "2026-12-17T09:36:00Z", "end_at": "2026-12-17T10:00:00Z"}
+    with pytest.raises(ValueError, match="不得早于"):
+        tools["propose_task_change"].invoke({"action": "create", **task})
+    with pytest.raises(ValueError, match="不得早于"):
+        tools["propose_plan"].invoke({
+            "title": "今晚", "summary": "复习",
+            "milestones": [{"title": "阅读", "tasks": [task]}],
+        })
 
 
 def test_system_prompt_injects_shanghai_date_and_relative_time_rules() -> None:
     prompt = AgentService._build_system_prompt(datetime(2026, 10, 3, 18, 0, tzinfo=UTC))
 
     assert "当前日期：2026-10-04（星期日）" in prompt
+    assert "2026-10-04T02:00+08:00" in prompt
     assert "近期课程\u201d默认范围：2026-10-04 至 2026-10-10" in prompt
     assert "不得再次询问当前日期" in prompt
     assert "用户只要求查询、推荐或建议时" in prompt

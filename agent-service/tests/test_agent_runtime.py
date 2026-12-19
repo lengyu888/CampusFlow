@@ -109,6 +109,41 @@ async def run(service, *, emit=None, check_cancelled=lambda: None, **values):
     return reply, events
 
 
+async def test_remaining_day_never_streams_a_past_suggestion(monkeypatch):
+    from datetime import datetime
+
+    utc = datetime.fromisoformat("2026-12-17T09:37:00+00:00")
+    now = utc.astimezone(agent_module.CAMPUS_TIMEZONE)
+    monkeypatch.setattr(agent_module, "planning_now", lambda: now)
+    parts = [chunk("建议 09:40"), chunk("–10:00 复习", finish="stop")]
+    service, client = setup(monkeypatch, [parts])
+    reply, events = await run(service, message="今天剩余时间如何学习？")
+    assert "17:37" in reply.message and "09:40" not in reply.message
+    assert "2026-12-17T17:37+08:00" in client.requests[0]["messages"][0]["content"]
+    assert "".join(data["text"] for kind, data in events if kind == "answer_delta") == reply.message
+
+
+@pytest.mark.parametrize("prompt,blocked", [
+    ("请回顾今天的学习计划", False),
+    ("查询今天的课程安排", False),
+    ("请给出今天剩余时间的学习建议", True),
+])
+async def test_chinese_interval_split_across_chunks(monkeypatch, prompt, blocked):
+    from datetime import datetime
+
+    now = datetime.fromisoformat("2026-12-18T15:35:00+08:00")
+    monkeypatch.setattr(agent_module, "planning_now", lambda: now)
+    answer = "上午9点40分到10点复习"
+    service, _ = setup(monkeypatch, [[chunk(answer[:4]), chunk(answer[4:], finish="stop")]])
+    reply, events = await run(service, message=prompt)
+    visible = "".join(data["text"] for kind, data in events if kind == "answer_delta")
+    assert visible == reply.message
+    if blocked:
+        assert "重试" in visible and "上午" not in visible
+    else:
+        assert visible == answer
+
+
 async def test_visible_delta_arrives_before_stream_end_and_never_writes_history(monkeypatch):
     service, client = setup(
         monkeypatch,

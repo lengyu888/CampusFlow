@@ -196,3 +196,10 @@ test('retry persistence failure cannot erase an operation that may already have 
   assert.equal(f.store.snapshot().phase, 'uncertain'); assert.equal(f.store.exportDraft().operation.id, id);
   assert.equal(f.store.canEdit(), false); assert.equal(f.calls.filter(call => call[0] === 'put').length, 1);
 });
+
+test('restoring overlapping lessons restores both row warnings', async () => {
+  const f = await loaded();
+  const draftEntries = [row('A'), row('B')];
+  assert.ok(f.store.restoreDraft({baselineEntries: [row()], expectedRevision: a, draftEntries, operation: null}));
+  assert.equal(f.store.snapshot().warnings.length, 2);
+});

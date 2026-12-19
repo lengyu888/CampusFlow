@@ -1087,7 +1087,8 @@ def create_app(
                 "/hduhelp-neo/academic/classroom",
                 params=params,
             )
-            items = classroom_items(envelope.get("data"))
+            raw_rooms = envelope.get("data")
+            items = classroom_items(raw_rooms)
             pagination = envelope.get("pagination")
             if not isinstance(pagination, dict):
                 pagination = {}
@@ -1103,6 +1104,7 @@ def create_app(
             evidence=[campus_status_evidence("classrooms", data_status)],
             data_status=data_status,
             query_label=f"{location} · {period}",
+            raw_count=len(raw_rooms),
             items=items,
             total=total,
             has_more=bool(pagination.get("hasMore")),

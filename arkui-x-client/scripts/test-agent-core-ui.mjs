@@ -397,3 +397,10 @@ test('deletion clears proposal associations but an old request cannot clear a ne
   assert.equal(page.loading, false);
   assert.deepEqual(page.pendingActions.map(a => a.proposal_id), ['current']);
 });
+
+test('collapsed composer keeps a scrollable text layout without resetting selection', () => {
+  const page = readFileSync(new URL('../entry/src/main/ets/pages/AgentPage.ets', import.meta.url), 'utf8');
+  const area = page.split('TextArea({ text: this.prompt,')[1].split('Flex({')[0];
+  assert.doesNotMatch(area, /\.maxLines\([^)]*:\s*1\)|caretPosition\(/);
+  assert.match(area, /\.onChange\(\(value\) => this.changePrompt\(value\)\)/);
+});

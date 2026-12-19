@@ -77,3 +77,11 @@ test('pages cannot reintroduce early theme initialization before native content-
 // Runs real production EntryAbility and ThemePalette code with a controllable
 // documented native readiness boundary. It is not the native storage runtime or
 // proof of Phone cold-start persistence; real restart testing remains required.
+
+test('application profile follows system font sizes', () => {
+  const scope = new URL('../AppScope/', import.meta.url);
+  const {app} = JSON.parse(readFileSync(new URL('app.json5', scope), 'utf8'));
+  assert.equal(app.configuration, '$profile:configuration');
+  const {configuration} = JSON.parse(readFileSync(new URL('resources/base/profile/configuration.json', scope), 'utf8'));
+  assert.equal(configuration.fontSizeScale, 'followSystem');
+});

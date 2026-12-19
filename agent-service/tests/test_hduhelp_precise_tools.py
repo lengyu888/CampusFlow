@@ -550,3 +550,22 @@ def test_gpa_only_snapshot_without_semester_does_not_match_a_requested_semester(
     assert result["query"]["summary_scope"] == "unfiltered_synced_snapshot"
     assert result["query"]["missing_fields"] == {"semester": 1}
     assert result["grades"]["data"] is None
+
+
+async def test_room_suggestions_exclude_notices_and_conflicted_wings():
+    async def get(*args, **kwargs):
+        return [
+            {"buildingID": "9999", "locationID": "a", "locationName": "校际选修课见通知"},
+            {"buildingID": "6n", "locationID": "b", "locationName": "第6教研楼南402-1"},
+            {"buildingID": "6s", "locationID": "c", "locationName": "第6教研楼南403"},
+        ]
+
+    tools = build_tools(CampusStore(), hduhelp_access=SimpleNamespace(get=get))
+    tool = next(t for t in tools if t.name == "get_unused_classrooms")
+    token = CURRENT_USER_ID.set("test")
+    try:
+        result = await tool.ainvoke({})
+    finally:
+        CURRENT_USER_ID.reset(token)
+    assert [room["location_id"] for room in result["classrooms"]] == ["c"]
+    assert result["unverified_count"] == 1

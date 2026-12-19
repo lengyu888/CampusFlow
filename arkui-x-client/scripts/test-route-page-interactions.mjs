@@ -100,6 +100,16 @@ test('route request uses exact IDs and selection change rejects old route withou
  assert.equal(page.route,null);assert.equal(page.destinationIndex,2);assert.equal(page.routeLoading,false);
  assert.deepEqual(calls.find(call=>call[0]==='route'),['route','a','b']);
 });
+test('rendered endpoint readers track both swaps and request the displayed direction',async()=>{
+ const {page,calls}=setup();await page.loadPlaces();choosePair(page);
+ const endpoints=()=>[page.endpoint(true)?.place_id,page.endpoint(false)?.place_id];
+ assert.deepEqual(endpoints(),['a','b']);
+ page.swap();assert.deepEqual(endpoints(),['b','a']);
+ await page.createRoute();
+ assert.deepEqual(calls.find(call=>call[0]==='route'),['route','b','a']);
+ page.swap();assert.deepEqual(endpoints(),['a','b']);
+ assert.equal(page.route,null);
+});
 test('swap invalidates pending route and repeat taps do not dispatch duplicate calls',async()=>{
  const pending=deferred();const {page,calls}=setup({campusRoute:()=>pending.promise});await page.loadPlaces();choosePair(page);const read=page.createRoute();await page.createRoute();
  assert.equal(calls.filter(x=>x[0]==='route').length,1);page.swap();pending.reject(Error('secret'));await read;

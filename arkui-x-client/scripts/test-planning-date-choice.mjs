@@ -65,3 +65,42 @@ test('no-date and explicit-time selection preserve existing date/time business r
   assert.equal(instance.dateChoiceSelected('none', ''), false);
   assert.equal(instance.dateChoiceSelected('calendar', instance.relativeDate(0)), false);
 });
+
+test('default date and spaces do not create drafts', () => {
+  const form = page();
+  form.draftDefaultDate = form.draftTaskDate = '2026-12-17';
+  form.title = '   ';
+  assert.equal(form.hasTaskInput(), false);
+  for (const [key,value] of Object.entries({title:'x',draftTaskDate:'',draftTaskTime:'08:00',durationText:'5',allowDuringCourse:true,captureOriginalText:'note'})) {
+    const old = form[key];
+    form[key] = value;
+    assert.equal(form.hasTaskInput(), true, key);
+    form[key] = old;
+    assert.equal(form.hasTaskInput(), false);
+  }
+});
+
+test('Shanghai midnight follows today but leaves explicit history alone', () => {
+  const form = page();
+  form.todayDate = '2026-12-16';
+  form.selectDay('2026-12-16');
+  form.syncToday('2026-12-17');
+  assert.equal(form.selectedDate,'2026-12-17');
+  form.openWeekDay('2026-12-16');
+  form.syncToday('2026-12-18');
+  assert.equal(form.selectedDate,'2026-12-16');
+});
+
+test('returning from background after midnight rechecks the Shanghai date', () => {
+  const form = page();
+  form.todayDate = '2026-12-16';
+  form.selectDay('2026-12-16');
+  form.active = true;
+  form.refreshPlanning = () => {};
+  const now = Date.now;
+  try {
+    Date.now = () => Date.parse('2026-12-17T00:00:01+08:00');
+    form.activityChanged();
+    assert.equal(form.selectedDate,'2026-12-17');
+  } finally { Date.now = now; }
+});

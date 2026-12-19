@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any
 
@@ -27,6 +28,18 @@ def building_name(building_id: str) -> str:
     return CLASSROOM_BUILDING_NAMES.get(building_id.lower(), f"教学楼 {building_id}")
 
 
+UNVERIFIED_BUILDING = "楼栋信息待核验"
+
+
+def classroom_building(building_id: str, name: str) -> str:
+    code = building_id.lower()
+    wing = re.match(r"^(?:第?[56]教(?:研)?楼?)?([南北])(?=楼|区|[0-9])", "".join(name.split()))
+    if wing and code in {"5n", "5s", "6n", "6s"}:
+        if wing[1] != ("北" if code.endswith("n") else "南"):
+            return UNVERIFIED_BUILDING
+    return building_name(building_id)
+
+
 def classroom_items(payload: Any) -> list[dict[str, Any]]:
     if not isinstance(payload, list):
         raise ValueError("invalid classroom response")
@@ -35,15 +48,21 @@ def classroom_items(payload: Any) -> list[dict[str, Any]]:
         if not isinstance(raw, dict) or not raw.get("locationID"):
             raise ValueError("invalid classroom item")
         building_id = str(raw.get("buildingID") or "")
+        name = str(raw.get("locationName") or "未知教室")
+        # A notice is not a room. An unfamiliar building code alone is insufficient.
+        if "".join(name.split()) == "校际选修课见通知":
+            continue
+        label = classroom_building(building_id, name)
+        verified = label != UNVERIFIED_BUILDING
         result.append(
             {
                 "building_id": building_id,
-                "building_name": building_name(building_id),
+                "building_name": label,
                 "location_id": str(raw.get("locationID") or ""),
-                "location_name": str(raw.get("locationName") or "未知教室"),
+                "location_name": name,
                 "capacity": int(raw.get("capacity") or 0),
-                "self_study": bool(raw.get("selfStudy")),
-                "available": bool(raw.get("available", True)),
+                "self_study": verified and bool(raw.get("selfStudy")),
+                "available": verified and bool(raw.get("available", True)),
                 "school_year": str(raw.get("schoolYear") or ""),
                 "semester": str(raw.get("semester") or ""),
             }

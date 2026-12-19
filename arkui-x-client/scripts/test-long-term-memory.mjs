@@ -304,3 +304,8 @@ test('memory panel resets private draft for account changes and silences dispose
   f.page.userId = 'b'; f.page.token = 'other'; f.page.connectionChanged(); await tick(); assert.equal(f.page.state.draft.value, ''); assert.equal(f.page.state.dirty, false);
   f.page.aboutToDisappear(); assert.equal(f.page.alive, false);
 });
+
+test('same id cards track snapshot revision', () => {
+  const panel = readFileSync(new URL('../entry/src/main/ets/components/LongTermMemoryPanel.ets', import.meta.url), 'utf8');
+  assert.match(panel.split('ForEach(this.items()')[1].split('\n')[0], /memory_id.*revision/);
+});
