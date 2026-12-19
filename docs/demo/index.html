@@ -1,150 +1,26 @@
-<!doctype html>
-<html lang="zh-CN">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f4faf7">
-  <title>行简 CampusFlow · 60 秒演示</title>
-  <meta name="description" content="从鸿蒙手机上的复习安排、专注计时和校园导航，到 Windows 与 Web 的同步记录，在线观看行简 CampusFlow 实际操作。">
-  <style>
-    :root {
-      color-scheme: light dark;
-      --paper: #f4faf7;
-      --ink: #103d35;
-      --quiet: #47675e;
-      --green: #06745d;
-      --active: #d8f2e7;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root { --paper: #0e211f; --ink: #ecfaf4; --quiet: #abcac2; --green: #76e2be; --active: #183f37; }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      background: var(--paper);
-      color: var(--ink);
-      font: 1rem/1.5 "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-    }
-    main {
-      display: grid;
-      grid-template-columns: minmax(0, min(47svh, 480px)) minmax(300px, 445px);
-      align-items: center;
-      justify-content: center;
-      min-height: 100svh;
-      gap: clamp(32px, 6vw, 94px);
-      padding: 32px;
-    }
-    video {
-      display: block;
-      width: 100%;
-      aspect-ratio: 9 / 16;
-      border-radius: 22px;
-      background: #102421;
-      box-shadow: 0 20px 60px #093a3224;
-    }
-    video:fullscreen { border-radius: 0; }
-    .banner { width: 100%; display: block; }
-    header, footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    header { margin: clamp(20px, 4vh, 44px) 0 16px; }
-    h1 { margin: 0; font-size: clamp(24px, 3vw, 34px); letter-spacing: -.03em; }
-    a { color: var(--green); text-decoration: none; font-size: .92rem; font-weight: 600; }
-    a:hover { text-decoration: underline; }
-    :focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
-    button {
-      display: grid;
-      grid-template-columns: 18px 62px auto;
-      align-items: center;
-      width: 100%;
-      padding: 13px 16px;
-      border: 0;
-      border-radius: 12px;
-      color: inherit;
-      background: transparent;
-      font: inherit;
-      text-align: left;
-      cursor: pointer;
-    }
-    button::before { content: ""; }
-    button span { color: var(--quiet); font: 600 .9rem/1.4 ui-monospace, Consolas, monospace; }
-    button:hover, button[aria-current] { background: var(--active); }
-    button[aria-current] { color: var(--green); font-weight: 700; }
-    button[aria-current]::before {
-      width: 0; border-block: 5px solid transparent; border-left: 8px solid;
-    }
-    footer { margin-top: 24px; color: var(--quiet); font-size: .875rem; }
-    #error { color: var(--quiet); }
-    @media (max-width: 720px) and (orientation: portrait) {
-      main { display: block; padding: 12px 16px 32px; }
-      video { max-width: 48svh; margin: auto; border-radius: 16px; }
-      section { max-width: 440px; margin: auto; }
-      .banner { display: none; }
-      header { margin-top: 20px; }
-    }
-    @media (orientation: landscape) and (max-height: 560px) {
-      main { grid-template-columns: 49svh minmax(260px, 380px); padding: 12px; gap: 24px; }
-      .banner { display: none; }
-      button { padding: 8px; }
-      header, footer { margin: 8px 0; }
-    }
-  </style>
-</head>
-<body>
-  <main>
-    <video controls muted playsinline preload="metadata" poster="poster.jpg" aria-label="行简 CampusFlow 三端操作演示">
-      <source src="CampusFlow_60s_HD.mp4" type="video/mp4">
-      <track kind="subtitles" srclang="zh" label="简体中文" src="captions.vtt">
+<!-- Shared by the homepage preview and the standalone /demo/ player. -->
+<div class="cinema wrap">
+  <div class="reel">
+    <video controls muted playsinline preload="{{preload}}" poster="{{base}}demo/poster.jpg" aria-label="行简 CampusFlow 三端实录">
+      <source src="{{base}}CampusFlow_60s_HD.mp4" type="video/mp4">
+      <track kind="subtitles" srclang="zh" label="简体中文" src="{{base}}demo/captions.vtt">
     </video>
-    <section>
-      <img class="banner" src="campusflow.svg" width="1440" alt="行简 CampusFlow，你的跨端 AI 校园助手">
-      <header>
-        <h1>行简 · 60 秒演示</h1>
-        <a href="https://github.com/lengyu888/CampusFlow">返回 GitHub</a>
-      </header>
-      <nav aria-label="跳转到视频章节" hidden>
-        <button data-at="0"><span>00:00</span>查看课表和日程</button>
-        <button data-at="9"><span>00:09</span>请助手安排复习</button>
-        <button data-at="18"><span>00:18</span>确认并添加待办</button>
-        <button data-at="25"><span>00:25</span>开始专注，完成任务</button>
-        <button data-at="38"><span>00:38</span>从对话跳转到校园导航</button>
-        <button data-at="47"><span>00:47</span>同步到 Windows 与 Web</button>
-      </nav>
-      <p id="error" role="status" hidden>视频暂时无法播放，请刷新页面重试，或下载原片。</p>
-      <footer>
-        <span>鸿蒙手机实录</span>
-        <a href="https://github.com/lengyu888/CampusFlow/releases/download/v3.2.0/CampusFlow_60s_HD.mp4">下载原片（58.7 MB）</a>
-      </footer>
-    </section>
-  </main>
-  <script>
-    const video = document.querySelector('video');
-    const nav = document.querySelector('nav');
-    const chapters = [...nav.querySelectorAll('button')];
-    function highlight() {
-      const active = chapters.filter(b => +b.dataset.at <= video.currentTime).pop();
-      for (const b of chapters) {
-        if (b === active) b.setAttribute('aria-current', 'time');
-        else b.removeAttribute('aria-current');
-      }
-    }
-    for (const b of chapters) {
-      b.addEventListener('click', () => {
-        video.currentTime = +b.dataset.at;
-        video.play().catch(() => {}); // Native controls remain available if playback is blocked.
-        if (video.getBoundingClientRect().top < 0) video.scrollIntoView({block: 'center'});
-      });
-    }
-    nav.hidden = false;
-    highlight();
-    video.addEventListener('timeupdate', highlight);
-    function showError() {
-      document.querySelector('#error').hidden = false;
-      nav.hidden = true;
-    }
-    video.querySelector('source').addEventListener('error', showError);
-    video.addEventListener('error', showError);
-    if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !navigator.connection?.saveData) {
-      video.play().catch(() => {});
-    }
-  </script>
-</body>
-</html>
+    <button class="cover-play" aria-label="播放 60 秒演示" hidden>{{play}}</button>
+  </div>
+  <div class="scene-list">
+    <p class="kicker">鸿蒙手机实录 <span>01:00</span></p>
+    <{{heading}}>一分钟，<br>看见行简的一天。</{{heading}}>
+    <nav aria-label="跳转到视频章节" hidden>
+      <button data-at="0"><span>00:00</span>查看课表和日程</button>
+      <button data-at="9"><span>00:09</span>请助手安排复习</button>
+      <button data-at="18"><span>00:18</span>确认并添加待办</button>
+      <button data-at="25"><span>00:25</span>开始专注，完成任务</button>
+      <button data-at="38"><span>00:38</span>从对话跳转到校园导航</button>
+      <button data-at="47"><span>00:47</span>同步到 Windows 与 Web</button>
+    </nav>
+    <p role="status" hidden>视频暂时无法播放，请刷新页面重试，或下载原片。</p>
+    <div class="movie-links">{{movieLink}}
+      <a href="{{release}}/CampusFlow_60s_HD.mp4" download>下载原片（58.7 MB）</a>
+    </div>
+  </div>
+</div>

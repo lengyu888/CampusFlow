@@ -1,4 +1,4 @@
-name: Publish CampusFlow demo
+name: Publish CampusFlow website
 
 on:
   push:
@@ -6,7 +6,11 @@ on:
     paths:
       - .github/workflows/demo-pages.yml
       - docs/demo/**
+      - docs/site/**
       - docs/readme/campusflow.svg
+      - docs/screenshots/desktop-today.png
+      - docs/screenshots/phone-today.jpg
+      - agent-service/src/campusflow_agent/web/desktop-logo.svg
   workflow_dispatch:
 
 permissions: {}
@@ -26,18 +30,23 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             docs/demo
+            docs/site
             docs/readme
-      - name: Prepare the player and verify the release video
+            docs/screenshots
+            agent-service/src/campusflow_agent/web
+      - name: Build website with the verified release video
+        working-directory: docs/site
         run: |
-          mkdir _site
-          cp docs/demo/index.html docs/demo/poster.jpg docs/demo/captions.vtt docs/readme/campusflow.svg _site/
+          npm ci --ignore-scripts --no-audit --no-fund
+          export CF_VIDEO="$RUNNER_TEMP/CampusFlow_60s_HD.mp4"
           curl --fail --location --retry 3 --silent --show-error \
             https://github.com/lengyu888/CampusFlow/releases/download/v3.2.0/CampusFlow_60s_HD.mp4 \
-            --output _site/CampusFlow_60s_HD.mp4
-          echo '96a0b8aff8c8f4d29bc98c09290fd13eba41cd53ef6cc8141fc4cdcecb778e6f  _site/CampusFlow_60s_HD.mp4' | sha256sum --check
+            --output "$CF_VIDEO"
+          npm run build
+          npm test
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
-          path: _site
+          path: docs/site/_site
 
   deploy:
     needs: package
