@@ -3,7 +3,7 @@ import { CourseRouteIntent } from '../utils/CourseRouteIntent';
 import { KeyboardAvoidMode } from '@ohos.arkui.UIContext';
 import { AuthResponse, UserProfile, PlanningTask, TaskStatusOperation, CourseAcknowledgement, SessionTitleChange, CampusRoute, AgentRouteIntent } from '../model/ApiModels';
 import { CampusFlowApi } from '../services/CampusFlowApi';
-import { localSession } from '../services/LocalSession';
+import { localSession, supportsSecureSessionPersistence } from '../services/LocalSession';
 import { normalizeServiceBaseUrl, SessionStorageError, SessionSourceChangedError } from '../utils/SessionPersistence';
 import { SessionCoordinator } from '../utils/SessionCoordinator';
 import { localDrafts } from '../services/LocalDrafts';
@@ -1062,6 +1062,7 @@ struct Index {
       }
       Column() {
       LoginPage({
+        canRememberLogin: supportsSecureSessionPersistence(),
         restoreBusy: this.sessionRestoring, restoreNotice: this.sessionRestoreNotice,
         canRetryRestore: this.sessionRetryAllowed, onRetryRestore: () => this.restoreSavedLogin(),
         onAuthenticationStarted: (requestBase) => this.startManualLogin(requestBase),

@@ -36,13 +36,20 @@ function fixture() {
 }
 
 test('manual sign-in passes the immutable request service and remember choice to the root', async () => {
-  const f = fixture(); f.page.rememberLogin = true;
+  const f = fixture(); f.page.canRememberLogin = true; f.page.rememberLogin = true;
   const pending = f.page.submit(); f.resolve(auth); await pending;
   assert.deepEqual(f.calls, ['http://127.0.0.1:8001']);
   assert.equal(f.accepted.length, 1);
   assert.equal(f.accepted[0][1], 'http://127.0.0.1:8001');
   assert.equal(f.accepted[0][2], true);
   assert.deepEqual(f.started, [['http://127.0.0.1:8001']]);
+});
+
+test('manual login remains available without a secure session adapter', async () => {
+  const f = fixture(); f.page.canRememberLogin = false; f.page.rememberLogin = true;
+  const pending = f.page.submit(); f.resolve(auth); await pending;
+  assert.equal(f.accepted.length, 1);
+  assert.equal(f.accepted[0][2], false);
 });
 
 test('a successful response keeps its captured source when a stale child Prop arrives', async () => {

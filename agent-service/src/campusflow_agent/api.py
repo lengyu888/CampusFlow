@@ -1566,6 +1566,7 @@ def create_app(
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+    @app.put("/api/v1/skills/{skill_id}", response_model=SkillSummary)
     @app.patch("/api/v1/skills/{skill_id}", response_model=SkillSummary)
     async def update_skill_state(
         skill_id: str,
@@ -1898,6 +1899,7 @@ def create_app(
                 500, "取消结果暂时无法核实，请继续查询原操作状态。", "TASK_STATUS_FAILED"
             ) from exc
 
+    @app.put("/api/v1/tasks/{task_id}", response_model=PlanningTask)
     @app.patch("/api/v1/tasks/{task_id}", response_model=PlanningTask)
     async def update_task(
         task_id: str,

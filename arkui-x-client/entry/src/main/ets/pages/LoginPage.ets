@@ -17,6 +17,7 @@ export struct LoginPage {
   @Prop cacheNotice: string = '';
   @Prop cleanupNeeded: boolean = false;
   onClearLocalHistory: () => Promise<void> = async () => {};
+  @Prop canRememberLogin: boolean = false;
   @Prop restoreBusy: boolean = false;
   @Prop restoreNotice: string = '';
   @Prop canRetryRestore: boolean = false;
@@ -91,7 +92,7 @@ export struct LoginPage {
     const revision = ++this.requestRevision;
     this.loading = true;
     this.errorText = '';
-    const remember = this.rememberLogin;
+    const remember = this.canRememberLogin && this.rememberLogin;
     try {
       this.onAuthenticationStarted(requestBase);
       const api = new CampusFlowApi(requestBase);
@@ -146,15 +147,17 @@ export struct LoginPage {
           ConnectionCheckPanel({ baseUrl: this.baseUrl, active: !this.loading && !this.restoreBusy })
           this.inputField('邮箱', 'name@example.com', () => this.email, (value) => this.email = value, InputType.Email)
           this.inputField('密码', '至少 8 位', () => this.password, (value) => this.password = value, InputType.Password)
-          Row({ space: 10 }) {
-            Checkbox({ name: 'rememberLogin' }).select(this.rememberLogin)
-              .selectedColor(this.palette.accent).enabled(!this.loading && !this.restoreBusy)
-              .onChange((value: boolean) => this.rememberLogin = value)
-            Column({ space: 3 }) {
-              Text('保持登录').fontSize(this.palette.bodySize).fontColor(this.palette.ink).width('100%')
-              Text('安全存储登录状态').fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
-            }.layoutWeight(1)
-          }.width('100%').constraintSize({ minHeight: 48 })
+          if (this.canRememberLogin) {
+            Row({ space: 10 }) {
+              Checkbox({ name: 'rememberLogin' }).select(this.rememberLogin)
+                .selectedColor(this.palette.accent).enabled(!this.loading && !this.restoreBusy)
+                .onChange((value: boolean) => this.rememberLogin = value)
+              Column({ space: 3 }) {
+                Text('保持登录').fontSize(this.palette.bodySize).fontColor(this.palette.ink).width('100%')
+                Text('安全存储登录状态').fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
+              }.layoutWeight(1)
+            }.width('100%').constraintSize({ minHeight: 48 })
+          }
           if (this.restoreBusy) {
             FeedbackPanel({ kind: 'loading', title: '正在恢复登录' })
           } else if (this.restoreNotice.length > 0) {

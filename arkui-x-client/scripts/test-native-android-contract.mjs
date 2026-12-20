@@ -8,7 +8,7 @@ import { test } from 'node:test';
 
 // Wiring assertions below are STATIC. They do not execute Android APIs or prove native compilation.
 const root = new URL('../.arkui-x/android/app/', import.meta.url);
-const javaRoot = new URL('src/main/java/com/campusflow/agent/', root);
+const javaRoot = new URL('../../安卓端/src/main/java/com/campusflow/agent/', import.meta.url);
 const read = name => readFileSync(new URL(name, javaRoot), 'utf8');
 const bridge = read('CampusFlowPlatformBridge.java');
 const activity = read('EntryEntryAbilityActivity.java');

@@ -1,5 +1,7 @@
 # 行简（CampusFlow）ArkUI-X 客户端
 
+Android 与本次 main 的同步适配、SDK 版本、编译与安装步骤见 [Android 与 main 同步](../docs/project-documents/android-main-sync.md)。
+
 累计功能整合后，以 `main` 为已验证基线。当前功能与验收范围见 [全分支整合记录](../docs/project-documents/branch-integration-2026-10-23.md)，分支操作以 [协作开发流程](../CONTRIBUTING.md) 为准。[兼容修复说明](../docs/compatibility-repair.md)和 [旧分支约定](../docs/haohao-collaboration.md)保留为历史资料，不要求重新创建已完成的分支。
 
 这是行简的 ArkUI-X/ArkTS 客户端。仓库保留 HarmonyOS、Android、iOS 宿主工程及 ArkUI-X 6.1.1 / API 24 配置；包名和路径继续使用 CampusFlow。2026-10-23 整合候选已完成 API24 clean HAP 编译、Phone 安装与启动，并进行真实模拟器触屏验收；已验证首次课表保存、重装后的草稿恢复和日期／时间选择回显，其他验收结果以整合记录为准。Android/iOS 构建与真实外部服务仍待独立验收，不以工程配置、自动化逻辑测试或模拟器启动代替。历史交接见[UX12入口](../docs/ux-12-handoff.md)与[设备验收表](../docs/ux-12-competition-acceptance.md)。共享代码覆盖以下核心流程：

@@ -22,7 +22,7 @@ const item = { ...draft, countdown_id: 'fixture/countdown', days_left: 2,
 function connect(reply) {
   const calls = [];
   const http = {
-    RequestMethod: { GET: 'GET', POST: 'POST', DELETE: 'DELETE' }, HttpDataType: { STRING: 'STRING' },
+    RequestMethod: { GET: 'GET', POST: 'POST', PUT: 'PUT', DELETE: 'DELETE' }, HttpDataType: { STRING: 'STRING' },
     createHttp: () => ({ request: async (url, options) => { calls.push({ url, options }); return reply(url, options); },
       destroy: () => {} })
   };
@@ -49,7 +49,7 @@ test('countdown form rejects invalid calendar dates and validates the backend te
     { ...draft, title: '期末 考试', note: '备注  原样' });
 });
 
-test('countdown API uses only authenticated CRUD routes and a field-only PATCH for pinning', async () => {
+test('countdown API uses authenticated cross-platform routes and a field-only PUT for pinning', async () => {
   const { calls, api } = connect((url, options) => {
     if (options.method === 'DELETE') return { responseCode: 204, result: '' };
     if (options.method === 'GET') return { responseCode: 200, result: JSON.stringify([item]) };
@@ -65,7 +65,7 @@ test('countdown API uses only authenticated CRUD routes and a field-only PATCH f
   const base = 'http://fixture.invalid:18135/api/v1/toolkit/countdowns';
   const one = `${base}/fixture%2Fcountdown`;
   assert.deepEqual(calls.map(call => [call.url, call.options.method]),
-    [[base, 'GET'], [base, 'POST'], [one, 'PATCH'], [one, 'PATCH'], [one, 'DELETE']]);
+    [[base, 'GET'], [base, 'POST'], [one, 'PUT'], [one, 'PUT'], [one, 'DELETE']]);
   assert.deepEqual(JSON.parse(calls[3].options.extraData), { pinned: true });
   assert.ok(calls.every(call => call.options.header.Authorization === 'Bearer fixture-token' &&
     call.options.maxRedirects === 0 && call.options.readTimeout <= 10000));

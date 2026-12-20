@@ -36,7 +36,7 @@ export function spawnHostCommandSync(command, args, options = {}) {
   if (process.platform !== 'win32' || !/\.(?:cmd|bat)$/i.test(executable)) {
     return spawnSync(executable, args, { ...options, shell: false });
   }
-  if (/["\r\n]/.test(executable) || args.some(arg => !/^[A-Za-z0-9_.:/=+\-]+$/.test(arg))) {
+  if (/["\r\n]/.test(executable) || args.some(arg => !/^[A-Za-z0-9_.,:/=+\-]+$/.test(arg))) {
     throw new Error('Windows batch invocation requires a valid path and fixed build/probe flags');
   }
   const interpreter = env.ComSpec || env.COMSPEC || path.join(env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');

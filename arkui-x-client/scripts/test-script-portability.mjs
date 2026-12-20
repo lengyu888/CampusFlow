@@ -116,7 +116,10 @@ test('Windows build wrapper uses an existing PATH .cmd and keeps all writes insi
     for (const file of ['scripts/build-native.mjs', 'scripts/helpers/host-command.mjs',
       'build-profile.json5', 'entry/src/main/module.json5', '.arkui-x/arkui-x-config.json5']) copy(root, file);
     const bin = path.join(root, '假的 命令'); mkdirSync(bin);
-    writeFileSync(path.join(bin, 'ace.cmd'), '@echo off\r\nif "%~1"=="--version" (echo synthetic-ace-1&exit /b 0)\r\necho synthetic-build %*\r\nexit /b 0\r\n');
+    writeFileSync(path.join(bin, 'ace.cmd'), '@echo off\r\nif "%~1"=="--version" (echo synthetic-ace-1&exit /b 0)\r\necho APK file built successfully.\r\nexit /b 0\r\n');
+    const apk = path.join(root, '.arkui-x/android/app/build/outputs/apk/debug/app-debug.apk');
+    mkdirSync(path.dirname(apk), { recursive: true });
+    writeFileSync(apk, 'synthetic APK fixture');
     const env = { ...process.env };
     for (const key of Object.keys(env)) if (key.toUpperCase() === 'PATH') delete env[key];
     delete env.CAMPUSFLOW_ACE_BIN;
@@ -128,7 +131,7 @@ test('Windows build wrapper uses an existing PATH .cmd and keeps all writes insi
     const receipt = JSON.parse(readFileSync(path.join(root, '.native-build-android.local.json'), 'utf8'));
     assert.equal(receipt.ace, 'synthetic-ace-1');
     assert.equal(receipt.device_verified, false);
-    assert.deepEqual(receipt.command, ['ace', 'build', 'apk', '--debug']);
+    assert.deepEqual(receipt.command, ['ace', 'build', 'apk', '--debug', '--target-platform', 'arm64,arm,x86_64']);
   });
 
 test('Windows PowerShell HAP wrapper anchors the project directory using only a fake local Hvigor',
