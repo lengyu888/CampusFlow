@@ -57,7 +57,7 @@ test('actual shared bridge carries clock replies without interrupting voice list
  for(const args of [{scope:'private'},{operation_id:'x'},{raw_uptime:12}])await assert.rejects(bridge.request('clock.sample',args),e=>e.code==='INVALID_REQUEST');assert.equal(calls.length,1);
 });
 test('native source contracts use platform elapsed clocks and include the boot-time reason resource',()=>{
- const android=read('.arkui-x/android/app/src/main/java/com/campusflow/agent/CampusFlowPlatformBridge.java');
+ const android=read('../安卓端/src/main/java/com/campusflow/agent/CampusFlowPlatformBridge.java');
  const ios=read('.arkui-x/ios/app/CFPlatformBridge.m'),codec=read('.arkui-x/ios/app/CFNativeProtocol.m');
  assert.match(android,/case "clock\.sample":[\s\S]*?SystemClock\.elapsedRealtime\(\)/);assert.match(android,/op\.equals\("clock\.sample"\) && json\.length\(\) != 3/);
  assert.match(ios,/floor\(NSProcessInfo\.processInfo\.systemUptime \* 1000\.0\)/);assert.match(codec,/@"clock\.sample"/);

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Print a reviewable build plan by default. No SDK installation, ace create/repair, or device command.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { spawnHostCommandSync } from './helpers/host-command.mjs';
 const root = resolve(import.meta.dirname, '..');
@@ -14,7 +14,9 @@ if (!['harmony', 'android', 'ios'].includes(platform) || argumentsIn.slice(1).so
 const execute = argumentsIn.includes('--execute');
 const mode = argumentsIn.includes('--release') ? '--release' : '--debug';
 const target = {harmony:'hap',android:'apk',ios:'ios'}[platform];
-const args = ['build', target, mode, ...(platform === 'ios' ? ['--nosign'] : [])];
+const args = ['build', target, mode];
+if (platform === 'android') args.push('--target-platform', 'arm64,arm,x86_64');
+if (platform === 'ios') args.push('--nosign');
 for (const path of ['.arkui-x/arkui-x-config.json5','build-profile.json5','entry/src/main/module.json5']) {
   JSON.parse(readFileSync(resolve(root, path), 'utf8'));
 }
@@ -30,8 +32,32 @@ const checked = spawnHostCommandSync(cli, ['--version'], {cwd:root, encoding:'ut
 if (checked.error || checked.status !== 0) { console.error('找不到可用的现有 ace CLI；未尝试安装。'); process.exit(2); }
 console.log(`现有 ace 版本：${checked.stdout.trim().slice(0,200)}`);
 console.log('开始调用已有工具链；其本身可能解析/下载项目构建依赖，SDK 与原生环境须由开发者预先准备。');
-const result = spawnHostCommandSync(cli, args, {cwd:root, stdio:'inherit'});
+const receipt = resolve(root, `.native-build-${platform}.local.json`);
+if (platform === 'android') rmSync(receipt, { force:true });
+const result = spawnHostCommandSync(cli, args, platform === 'android'
+  ? {cwd:root, encoding:'utf8', maxBuffer:32 * 1024 * 1024}
+  : {cwd:root, stdio:'inherit'});
+if (platform === 'android') {
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
+}
 if (result.error || result.status !== 0) { console.error('构建未确认成功，请以工具链错误修复环境/源码，不能据静态检查宣称可安装。'); process.exit(result.status || 1); }
 const stamp = {platform, command:[cli,...args], ace:checked.stdout.trim().slice(0,200), completed_at:new Date().toISOString(), verification:'native_build_command_succeeded', device_verified:false};
-writeFileSync(resolve(root, `.native-build-${platform}.local.json`), JSON.stringify(stamp,null,2)+'\n');
+if (platform === 'android') {
+  // ACE 6.1.1 can return zero even when its Gradle child failed.
+  const variant = mode.slice(2);
+  const output = `.arkui-x/android/app/build/outputs/apk/${variant}`;
+  const candidates = [`${output}/app-${variant}.apk`, `${output}/app-${variant}-unsigned.apk`];
+  const apk = candidates.find(file => {
+    const stat = statSync(resolve(root, file), {throwIfNoEntry:false});
+    return stat?.isFile() && stat.size > 0;
+  });
+  if (!/APK file built successfully/i.test(result.stdout) || !apk) {
+    console.error(`ACE 未确认生成 APK，请检查上方构建日志及 ${output}。`);
+    process.exit(1);
+  }
+  stamp.artifact = apk;
+  console.log(`APK：${resolve(root, apk)}`);
+}
+writeFileSync(receipt, JSON.stringify(stamp,null,2)+'\n');
 console.log('构建命令返回成功；请核对工具输出的实际产物与签名。安装/运行/权限及后台送达仍未验证。');

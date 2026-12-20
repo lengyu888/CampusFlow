@@ -31,7 +31,8 @@ async def _create(client: AsyncClient, headers: dict[str, str], **fields) -> dic
     return response.json()
 
 
-async def test_countdowns_round_trip_and_calendar_offsets(client, monkeypatch):
+@pytest.mark.parametrize("update_method", ["PATCH", "PUT"])
+async def test_countdowns_round_trip_and_calendar_offsets(client, monkeypatch, update_method):
     monkeypatch.setattr(countdowns, "shanghai_today", lambda: date(2026, 12, 10))
     assert (await client.get(ROUTE)).status_code == 401
     assert (await client.post(ROUTE, json={
@@ -60,7 +61,8 @@ async def test_countdowns_round_trip_and_calendar_offsets(client, monkeypatch):
     assert future["note"] == "带证件"
 
     path = f"{ROUTE}/{future['countdown_id']}"
-    edited = await client.patch(
+    edited = await client.request(
+        update_method,
         path,
         headers=headers,
         json={"title": "期末考试改期", "target_date": "2026-12-20", "note": "", "pinned": True},
@@ -72,7 +74,7 @@ async def test_countdowns_round_trip_and_calendar_offsets(client, monkeypatch):
     assert updated["category"] == "exam"
     assert updated["days_left"] == 10
     assert updated["pinned"] is True
-    unpinned = await client.patch(path, headers=headers, json={"pinned": False})
+    unpinned = await client.request(update_method, path, headers=headers, json={"pinned": False})
     assert unpinned.status_code == 200, unpinned.text
     record = unpinned.json()
     assert record == {**updated, "pinned": False, "updated_at": record["updated_at"]}
@@ -81,7 +83,8 @@ async def test_countdowns_round_trip_and_calendar_offsets(client, monkeypatch):
     assert (await client.delete(path, headers=headers)).status_code == 404
 
 
-async def test_owner_bound_api_and_capacity(client, monkeypatch):
+@pytest.mark.parametrize("update_method", ["PATCH", "PUT"])
+async def test_owner_bound_api_and_capacity(client, monkeypatch, update_method):
     monkeypatch.setattr(countdowns, "shanghai_today", lambda: date(2026, 12, 10))
     monkeypatch.setattr(countdowns, "MAX_COUNTDOWNS", 1)
     headers = await _login(client, "countdowns-first")
@@ -89,9 +92,11 @@ async def test_owner_bound_api_and_capacity(client, monkeypatch):
     first = await _create(client, headers)
     path = f"{ROUTE}/{first['countdown_id']}"
     assert (await client.get(ROUTE, headers=other_headers)).json() == []
-    assert (await client.patch(path, json={"pinned": True})).status_code == 401
+    assert (await client.request(update_method, path, json={"pinned": True})).status_code == 401
     assert (await client.delete(path)).status_code == 401
-    rejected = await client.patch(path, headers=other_headers, json={"pinned": True})
+    rejected = await client.request(
+        update_method, path, headers=other_headers, json={"pinned": True}
+    )
     assert rejected.status_code == 404 and rejected.json()["code"] == "NOT_FOUND"
     assert (await client.delete(path, headers=other_headers)).status_code == 404
     overflow = await client.post(

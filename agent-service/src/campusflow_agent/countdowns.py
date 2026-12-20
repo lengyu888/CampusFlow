@@ -222,6 +222,7 @@ def register_countdowns(app: FastAPI, accounts: AccountStore, current_user_depen
     async def create_countdown(payload: CountdownWrite, user: UserRecord = require_user):
         return countdowns.create(user.user_id, payload)
 
+    @app.put("/api/v1/toolkit/countdowns/{countdown_id}", response_model=Countdown)
     @app.patch("/api/v1/toolkit/countdowns/{countdown_id}", response_model=Countdown)
     async def update_countdown(
         countdown_id: str, payload: CountdownPatch, user: UserRecord = require_user

@@ -44,7 +44,7 @@ python -m uvicorn campusflow_agent.main:app --host 0.0.0.0 --port 8000
 - Skills 目录/筛选：`GET /api/v1/skills?query=&category=`
 - Skill 详情/审计：`GET /api/v1/skills/{skill_id}`、`GET /api/v1/skills/audit`
 - 安装 Skill：`POST /api/v1/skills/{skill_id}/install`
-- 启用/停用 Skill：`PATCH /api/v1/skills/{skill_id}`
+- 启用/停用 Skill：`PUT /api/v1/skills/{skill_id}`，兼容原 `PATCH`
 - 升级/卸载 Skill：`POST /api/v1/skills/{skill_id}/upgrade`、`DELETE /api/v1/skills/{skill_id}`
 - 历史：`GET /api/v1/sessions/{session_id}/history`
 - 会话目录/搜索：`GET /api/v1/sessions?query=`
@@ -52,7 +52,7 @@ python -m uvicorn campusflow_agent.main:app --host 0.0.0.0 --port 8000
 - 已确认事务：`GET /api/v1/tasks`
 - 规划总览：`GET /api/v1/planning`
 - 快速待办：`POST /api/v1/tasks`
-- 完成/恢复待办：`PATCH /api/v1/tasks/{task_id}`
+- 更新待办：`PUT /api/v1/tasks/{task_id}`，兼容原 `PATCH`
 - 删除待办：`DELETE /api/v1/tasks/{task_id}`
 - 删除计划卡片并保留其待办：`DELETE /api/v1/plans/{plan_id}`
 - 确认事务：`POST /api/v1/actions/{proposal_id}/confirm`

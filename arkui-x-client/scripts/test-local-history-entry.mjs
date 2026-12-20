@@ -98,6 +98,7 @@ function loginWithRoot(root, { configureSession = true } = {}) {
   const LoginPage = new Function('CampusFlowApi', 'CampusFlowRequestError', 'Scroller',
     stripTypeScriptTypes(loginController) + '\nreturn LoginPage;')(Api, RequestError, class {});
   const child = new LoginPage();
+  child.canRememberLogin = true;
   child.baseUrl = root.baseUrl; child.email = restoredUser.email; child.password = 'synthetic-password';
   child.onBaseUrlChange = rootLoginCallback(root, 'onBaseUrlChange');
   child.onAuthenticationStarted = rootLoginCallback(root, 'onAuthenticationStarted');

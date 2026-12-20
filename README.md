@@ -1,5 +1,7 @@
 # ![行简 CampusFlow · 你的跨端 AI 校园助手](docs/readme/campusflow.svg)
 
+Android 宿主源码与构建入口位于 [安卓端](安卓端/README.md)，与 `desktop-client` 同级。共享界面与业务继续位于 `arkui-x-client`，版本及适配说明见 [Android 与 main 同步](docs/project-documents/android-main-sync.md)。
+
 <p align="center">
   <a href="https://github.com/lengyu888/CampusFlow/releases/download/v3.2.0/CampusFlow-Windows-x64-V3.2.zip"><img src="docs/readme/windows.svg" width="160" alt="下载 Windows x64 V3.2 压缩包"></a>
   &nbsp;

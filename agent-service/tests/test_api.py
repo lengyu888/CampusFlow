@@ -1,5 +1,6 @@
 import re
 
+import pytest
 from httpx import AsyncClient
 
 REGISTER_PAYLOAD = {
@@ -261,7 +262,10 @@ async def test_unknown_proposal_cancel_returns_404(client: AsyncClient) -> None:
     assert response.status_code == 404
 
 
-async def test_planning_task_lifecycle_and_course_conflict(client: AsyncClient) -> None:
+@pytest.mark.parametrize("update_method", ["PATCH", "PUT"])
+async def test_planning_task_lifecycle_and_course_conflict(
+    client: AsyncClient, update_method: str
+) -> None:
     await register(client)
     await complete_onboarding(client)
 
@@ -294,7 +298,8 @@ async def test_planning_task_lifecycle_and_course_conflict(client: AsyncClient) 
     assert overview.json()["total_tasks"] == 1
     assert overview.json()["progress"] == 0
 
-    completed = await client.patch(
+    completed = await client.request(
+        update_method,
         f"/api/v1/tasks/{task_id}",
         json={"completed": True},
     )
@@ -352,7 +357,10 @@ async def test_settings_context_and_admin_user_console(client: AsyncClient) -> N
     assert admin_users.json()[0]["timetable_count"] == 1
 
 
-async def test_official_skill_install_control_and_audit(client: AsyncClient) -> None:
+@pytest.mark.parametrize("update_method", ["PATCH", "PUT"])
+async def test_official_skill_install_control_and_audit(
+    client: AsyncClient, update_method: str
+) -> None:
     await register(client)
 
     library = await client.get("/api/v1/skills")
@@ -379,7 +387,8 @@ async def test_official_skill_install_control_and_audit(client: AsyncClient) -> 
     assert installed.json()["enabled"] is True
     assert installed.json()["installed_version"] == navigator["version"]
 
-    disabled = await client.patch(
+    disabled = await client.request(
+        update_method,
         "/api/v1/skills/campus-navigator",
         json={"enabled": False},
     )

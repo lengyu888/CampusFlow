@@ -32,6 +32,18 @@ test('new error codes remain safely typed and none of these endpoints expose raw
  }
 });
 
+test('task and skill updates use cross-platform PUT with existing bodies', async () => {
+ const f = fixture();
+ await f.api.updateTask('task/a', true);
+ await f.api.setSkillEnabled('skill/b', false);
+ assert.deepEqual(f.calls.map(({ url, options }) => [url, options.method, JSON.parse(options.extraData)]), [
+  ['https://fixture.invalid/api/v1/tasks/task%2Fa', 'PUT', { completed: true }],
+  ['https://fixture.invalid/api/v1/skills/skill%2Fb', 'PUT', { enabled: false }],
+ ]);
+ assert.ok(f.calls.every(({ options }) => options.header.Authorization === 'Bearer test-token'));
+ assert.equal(f.closed(), 2);
+});
+
 test('memory proposal decisions use escaped authenticated route and retain exact versioned request body',async()=>{
  const f=fixture(),payload={operation_id:'11111111-1111-4111-8111-111111111111',base_revision:12,decision:'reject'};
  await f.api.resolveMemoryProposal('proposal/a?b',payload);

@@ -33,6 +33,10 @@ Thumbs.db
 **/.preview/
 **/oh_modules/
 **/.arkui-x/android/.gradle/
+**/.arkui-x/android/app/libs/**/*.so
+**/.arkui-x/android/app/libs/*.jar
+**/.arkui-x/android/app/libs/*.aar
+**/.arkui-x/android/app/src/main/assets/arkui-x/
 **/local.properties
 **/.arkui-x/ios/Pods/
 **/.arkui-x/ios/DerivedData/

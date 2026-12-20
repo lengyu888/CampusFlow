@@ -1,0 +1,10 @@
+{
+  "name": "campusflow-android",
+  "private": true,
+  "scripts": {
+    "build": "node ../arkui-x-client/scripts/build-native.mjs android --execute",
+    "plan": "node ../arkui-x-client/scripts/build-native.mjs android",
+    "check": "node ../arkui-x-client/scripts/static-check.mjs",
+    "test": "npm --prefix ../arkui-x-client test"
+  }
+}

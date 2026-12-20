@@ -96,8 +96,6 @@ interface ApiErrorPayload {
 
 interface ProbeTransportError { code?: number; }
 
-const PATCH_METHOD: http.RequestMethod = 'PATCH' as http.RequestMethod;
-
 export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, FocusGateway, AgentRunGateway, PlanningActionGateway,
   ReplanGateway, TimetableGateway, TaskStatusGateway, PreferenceGateway, MemoryGateway, ExperienceGateway {
   private baseUrl: string;
@@ -468,7 +466,7 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
   }
 
   async updateTask(taskId: string, completed: boolean): Promise<PlanningTask> {
-    return this.request<PlanningTask>(`/api/v1/tasks/${encodeURIComponent(taskId)}`, PATCH_METHOD,
+    return this.request<PlanningTask>(`/api/v1/tasks/${encodeURIComponent(taskId)}`, http.RequestMethod.PUT,
       JSON.stringify({ completed: completed }));
   }
 
@@ -539,7 +537,7 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
   }
 
   async setSkillEnabled(skillId: string, enabled: boolean): Promise<SkillSummary> {
-    return this.request<SkillSummary>(`/api/v1/skills/${encodeURIComponent(skillId)}`, PATCH_METHOD,
+    return this.request<SkillSummary>(`/api/v1/skills/${encodeURIComponent(skillId)}`, http.RequestMethod.PUT,
       JSON.stringify({ enabled: enabled }));
   }
 
@@ -680,13 +678,13 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
 
   async updateCountdown(id: string, payload: CountdownWrite): Promise<Countdown> {
     const draft = normalizeCountdownDraft(payload);
-    const item = await this.request<Countdown>(`/api/v1/toolkit/countdowns/${encodeURIComponent(id)}`, PATCH_METHOD, JSON.stringify(draft));
+    const item = await this.request<Countdown>(`/api/v1/toolkit/countdowns/${encodeURIComponent(id)}`, http.RequestMethod.PUT, JSON.stringify(draft));
     return this.checkedCountdown(item, draft, id);
   }
 
   async pinCountdown(id: string, pinned: boolean): Promise<Countdown> {
     const payload: CountdownPinPatch = { pinned: pinned };
-    const item = await this.request<Countdown>(`/api/v1/toolkit/countdowns/${encodeURIComponent(id)}`, PATCH_METHOD, JSON.stringify(payload));
+    const item = await this.request<Countdown>(`/api/v1/toolkit/countdowns/${encodeURIComponent(id)}`, http.RequestMethod.PUT, JSON.stringify(payload));
     if (!validCountdown(item) || item.countdown_id !== id || item.pinned !== pinned) {
       throw localRequestFailure('INVALID_RESPONSE');
     }

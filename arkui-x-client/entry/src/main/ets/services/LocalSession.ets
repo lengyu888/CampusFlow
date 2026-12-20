@@ -49,12 +49,17 @@ export class FileSessionBarrier implements SessionBarrierDriver {
   }
 }
 
+export function supportsSecureSessionPersistence(): boolean {
+  try {
+    const os = deviceInfo.osFullName;
+    return os.startsWith('HarmonyOS') || os.startsWith('OpenHarmony');
+  } catch { return false; }
+}
+
 export class PlatformSessionVault implements SessionVaultDriver {
   private harmony: Promise<SessionVaultDriver> | null = null;
   private async driver(): Promise<SessionVaultDriver> {
-    let os = '';
-    try { os = deviceInfo.osFullName; } catch { throw new SessionStorageError('SESSION_UNSUPPORTED'); }
-    if (!os.startsWith('HarmonyOS') && !os.startsWith('OpenHarmony')) { throw new SessionStorageError('SESSION_UNSUPPORTED'); }
+    if (!supportsSecureSessionPersistence()) { throw new SessionStorageError('SESSION_UNSUPPORTED'); }
     if (this.harmony === null) { this.harmony = import('./HarmonySessionVault').then((module) => new module.HarmonySessionVault()); }
     try { return await this.harmony; } catch { this.harmony = null; throw new SessionStorageError(); }
   }
