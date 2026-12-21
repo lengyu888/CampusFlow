@@ -469,3 +469,68 @@ test('UX08 locked completion opens the original status record, but hidden callba
   await f.page.toggle(sampleTask());assert.deepEqual(opened,['task-a']);assert.deepEqual(started,[]);
   f.page.active=false;await f.page.toggle(sampleTask());assert.deepEqual(opened,['task-a']);assert.deepEqual(f.calls,[]);
 });
+
+for (const background of [false, true]) {
+  test(`Shanghai midnight updates only untouched defaults before preview (background=${background})`, async t => {
+    let now = Date.parse('2026-12-18T23:59:59+08:00');
+    t.mock.method(Date, 'now', () => now);
+    const timer = t.mock.method(globalThis, 'setTimeout', () => 123);
+    const empty = await fixture();
+    empty.page.editDraftDate(empty.page.draftTaskDate);
+    assert.equal(empty.page.draftDateChoice, 'today');
+    const edited = await fixture();
+    edited.page.title = '保留原日期';
+    edited.page.stageTaskDraft();
+    await edited.drafts.store.flush(edited.drafts.lease);
+    const restored = await fixture({driver: edited.drafts.driver});
+    restored.page.restoreTaskDraft();
+    const chosen = await fixture();
+    chosen.page.selectDraftDate('2026-12-18', 'today');
+    const calendar = await fixture();
+    calendar.page.selectDraftDate('2026-12-18', 'calendar');
+    const undated = await fixture();
+    undated.page.selectDraftDate('', 'none');
+    const manual = await fixture();
+    manual.page.editDraftDate('2026-12-17');
+    manual.page.editDraftDate('2026-12-18');
+    const cases = [empty, edited, restored, chosen, calendar, undated, manual];
+    for (const {page} of cases) {
+      page.calendarMounted = true;
+      page.updateCalendarClock();
+      if (background) { page.active = false; page.activityChanged(); }
+    }
+    const ticks = timer.mock.calls.filter(c => c.arguments[1] === 1000);
+    assert.equal(ticks.length, cases.length);
+    now += 2000;
+    if (background) {
+      for (const {page} of cases) { page.active = true; page.activityChanged(); }
+    } else {
+      for (const tick of ticks) tick.arguments[0]();
+    }
+    timer.mock.restore();
+    for (const f of cases) {
+      const page = f.page;
+      assert.equal(page.todayDate, '2026-12-19');
+      assert.equal(page.draftChoiceValue('today'), '2026-12-19');
+      assert.equal(page.draftChoiceValue('tomorrow'), '2026-12-20');
+      if (f === chosen || f === empty) {
+        assert.equal(page.dateChoiceSelected('today', page.draftChoiceValue('today')), f === empty);
+      }
+      if (f === empty) {
+        assert.equal(page.hasTaskInput(), false);
+        page.stageTaskDraft();
+        await f.drafts.store.flush(f.drafts.lease);
+        assert.equal(f.drafts.store.read(f.drafts.lease, {kind:'new-task', ownerId:'main'}), undefined);
+      }
+      const date = f === empty ? '2026-12-19' : '2026-12-18';
+      const before = page.taskDraftPayload();
+      if (!page.title) page.title = '首次输入';
+      await page.addTask();
+      const preview = f.calls.find(call => call[0] === 'preview');
+      assert.equal(preview[1].task.start_at, f === undated ? null : date + 'T23:59:00+08:00');
+      assert.equal(before.anchorDate, date);
+      assert.equal(page.draftDefaultDate, date);
+      if (f === restored || f === edited) assert.equal(before.title, '保留原日期');
+    }
+  });
+}

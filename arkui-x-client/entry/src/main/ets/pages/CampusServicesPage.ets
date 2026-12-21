@@ -53,11 +53,15 @@ export struct CampusServicesPage {
   private electricityRevision: number = 0;
   private campusRevision: number = 0;
   private usageRoom: ClassroomItem | null = null;
-  private scrollers: Scroller[] = [new Scroller(), new Scroller(), new Scroller(), new Scroller()];
+  private serviceScroller: Scroller = new Scroller();
   @State private usageError: CampusDataStatus | null = null;
   @State private usageStatus: CampusDataStatus | null = null;
   @State private usageLoaded: boolean = false;
   @State private classroomLimit: number = 20;
+  @State private classroomHasMore: boolean = false;
+  @State private classroomMoreLoading: boolean = false;
+  @State private classroomMoreFailed: boolean = false;
+  private classroomOffset: number = 0;
   @State private usageLimit: number = 8;
   onBack: () => void = () => {};
   onOpenAgent: (prompt: string) => void = () => {};
@@ -109,6 +113,7 @@ export struct CampusServicesPage {
   }
 
   private invalidateRequests(): void {
+    this.classroomMoreLoading = false;
     this.classroomRevision++;
     this.usageRevision++;
     this.electricityRevision++;
@@ -154,6 +159,7 @@ export struct CampusServicesPage {
   private selectService(index: number): void {
     if (!Number.isInteger(index) || index < 0 || index > 3 || index === this.activeService) { return; }
     this.invalidateRequests();
+    this.serviceScroller.scrollTo({ xOffset: 0, yOffset: 0, animation: false });
     this.activeService = index;
     this.loadCurrentService();
   }
@@ -207,26 +213,79 @@ export struct CampusServicesPage {
       this.classroomStatus?.state !== 'unavailable';
   }
 
+  private async moreClassrooms(): Promise<void> {
+    if (!this.pageActive || !this.active || this.activeService !== 0 || this.classroomLoading ||
+      this.classroomMoreLoading || !this.hasClassroomResult()) { return; }
+    if (this.classroomLimit < this.classrooms.length) {
+      this.classroomLimit = this.classrooms.length;
+      return;
+    }
+    if (!this.classroomHasMore) { return; }
+    const revision = this.classroomRevision;
+    const token = this.token;
+    const baseUrl = this.baseUrl;
+    this.classroomMoreLoading = true;
+    this.classroomMoreFailed = false;
+    try {
+      const result = await new CampusFlowApi(baseUrl, token)
+        .unusedClassrooms(this.buildingIds[this.selectedBuilding], this.periodSections(), this.classroomOffset);
+      if (this.current(token, baseUrl) && revision === this.classroomRevision) {
+        this.applyClassroomPage(result, true);
+      }
+    } catch (error) {
+      if (this.current(token, baseUrl) && revision === this.classroomRevision) {
+        this.classroomMoreFailed = true;
+      }
+    } finally {
+      if (revision === this.classroomRevision) { this.classroomMoreLoading = false; }
+    }
+  }
+
+  private applyClassroomPage(result: ClassroomSearchResponse, append: boolean): void {
+    const rows: ClassroomItem[] = append ? this.classrooms.slice() : [];
+    const seen = new Set<string>(rows.map((room: ClassroomItem) => room.location_id));
+    const previous = rows.length;
+    result.items.forEach((room: ClassroomItem) => {
+      if (!seen.has(room.location_id)) {
+        seen.add(room.location_id);
+        rows.push(room);
+      }
+    });
+    // The upstream offset counts raw rows, including duplicates across pages.
+    const rawCount = result.raw_count ?? result.items.length;
+    this.classroomOffset = (append ? this.classroomOffset : 0) + rawCount;
+    this.classroomHasMore = (rows.length > previous || rawCount > result.items.length) &&
+      (result.has_more === true || this.classroomOffset < result.total);
+    this.classrooms = rows;
+    this.classroomTotal = result.total;
+    this.classroomLimit = append ? rows.length : 20;
+  }
+
   private async loadClassrooms(): Promise<void> {
     if (!this.pageActive || !this.active || this.activeService !== 0) { return; }
     const revision = ++this.classroomRevision;
     const token = this.token;
     const baseUrl = this.baseUrl;
     const queryKey = this.classroomQueryKey();
+    this.classroomMoreLoading = false;
+    this.classroomMoreFailed = false;
+    if (this.classroomResultKey !== queryKey) {
+      this.classroomOffset = 0;
+      this.classroomHasMore = false;
+      this.classroomResultKey = '';
+    }
     this.classroomLoading = true;
     this.classroomError = null;
     this.closeUsage();
     try {
       const result: ClassroomSearchResponse = await new CampusFlowApi(baseUrl, token)
-        .unusedClassrooms(this.buildingIds[this.selectedBuilding], this.periodSections());
+        .unusedClassrooms(this.buildingIds[this.selectedBuilding], this.periodSections(), 0);
       if (!this.current(token, baseUrl) || revision !== this.classroomRevision) { return; }
-      this.classrooms = result.items;
+      this.applyClassroomPage(result, false);
       this.classroomEvidence = result.evidence ?? [];
       this.classroomStatus = result.data_status ?? null;
       this.classroomResultKey = queryKey;
-      this.classroomTotal = result.total;
       this.classroomLabel = result.query_label;
-      this.classroomLimit = 20;
     } catch (error) {
       if (this.current(token, baseUrl) && revision === this.classroomRevision) {
         this.classroomError = campusStatusFailure(error, '暂时无法查询空闲教室，请检查连接后重试。',
@@ -245,7 +304,7 @@ export struct CampusServicesPage {
     const revision = ++this.usageRevision;
     const token = this.token;
     const baseUrl = this.baseUrl;
-    this.usageTitle = room.location_name;
+    this.usageTitle = room.building_name === '楼栋信息待核验' ? `${room.location_name} · 楼栋信息待核验` : room.location_name;
     this.usageRoom = room;
     this.usageLoading = true;
     this.usageError = null;
@@ -422,7 +481,7 @@ export struct CampusServicesPage {
           }
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         Column({ space: 4 }) {
-          Text(room.self_study ? '自习标记' : '空闲记录').fontSize(this.palette.metaSize).fontWeight(FontWeight.Bold)
+          Text(room.building_name === '楼栋信息待核验' ? '暂不推荐' : room.self_study ? '自习标记' : '空闲记录').fontSize(this.palette.metaSize).fontWeight(FontWeight.Bold)
             .fontColor(room.self_study ? this.palette.success : this.palette.accent)
           Text(room.capacity > 0 ? `${room.capacity} 座` : '容量未知').fontSize(this.palette.metaSize).fontColor(this.palette.muted)
         }.alignItems(HorizontalAlign.End)
@@ -430,7 +489,7 @@ export struct CampusServicesPage {
       }.width('100%').padding({ left: this.palette.cardInset, right: this.palette.cardInset, top: 10, bottom: 10 })
     }.width('100%').constraintSize({ minHeight: 60 }).padding(0)
       .backgroundColor(Color.Transparent).borderRadius(0)
-      .accessibilityText(`${room.location_name}，${room.building_name}，${room.self_study ? '自习标记' : '空闲记录'}，查看占用安排`)
+      .accessibilityText(`${room.location_name}，${room.building_name}，${room.building_name === '楼栋信息待核验' ? '暂不推荐' : room.self_study ? '自习标记' : '空闲记录'}，查看占用安排`)
       .onClick(() => this.loadUsage(room))
   }
 
@@ -525,7 +584,7 @@ export struct CampusServicesPage {
           .fontSize(this.palette.bodySize).fontWeight(FontWeight.Bold).fontColor(this.palette.ink)
         Blank()
         if (!this.classroomLoading && this.hasClassroomResult()) {
-          Text(`${this.classroomTotal} 条记录`).fontSize(this.palette.metaSize).fontColor(this.palette.accent)
+          Text(`原始 ${this.classroomTotal} 条 · 已加载 ${this.classrooms.length} 间`).fontSize(this.palette.metaSize).fontColor(this.palette.accent)
         }
       }.width('100%')
 
@@ -539,7 +598,7 @@ export struct CampusServicesPage {
         }
         if (this.hasClassroomResult()) {
           if (this.classroomError === null) { EvidencePanel({ evidence: this.classroomEvidence, active: this.active }) }
-          if (this.classrooms.length === 0 && this.classroomError === null) {
+          if (this.classrooms.length === 0 && !this.classroomHasMore && this.classroomError === null) {
             FeedbackPanel({ kind: 'empty', title: '当前数据未包含教室记录', message: '可以换教学楼或节次查询。' })
           }
           if (this.classrooms.length > 0) {
@@ -547,14 +606,17 @@ export struct CampusServicesPage {
               ForEach(this.classrooms.slice(0, this.classroomLimit), (room: ClassroomItem, index: number) => {
                 if (index > 0) { Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 16, right: 16 }) }
                 this.classroomCard(room)
-              }, (room: ClassroomItem) => room.location_id)
+              }, (room: ClassroomItem) => `${room.location_id}-${room.building_name}-${room.location_name}`)
             }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius).clip(true)
           }
-          if (this.classroomLimit < this.classrooms.length) {
-            Button(`查看更多（还有 ${this.classrooms.length - this.classroomLimit} 间）`).constraintSize({ minHeight: 48 })
+          if (this.classroomLimit < this.classrooms.length || this.classroomHasMore) {
+            Button(this.classroomMoreLoading ? '正在加载更多教室…' :
+              this.classroomMoreFailed ? '加载更多失败，点击重试' : `查看更多（已显示 ${Math.min(this.classroomLimit, this.classrooms.length)} 间）`)
+              .constraintSize({ minHeight: 48 })
               .fontSize(this.palette.metaSize).fontColor(this.palette.accent).backgroundColor(this.palette.accentSoft)
               .borderRadius(this.palette.controlRadius)
-              .onClick(() => this.classroomLimit += 20)
+              .enabled(!this.classroomMoreLoading)
+              .onClick(() => this.moreClassrooms())
           }
         }
       }
@@ -803,7 +865,7 @@ export struct CampusServicesPage {
         }.width('100%').padding(4).backgroundColor(this.palette.field).borderRadius(13)
       }.width('100%').padding({ left: this.palette.pageInset, right: this.palette.pageInset, bottom: 8 })
 
-      Scroll(this.scrollers[this.activeService]) {
+      Scroll(this.serviceScroller) {
         Column() {
           if (this.activeService === 0) {
             this.classroomView()

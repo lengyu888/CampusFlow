@@ -632,3 +632,86 @@ async def test_hduhelp_callback_state_is_one_time(client: AsyncClient) -> None:
     )
     assert repeated.status_code == 303
     assert repeated.headers["location"] == "/?hduhelp=error"
+
+
+async def test_classroom_placeholders_and_wings(client: AsyncClient, monkeypatch) -> None:
+    await register(client)
+
+    async def page(*args, **kwargs):
+        return {
+            "pagination": {"total": 12, "hasMore": True},
+            "data": [
+                {"buildingID": "9999", "locationID": "notice", "locationName": "校际选修课见通知"},
+                {"buildingID": "6n", "locationID": "a", "locationName": "第6教研楼南402-1"},
+                {"buildingID": "6s", "locationID": "b", "locationName": "北楼 602"},
+                {"buildingID": "6", "locationID": "c", "locationName": "第6教研楼南401"},
+                {"buildingID": "9999", "locationID": "d", "locationName": "实验室 202"},
+            ],
+        }
+
+    monkeypatch.setattr(client._transport.app.state.hduhelp_access, "get_envelope", page)
+    response = await client.get("/api/v1/campus-services/classrooms")
+    data = response.json()
+    assert data["total"] == 12 and data["has_more"]
+    assert [row["location_id"] for row in data["items"]] == ["a", "b", "c", "d"]
+    assert data["raw_count"] == 5
+    assert [row["building_name"] for row in data["items"]] == [
+        "楼栋信息待核验", "楼栋信息待核验", "6教", "教学楼 9999"
+    ]
+    assert data["items"][-1]["capacity"] == 0
+
+
+async def test_classroom_building_conflicts_preserve_school_fields(
+    client: AsyncClient, monkeypatch
+):
+    await register(client)
+
+    async def page(*args, **kwargs):
+        return {
+            "data": [
+                {
+                    "buildingID": "6n",
+                    "locationID": "a",
+                    "locationName": "第5教研楼北402",
+                    "selfStudy": True,
+                },
+                {
+                    "buildingID": "6n",
+                    "locationID": "b",
+                    "locationName": "第6教研楼南403",
+                    "selfStudy": True,
+                },
+                {
+                    "buildingID": "6n",
+                    "locationID": "c",
+                    "locationName": "第6教研楼北404",
+                    "selfStudy": True,
+                },
+                {
+                    "buildingID": "6n",
+                    "locationID": "d",
+                    "locationName": "北楼405",
+                    "selfStudy": True,
+                },
+            ]
+        }
+
+    monkeypatch.setattr(client._transport.app.state.hduhelp_access, "get_envelope", page)
+    response = await client.get("/api/v1/campus-services/classrooms")
+    assert response.status_code == 200
+    rooms = response.json()["items"]
+    assert [r["location_name"] for r in rooms] == [
+        "第5教研楼北402",
+        "第6教研楼南403",
+        "第6教研楼北404",
+        "北楼405",
+    ]
+    assert all(r["building_id"] == "6n" for r in rooms)
+    assert [r["building_name"] for r in rooms] == [
+        "楼栋信息待核验",
+        "楼栋信息待核验",
+        "6教北楼",
+        "6教北楼",
+    ]
+    for field in ("self_study", "available"):
+        assert [r[field] for r in rooms] == [False, False, True, True]

@@ -19,6 +19,7 @@ from .campus_data_status import (
     campus_status_evidence,
 )
 from .campus_services import (
+    UNVERIFIED_BUILDING,
     building_name,
     classroom_items,
     classroom_usage_items,
@@ -36,6 +37,7 @@ from .hduhelp_query import (
 from .hduhelp_refresh import CURRENT_HDU_TURN, snapshot_resources
 from .key_vault import ApiKeyVault
 from .knowledge import KnowledgeService
+from .planning_time import check_start
 from .route_presentation import failed_walk, route_failure, route_model_receipt
 from .schemas import CampusDataIssue, CampusDataStatus, PlanEditRequest, PlanningActionRequest
 from .store import CampusStore
@@ -90,6 +92,7 @@ def build_tools(
     knowledge_service: KnowledgeService | None = None,
     refresh_coordinator=None,
     memory_service: MemoryService | None = None,
+    planning_floor: datetime | None = None,
 ) -> list[BaseTool]:
     knowledge = knowledge_service or KnowledgeService()
     def profile():
@@ -488,7 +491,12 @@ def build_tools(
             "available": True,
             "building": building_name(building_id) if building_id else "全部教学楼",
             "time": "指定节次" if sections else "当前时段",
-            "classrooms": classrooms,
+            "classrooms": [
+                room for room in classrooms if room["building_name"] != UNVERIFIED_BUILDING
+            ],
+            "unverified_count": sum(
+                room["building_name"] == UNVERIFIED_BUILDING for room in classrooms
+            ),
             **live_metadata("classrooms"),
         }
 
@@ -616,6 +624,8 @@ def build_tools(
         """
         if action not in {"create", "update", "delete"}:
             raise ValueError("action must be create, update, or delete")
+        if action != "delete":
+            check_start(start_at, planning_floor)
         if start_at and end_at and store._campus_local(start_at) >= store._campus_local(end_at):
             raise ValueError("end_at must be later than start_at")
         if reminder_minutes is not None and not 0 <= reminder_minutes <= 10080:
@@ -731,6 +741,9 @@ def build_tools(
             raise ValueError("title is required")
         if not milestones:
             raise ValueError("at least one milestone is required")
+        for milestone in milestones:
+            for task in milestone.tasks:
+                check_start(task.start_at, planning_floor)
         proposal = store.create_plan_proposal(
             user_id=CURRENT_USER_ID.get(),
             title=title,

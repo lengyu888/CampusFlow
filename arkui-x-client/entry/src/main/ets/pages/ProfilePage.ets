@@ -29,6 +29,13 @@ import { CampusDataStatusView } from '../components/CampusDataStatusView';
 import { campusSectionsWithStatus, campusStatusFailure, previousCampusStatuses, replaceCampusResourceStatus } from '../utils/CampusDataPresentation';
 import { evidenceTime } from '../utils/EvidencePresentation';
 
+interface ProfileFields {
+  display_name: string;
+  school: string;
+  campus: string;
+  semester: string;
+}
+
 @Component
 export struct ProfilePage {
   @State private experienceRefreshKey: string = '0';
@@ -100,7 +107,7 @@ export struct ProfilePage {
   private pageRevision: number = 0;
   private hduReadRevision: number = 0;
   private dataRevision: number = 0;
-  private savedProfile: UserProfile | null = null;
+  @State private savedProfile: UserProfile | null = null;
   private hduMutationPending: boolean = false;
   private subscriptionWritePending: boolean = false;
   @State private timetableUpdated: boolean = false;
@@ -624,6 +631,13 @@ export struct ProfilePage {
     }
   }
 
+  private applyProfileSave(submitted: ProfileFields, updated: UserProfile): void {
+    if (this.displayName === submitted.display_name) { this.displayName = updated.display_name; }
+    if (this.school === submitted.school) { this.school = updated.school ?? ''; }
+    if (this.campus === submitted.campus) { this.campus = updated.campus ?? ''; }
+    if (this.semester === submitted.semester) { this.semester = updated.semester ?? ''; }
+  }
+
   private async saveProfile(): Promise<void> { await this.saveSettings(false); }
   private async saveModel(): Promise<void> { await this.saveSettings(true); }
   private async saveSettings(modelOnly: boolean): Promise<void> {
@@ -632,12 +646,17 @@ export struct ProfilePage {
     const revision = this.pageRevision;
     const saved = this.savedProfile ?? this.user;
     const submittedKey = this.newApiKey;
+    const submitted: ProfileFields = {
+      display_name: modelOnly ? saved.display_name : this.displayName,
+      school: modelOnly ? saved.school ?? '' : this.school,
+      campus: modelOnly ? saved.campus ?? '' : this.campus,
+      semester: modelOnly ? saved.semester ?? '' : this.semester
+    };
     this.settingsBusy = true;
     if (modelOnly) { this.modelMessage = ''; } else { this.profileMessage = ''; }
     try {
       const updated = await new CampusFlowApi(this.baseUrl, this.token).updateSettings(
-        modelOnly ? saved.display_name : this.displayName, modelOnly ? saved.school ?? '' : this.school,
-        modelOnly ? saved.campus ?? '' : this.campus, modelOnly ? saved.semester ?? '' : this.semester,
+        submitted.display_name, submitted.school, submitted.campus, submitted.semester,
         modelOnly ? submittedKey : ''
       );
       if (!this.current(revision)) { return; }
@@ -646,7 +665,11 @@ export struct ProfilePage {
         if (this.newApiKey === submittedKey) { this.newApiKey = ''; }
         this.modelMessage = this.newApiKey.length > 0 ? '本次模型配置已保存；后来填写的新密钥仍未提交。' : '模型配置已保存。'; this.modelError = false;
       }
-      else { this.profileMessage = '账号与校园资料已保存；课程内容未改变。'; this.profileError = false; }
+      else {
+        this.applyProfileSave(submitted, updated);
+        this.profileMessage = this.accountDirty() ? '本次资料已保存，后续修改尚未保存。' : '账号与校园资料已保存；课程内容未改变。';
+        this.profileError = false;
+      }
       this.onUserChanged(updated);
     } catch (error) {
       if (!this.current(revision)) { return; }
@@ -747,10 +770,10 @@ export struct ProfilePage {
   }
 
   @Builder
-  private field(label: string, value: string, onChange: (value: string) => void, secure: boolean = false) {
+  private field(label: string, value: () => string, onChange: (value: string) => void, secure: boolean = false) {
     Column({ space: 6 }) {
       Text(label).fontSize(this.palette.metaSize).fontColor(this.palette.secondary).width('100%')
-      TextInput({ text: value }).type(secure ? InputType.Password : InputType.Normal)
+      TextInput({ text: value() }).type(secure ? InputType.Password : InputType.Normal)
         .constraintSize({ minHeight: 48 }).fontSize(this.palette.bodySize).backgroundColor(this.palette.field).borderRadius(this.palette.controlRadius).enabled(!this.settingsBusy).onChange(onChange)
     }.width('100%').alignItems(HorizontalAlign.Start)
   }
@@ -983,10 +1006,10 @@ export struct ProfilePage {
               if (this.accountDirty()) {
                 Text('有未保存修改').fontSize(this.palette.metaSize).fontColor(this.palette.warning).width('100%')
               }
-              this.field('昵称', this.displayName, (value) => this.displayName = value)
-              this.field('学校', this.school, (value) => this.school = value)
-              this.field('校区', this.campus, (value) => this.campus = value)
-              this.field('学期', this.semester, (value) => this.semester = value)
+              this.field('昵称', () => this.displayName, (value) => this.displayName = value)
+              this.field('学校', () => this.school, (value) => this.school = value)
+              this.field('校区', () => this.campus, (value) => this.campus = value)
+              this.field('学期', () => this.semester, (value) => this.semester = value)
               if (this.profileMessage.length > 0) {
                 FeedbackPanel({ kind: this.profileError ? 'error' : 'info', title: '账号资料', message: this.profileMessage })
               }
@@ -1045,7 +1068,7 @@ export struct ProfilePage {
             Column({ space: 16 }) {
               Text(this.newApiKey.length > 0 ? '新密钥尚未保存' : `当前密钥 ${this.user.api_key_hint ?? '未配置'}`)
                 .fontSize(this.palette.bodySize).fontColor(this.palette.secondary).width('100%')
-              this.field('新的 DeepSeek API Key', this.newApiKey, (value) => this.newApiKey = value, true)
+              this.field('新的 DeepSeek API Key', () => this.newApiKey, (value) => this.newApiKey = value, true)
               InfoDisclosure({ title: '密钥保存说明', message: '密钥仅发送到当前行简服务端，并加密保存。留空保留现有密钥。' })
               if (this.modelMessage.length > 0) {
                 FeedbackPanel({ kind: this.modelError ? 'error' : 'info', title: '模型配置', message: this.modelMessage })

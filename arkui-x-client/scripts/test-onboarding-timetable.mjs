@@ -6,7 +6,7 @@ import { test } from 'node:test';
 // Exercise production pure helpers. Native form layout and date widgets are not tested here.
 const source = readFileSync(new URL('../entry/src/main/ets/utils/OnboardingTimetable.ets', import.meta.url), 'utf8')
   .replace(/^import \{ TimetableEntry \} from '\.\.\/model\/ApiModels';\r?\n/, '');
-const { normalizeTimetableEntry, validateTimetableEntry, validateTimetableList,
+const { summaryWarnings, normalizeTimetableEntry, validateTimetableEntry, validateTimetableList,
   parseTimetablePreview, expandWeeklyEntry } = await import(
   `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(source)).toString('base64')}`);
 
@@ -226,4 +226,13 @@ test('expanded rows still require combined-draft duplicate and capacity validati
   assert.ok(duplicate.errors.some((issue) => issue.field === 'duplicate'));
   const existing = Array.from({ length: 499 }, (_, index) => entry({ title: `已有课程 ${index}` }));
   assert.equal(validateTimetableList(existing.concat(expanded.entries)).valid, false);
+});
+
+test('summary deduplicates reverse edges without losing row issues', () => {
+  const rows = [entry(), entry({title:'B', start_time:'09:39'}), entry({title:'C', start_time:'09:39'})];
+  const issues = validateTimetableList(rows).warnings;
+  assert.equal(issues.length, 3);
+  assert.deepEqual(summaryWarnings(issues).map(w => [w.index, w.relatedIndex]), [[0,1],[2,0]]);
+  assert.equal(summaryWarnings(validateTimetableList(rows.slice(0,2)).warnings).length, 1);
+  assert.equal(summaryWarnings(validateTimetableList([entry(), entry({title:'B', start_time:'09:40',end_time:'10:00'})]).warnings).length, 0);
 });

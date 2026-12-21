@@ -88,7 +88,19 @@ export struct HomePage {
   }
 
   private stopClock(): void {
-    if (this.clockTimer !== -1) { clearInterval(this.clockTimer); this.clockTimer = -1; }
+    if (this.clockTimer !== -1) { clearTimeout(this.clockTimer); this.clockTimer = -1; }
+  }
+
+  private scheduleClock(): void {
+    this.stopClock();
+    if (!this.active || !this.pageActive) { return; }
+    this.nowMs = Date.now();
+    let next = this.nowMs + 30000;
+    for (const row of this.agenda().rows) {
+      if (row.startMs > this.nowMs) { next = Math.min(next, row.startMs); }
+      if (row.endMs !== null && row.endMs > this.nowMs) { next = Math.min(next, row.endMs); }
+    }
+    this.clockTimer = setTimeout(() => this.scheduleClock(), Math.max(1, next - Date.now()));
   }
 
   private activityChanged(): void {
@@ -96,8 +108,7 @@ export struct HomePage {
     this.requestRevision++;
     this.loading = false;
     if (!this.active || !this.pageActive) { return; }
-    this.nowMs = Date.now();
-    this.clockTimer = setInterval(() => { this.nowMs = Date.now(); }, 30000);
+    this.scheduleClock();
     this.loadToday();
   }
 
@@ -178,7 +189,7 @@ export struct HomePage {
       }
       this.courses = snapshot.entries; this.timetableRevision = snapshot.revision;
       this.courseEvidence = snapshot.evidence ?? []; this.courseReadAt = Date.now();
-      this.coursePhase = 'ready'; this.dataRevision++;
+      this.coursePhase = 'ready'; this.dataRevision++; this.scheduleClock();
     } catch {
       if (this.isCurrent(revision, token, baseUrl)) { this.coursePhase = this.courseReadAt > 0 ? 'stale' : 'error'; }
     }
@@ -189,7 +200,7 @@ export struct HomePage {
       const overview = await api.planning();
       if (!this.isCurrent(revision, token, baseUrl)) { return; }
       if (overview === null || !Array.isArray(overview.tasks) || !Array.isArray(overview.plans)) { throw new Error('invalid planning'); }
-      this.overview = overview; this.taskReadAt = Date.now(); this.taskPhase = 'ready'; this.dataRevision++;
+      this.overview = overview; this.taskReadAt = Date.now(); this.taskPhase = 'ready'; this.dataRevision++; this.scheduleClock();
     } catch {
       if (this.isCurrent(revision, token, baseUrl)) { this.taskPhase = this.taskReadAt > 0 ? 'stale' : 'error'; }
     }

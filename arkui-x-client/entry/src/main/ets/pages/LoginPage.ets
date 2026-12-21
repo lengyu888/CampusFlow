@@ -41,6 +41,9 @@ export struct LoginPage {
   private formScroller: Scroller = new Scroller();
 
   private switchMode(): void {
+    this.password = '';
+    this.apiKey = '';
+    this.showModelConfig = false;
     this.registerMode = !this.registerMode;
     this.errorText = '';
     this.formScroller.scrollEdge(Edge.Top);

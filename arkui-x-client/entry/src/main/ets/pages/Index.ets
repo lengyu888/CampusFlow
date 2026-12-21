@@ -87,6 +87,8 @@ struct Index {
   @State private focusCleanupNeeded: boolean = false;
   @State private focusCleanupBusy: boolean = false;
   @State private focusClearConfirm: boolean = false;
+  @State private focusCompletedTaskId: string = '';
+  @State private receiptOperationId: string = '';
   @State private focusCompletingTask: boolean = false;
   private focusTaskRequestRevision: number = 0;
   @State private reviewPageOpen: boolean = false;
@@ -251,7 +253,7 @@ struct Index {
     this.focusManager?.dispose(); this.focusManager = null;
     this.focusState = emptyFocusState(); this.focusPageOpen = false;
     this.focusEntryTaskId = ''; this.focusEntryTitle = ''; this.focusCompletingTask = false;
-    this.focusTaskRequestRevision++; this.focusClearConfirm = false;
+    this.focusCompletedTaskId = ''; this.focusTaskRequestRevision++; this.focusClearConfirm = false;
   }
 
   private async configureFocus(): Promise<void> {
@@ -294,6 +296,8 @@ struct Index {
   }
 
   private cancelFocusTaskRead(): void {
+    this.focusCompletedTaskId = '';
+    this.receiptOperationId = '';
     this.focusTaskRequestRevision++;
     this.focusCompletingTask = false;
   }
@@ -330,7 +334,7 @@ struct Index {
       const task = overview.tasks.find((item: PlanningTask) => item.task_id === taskId);
       if (task === undefined) { this.focusNotice = '原任务已不存在或暂不可读取；专注记录仍保留，本次没有标记完成。'; return; }
       if (this.taskStatusState.lockedTaskIds.includes(taskId)) { this.openTaskStatus(taskId); return; }
-      if (task.status === 'completed') { this.focusNotice = '最新任务已经完成，不重复提交，也不会把它恢复为未完成。'; return; }
+      if (task.status === 'completed') { this.focusCompletedTaskId = taskId; this.focusNotice = '最新任务已经完成，不重复提交，也不会把它恢复为未完成。'; return; }
       await this.changeTaskStatus(task);
     } catch {
       if (this.authRevision === auth && this.focusTaskRequestRevision === revision) { this.focusNotice = '最新任务尚未核对成功，本次未提交完成状态；请重试。'; }
@@ -373,9 +377,13 @@ struct Index {
     if (!this.pageActive || this.token.length === 0 || this.user.user_id.length === 0 || lease === null || !localDrafts.valid(lease)) { return; }
     this.taskStatuses = new TaskStatusController(localDrafts, (state: TaskStatusState) => {
       if (this.pageActive && revision === this.authRevision && this.draftLease === lease) { this.taskStatusState = state; }
-    }, (_operation: TaskStatusOperation) => {
+    }, (operation: TaskStatusOperation) => {
       // A hidden page cannot erase a verified write. Refresh current data; never overlay an old receipt on it.
-      if (this.pageActive && revision === this.authRevision && this.draftLease === lease) { this.timetableChanged(); }
+      if (this.pageActive && revision === this.authRevision && this.draftLease === lease) {
+        if (this.focusPageOpen && operation.kind === 'complete') { this.focusCompletedTaskId = operation.task_id; }
+        if (operation.kind === 'restore' && operation.task_id === this.focusCompletedTaskId) { this.focusCompletedTaskId = ''; }
+        this.timetableChanged();
+      }
     }, () => timetableOperationId());
     this.taskStatuses.configure(historyScope(this.baseUrl, this.user.user_id), this.user.user_id,
       new CampusFlowApi(this.baseUrl, this.token), lease);
@@ -400,6 +408,7 @@ struct Index {
     if (kind === 'restore') { this.taskStatusOpen = true; }
     const pending = controller.begin(task, kind);
     const operationId = controller.snapshot().selectedId;
+    this.receiptOperationId = operationId;
     await pending;
     if (!this.pageActive || !this.voiceForeground || account !== this.authRevision || controller !== this.taskStatuses ||
       origin !== this.navigation || focus !== this.focusPageOpen || focusRevision !== this.focusTaskRequestRevision ||
@@ -418,7 +427,7 @@ struct Index {
     if (this.taskStatusState.message.length > 0) { return '状态操作有提示 · 打开核对'; }
     const items = this.taskStatusState.items;
     const latest = items.length > 0 ? items[items.length - 1] : null;
-    if (latest?.phase === 'applied') { return latest.kind === 'complete' ? '这次完成已保存 · 查看记录' : '这次恢复已保存 · 查看记录'; }
+    if (latest?.phase === 'applied' && latest.operationId === this.receiptOperationId) { return latest.kind === 'complete' ? '这次完成已保存 · 查看记录' : '这次恢复已保存 · 查看记录'; }
     if (latest?.phase === 'error' || items.length === 0 && this.taskStatusState.message.length > 0) { return '本次操作未完成 · 查看原因'; }
     return '查看完成与恢复记录';
   }
@@ -705,6 +714,7 @@ struct Index {
     const previous = this.activeTab;
     this.navigation = next;
     this.activeTab = currentRoute(next);
+    this.receiptOperationId = '';
     if (this.activeTab === previous) { return; }
     if (this.activeTab === 0) { this.homeRefresh++; }
     else if (this.activeTab === 2) { this.planRefresh++; }
@@ -988,7 +998,7 @@ struct Index {
         .visibility(this.reviewPageOpen ? Visibility.Visible : Visibility.Hidden)
       if (this.focusPageOpen) {
         FocusPage({ state: this.focusState, active: this.voiceForeground && !this.taskStatusOpen,
-          taskId: this.focusEntryTaskId, taskTitle: this.focusEntryTitle, notice: this.focusNotice, completingTask: this.focusCompletingTask,
+          taskId: this.focusEntryTaskId, taskTitle: this.focusEntryTitle, notice: this.focusNotice, completingTask: this.focusCompletingTask, completedTaskId: this.focusCompletedTaskId,
           onBack: () => this.closeFocus(),
           onStart: (id: string, target: number | null, mode: 'online' | 'offline') => this.focusManager?.start(id, target, mode),
           onPause: () => this.focusManager?.pause(), onResume: () => this.focusManager?.resume(), onEnd: () => this.focusManager?.end(),

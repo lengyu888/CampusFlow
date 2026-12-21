@@ -3006,15 +3006,16 @@ export struct AgentPage {
         Row({ space: 2 }) {
           TextArea({ text: this.prompt, placeholder: '输入问题或想做的事…' })
             .layoutWeight(1).fontSize(this.palette.bodySize)
+            // Limit the viewport, not the laid-out lines. Native editing keeps the insertion point visible.
+            .lineHeight('24fp')
             .constraintSize({
-              minHeight: this.composerExpanded ? 92 : 48,
-              maxHeight: this.composerExpanded ? (this.availableHeight < 500 ? 112 : 152) : 76
+              minHeight: this.composerExpanded ? 92 : 'calc(24fp + 24vp)',
+              maxHeight: this.composerExpanded ? (this.availableHeight < 500 ? 112 : 152) : 'calc(24fp + 24vp)'
             })
-            .maxLines(this.composerExpanded ? Number.POSITIVE_INFINITY : 1)
             .accessibilityText('输入问题或想做的事').enabled(!this.sessionLoading)
             .fontColor(this.palette.ink).placeholderColor(this.palette.muted)
             .backgroundColor(Color.Transparent)
-            .padding({ left: 12, right: 4, top: 10, bottom: 10 })
+            .padding({ left: 12, right: 4, top: 12, bottom: 12 })
             .onChange((value) => this.changePrompt(value))
           Flex({
             direction: this.composerExpanded ? FlexDirection.Column : FlexDirection.Row,

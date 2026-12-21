@@ -121,3 +121,15 @@ test('authentication reset discards all prior account stacks without affecting t
   state = backNavigation(state);
   assert.equal(currentRoute(state), 8);
 });
+
+test('profile acknowledgement preserves later input', () => {
+  const src = readFileSync(new URL('../entry/src/main/ets/pages/ProfilePage.ets', import.meta.url), 'utf8');
+  const method = src.match(/private applyProfileSave[\s\S]*?\n  }/)[0];
+  const Form = new Function(stripTypeScriptTypes('class Form { '+method+' }')+';return Form')();
+  const form = new Form();
+  const submitted = {display_name:'first', school:'X', campus:'Y', semester:'2'};
+  Object.assign(form, {displayName:'later', school:'X', campus:'Y', semester:'2'});
+  form.applyProfileSave(submitted, {...submitted, semester:'second'});
+  assert.equal(form.semester,'second');
+  assert.equal(form.displayName,'later');
+});

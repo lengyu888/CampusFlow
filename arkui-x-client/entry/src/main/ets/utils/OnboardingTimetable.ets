@@ -135,6 +135,18 @@ function entryIdentity(entry: TimetableEntry): string {
   return JSON.stringify([entry.date, entry.title, entry.start_time, entry.end_time, entry.location, entry.teacher]);
 }
 
+// Keep the original per-row issues for editors, but show each pair only once.
+export function summaryWarnings(issues: TimetableIssue[]): TimetableIssue[] {
+  const seen = new Set<string>();
+  return issues.filter((issue: TimetableIssue): boolean => {
+    if (issue.field !== 'overlap') { return true; }
+    const key = `${Math.min(issue.index, issue.relatedIndex)}:${Math.max(issue.index, issue.relatedIndex)}`;
+    if (seen.has(key)) { return false; }
+    seen.add(key);
+    return true;
+  });
+}
+
 export function validateTimetableList(entries: TimetableEntry[], allowEmpty: boolean = false): TimetableValidation {
   if (!Array.isArray(entries)) {
     return listFailure('entries', '课表数据格式无效，原课表草稿未替换。');

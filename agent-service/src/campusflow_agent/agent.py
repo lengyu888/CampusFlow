@@ -48,7 +48,8 @@ from .memory_tools import (
 )
 from .model_catalog import AgentConfigurationError as AgentConfigurationError
 from .model_catalog import ModelCatalog
-from .planning_workflow import planning_window, run_staged_plan
+from .planning_time import checked_advice, remaining_day
+from .planning_workflow import planning_now, planning_window, run_staged_plan
 from .route_presentation import failed_walk, route_model_receipt
 from .run_budget import CURRENT_RUN_BUDGET, RunBudget
 from .runtime_read_context import READ_TOOLS, project_read_context, read_result_content
@@ -191,22 +192,19 @@ class AgentService:
         recent_end = today + timedelta(days=6)
         runtime_context = f"""
 
-当前运行上下文（由系统提供，可直接用于工具调用）：
-- 时区：Asia/Shanghai（UTC+08:00）
+时区：Asia/Shanghai
+- 本轮当前北京时间：{current.isoformat(timespec="minutes")}，勿用工具时间戳代替。
 - 当前日期：{today.isoformat()}（{WEEKDAY_NAMES[today.weekday()]}）
 - 本周：{week_start.isoformat()} 至 {week_end.isoformat()}
-- “近期课程”默认范围：{today.isoformat()} 至 {recent_end.isoformat()}（含今天，共 7 天）
-
-相对时间规则：
-1. 用户说“今天、明天、后天、本周、下周、周几、近期”时，
-   必须根据上述上下文换算日期，不得再次询问当前日期。
-2. 查询一天时使用 get_schedule 的 date；查询本周、近期或其他时间段时使用 start_date 和 end_date。
-3. 只有用户给出的多个日期含义确实冲突或无法唯一确定时，才追问日期。
+- “近期课程”默认范围：{today.isoformat()} 至 {recent_end.isoformat()}
+换算相对日期，不得再次询问当前日期，仅日期冲突或不明时追问。
+get_schedule 单日用 date，区间用 start_date 和 end_date。
+课表回顾与建议分开。今日剩余安排跳过已过时段，空档最早从现在起，按 HH:mm–HH:mm 列出，跨日标日期。
 """
         return SYSTEM_PROMPT + runtime_context
 
-    def _build_user_system_prompt(self, user_id: str) -> str:
-        base = self._build_system_prompt()
+    def _build_user_system_prompt(self, user_id: str, now: datetime | None = None) -> str:
+        base = self._build_system_prompt(now)
         if self.learning_preferences is not None:
             try:
                 context = self.learning_preferences.prompt_context(user_id)
@@ -593,6 +591,8 @@ class AgentService:
     ) -> AgentReply:
         if len(message) > self.settings.agent_max_context_chars:
             raise AgentBudgetExceeded("本轮输入已达到上限，请缩小查询范围后再试。", reason="input")
+        turn_time = planning_now()
+        floor = turn_time if remaining_day(message) else None
         runtime_tools = build_tools(
             self.store,
             self.allowed_tools_for_user(user_id),
@@ -603,14 +603,16 @@ class AgentService:
             None,
             self.campus_refresh,
             self.long_term_memory,
+            floor,
         )
         tool_map = {tool.name: tool for tool in runtime_tools}
         has_memory_request = self.long_term_memory is not None and memory_intent_present(message)
-        window = (planning_window(message) if self.settings.agent_staged_planning_enabled
+        window = (planning_window(message, turn_time) if self.settings.agent_staged_planning_enabled
                   and not has_memory_request else None)
         if window is not None:
             return await run_staged_plan(
-                self, window=window, tools=runtime_tools, user_id=user_id, session_id=session_id,
+                self, window=window, turn_time=turn_time, tools=runtime_tools,
+                user_id=user_id, session_id=session_id,
                 api_key=api_key, model_name=model_name, message=message, emit=emit,
                 check_cancelled=check_cancelled, frozen_history=frozen_history,
             )
@@ -685,7 +687,7 @@ class AgentService:
         # Project once from the complete frozen snapshot, before any pair is trimmed.
         constraints = memory_prompt(project_constraints(original_history, message))
         system = {"role": "system",
-                  "content": self._build_user_system_prompt(user_id) + constraints}
+                  "content": self._build_user_system_prompt(user_id, turn_time) + constraints}
         history = dialogue_pairs(original_history)
         turn: list[dict] = [{"role": "user", "content": message}]
         traces: list[ToolTrace] = []
@@ -733,7 +735,7 @@ class AgentService:
             return AgentReply(message=text, tool_traces=traces, pending_actions=pending)
 
         def current_context() -> list[dict]:
-            system["content"] = self._build_user_system_prompt(user_id) + constraints
+            system["content"] = self._build_user_system_prompt(user_id, turn_time) + constraints
             # A settings change can revoke a query already held in this turn.
             queries = {t.tool_call_id for t in traces if t.tool_name == "query_memories"}
             if queries and (self.long_term_memory is None
@@ -777,7 +779,7 @@ class AgentService:
             return len(requested) == len(completed) and set(requested) == set(completed)
 
         def summary_context() -> list[dict]:
-            system["content"] = self._build_user_system_prompt(user_id) + constraints
+            system["content"] = self._build_user_system_prompt(user_id, turn_time) + constraints
             summary_system = {
                 **system,
                 "content": (
@@ -850,7 +852,7 @@ class AgentService:
                         context = await context_or_stop("before_model", summary=True)
                 await emit("model_start", {"count": model_count})
                 await emit("answer_reset", {})
-                hold_answer = bool(verify_reads or pending)
+                hold_answer = bool(verify_reads or pending or floor is not None)
                 check_cancelled()
                 try:
                     time_left = budget.final_remaining if final_summary else budget.work_remaining
@@ -950,6 +952,7 @@ class AgentService:
                     if not answer.strip():
                         raise RuntimeError("Agent 未返回可展示的文本，请稍后重试。")
                     verified = checked_answer(message, answer, traces, pending)
+                    verified = checked_advice(verified, floor)
                     if hold_answer or verified != answer:
                         adjusted = output_count - len(answer) + len(verified)
                         if adjusted > self.settings.agent_max_output_chars:
@@ -1050,6 +1053,8 @@ class AgentService:
         persist_history: bool = True,
     ) -> AgentReply:
         input_started_at = datetime.now(UTC)
+        turn_time = input_started_at.astimezone(CAMPUS_TIMEZONE).replace(second=0, microsecond=0)
+        floor = turn_time if remaining_day(message) else None
         route_deadline = self.store.campus_route_deadline()
         direct_route = None
         if self.long_term_memory is None or not memory_intent_present(message):
@@ -1074,11 +1079,11 @@ class AgentService:
         runtime_tools = build_tools(
             self.store, self.allowed_tools_for_user(user_id), self.account_store,
             self.credential_vault, self.hduhelp_access, self.weather_service,
-            None, self.campus_refresh, self.long_term_memory,
+            None, self.campus_refresh, self.long_term_memory, floor,
         )
         constraints = memory_prompt(project_constraints(history, message))
         system = {"role": "system",
-                  "content": self._build_user_system_prompt(user_id) + constraints}
+                  "content": self._build_user_system_prompt(user_id, turn_time) + constraints}
         selected = self._runtime_context(
             system, dialogue_pairs(history), [{"role": "user", "content": message}],
             [convert_to_openai_tool(tool) for tool in runtime_tools],
@@ -1086,7 +1091,9 @@ class AgentService:
         graph = self._build_graph(
             api_key=api_key, model_name=model_name, user_id=user_id,
             system_prompt=system["content"], runtime_tools=runtime_tools,
-            system_prompt_refresh=lambda: self._build_user_system_prompt(user_id) + constraints,
+            system_prompt_refresh=lambda: (
+                self._build_user_system_prompt(user_id, turn_time) + constraints
+            ),
         )
         if persist_history:
             # 旧调用由服务负责持久化；HTTP 调用由会话服务按版本成对提交。
@@ -1143,7 +1150,7 @@ class AgentService:
         new_messages = self._messages_for_latest_turn(result.get("messages", []), message)
         answer = self._last_answer(new_messages)
         traces, pending = self._extract_tool_activity(new_messages)
-        answer = checked_answer(message, answer, traces, pending)
+        answer = checked_advice(checked_answer(message, answer, traces, pending), floor)
         if self.skill_store is not None:
             for trace in traces:
                 self.skill_store.record_tool_run(user_id, trace.tool_name)

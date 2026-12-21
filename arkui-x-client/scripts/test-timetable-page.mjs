@@ -19,7 +19,7 @@ const prefix = noImports(source.slice(0, source.indexOf('\n  @Builder')))
   .replace(/^@Component\r?\n/m, '').replace(/@(Prop|State)\s+|@Watch\('[^']+'\)\s*/g, '')
   .replace('export struct TimetablePage', 'class TimetablePage') + '\n}\n';
 const factory = new Function('CampusFlowApi', 'TimetableMaintenance', 'normalizeTimetableEntry', 'validateTimetableEntry',
-  'validateTimetableList', 'parseTimetablePreview', 'expandWeeklyEntry', 'shanghaiDate', 'Scroller', 'Edge', 'timetableOperationId', 'localDrafts', 'parseImportReview', 'assembleSelectedImport', 'CampusFlowRequestError',
+  'summaryWarnings', 'validateTimetableList', 'parseTimetablePreview', 'expandWeeklyEntry', 'shanghaiDate', 'Scroller', 'Edge', 'timetableOperationId', 'localDrafts', 'parseImportReview', 'assembleSelectedImport', 'CampusFlowRequestError',
   stripTypeScriptTypes(prefix) + '\nreturn TimetablePage;');
 const row = (title = '操作系统', date = '2026-10-20') => ({ date, title, start_time: '08:05', end_time: '09:40', location: '教学楼', teacher: '教师' });
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -46,7 +46,7 @@ async function fixture(handlers = {}) {
   }
   class Scroller { scrollEdge() {} }
   const Page = factory(Api, TimetableMaintenance, validation.normalizeTimetableEntry, validation.validateTimetableEntry,
-    validation.validateTimetableList, validation.parseTimetablePreview, validation.expandWeeklyEntry, agenda.shanghaiDate, Scroller, { Top: 'top' }, () => '01234567-89ab-4def-8abc-0123456789ab', draftStore, importReview.parseImportReview, importReview.assembleSelectedImport, feedback.CampusFlowRequestError);
+    validation.summaryWarnings, validation.validateTimetableList, validation.parseTimetablePreview, validation.expandWeeklyEntry, agenda.shanghaiDate, Scroller, { Top: 'top' }, () => '01234567-89ab-4def-8abc-0123456789ab', draftStore, importReview.parseImportReview, importReview.assembleSelectedImport, feedback.CampusFlowRequestError);
   const page = new Page(); page.draftLease = lease; page.onTimetableChanged = () => notifications.push(true); page.aboutToAppear(); await tick();
   return { page, calls, notifications, draftStore, lease, stored: () => storedText, setSnapshot: value => snapshot = clone(value) };
 }
@@ -59,6 +59,18 @@ test('unsubmitted form survives route hide and blocks whole-table review or remo
   page.active = true; page.activityChanged(); await tick();
   assert.equal(page.editor.title, '  草稿标题  '); assert.equal(page.entries[0].title, '操作系统'); assert.equal(page.view.phase, 'stale');
   assert.equal(calls.filter(call => call[0] === 'put').length, 0);
+});
+
+test('cold-start editor observes the published revision before checking the plain controller', async () => {
+  const { page } = await fixture();
+  const snapshot = page.view;
+  assert.equal(page.editable(), true);
+  page.view = { ...snapshot, revision: '' };
+  assert.equal(page.editable(), false);
+  page.view = snapshot;
+  assert.equal(page.editable(), true);
+  page.controller.dispose();
+  assert.equal(page.editable(), false);
 });
 
 test('weekly manual entry, edit and pending delete use exact indexes without aliasing another week', async () => {
