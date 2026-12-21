@@ -132,6 +132,7 @@ export struct PlanCenterPage {
   private calendarMounted: boolean = false;
   @State private selectedDate: string = '';
   private draftDefaultDate: string = '';
+  private draftDatePinned: boolean = false;
   private stagedTaskRevision: number = -1;
   @State private draftTaskDate: string = '';
   @State private draftDateChoice: string = 'today';
@@ -197,6 +198,7 @@ export struct PlanCenterPage {
       this.initialized = true;
       this.selectDay(shanghaiDate(Date.now()));
       this.draftTaskDate = this.selectedDate; this.draftDefaultDate = this.selectedDate;
+      this.draftAnchorDate = this.selectedDate;
       this.draftDateChoice = 'today';
     }
     this.draftScopeChanged();
@@ -220,6 +222,12 @@ export struct PlanCenterPage {
   private syncToday(today: string): void {
     if (this.todayDate === today) { return; }
     const followingToday = this.selectedDate === this.todayDate;
+    // An explicit tap on "today" has the same value as an untouched default.
+    if (!this.draftDatePinned && this.draftDateChoice === 'today' && !this.hasTaskInput()) {
+      this.draftDefaultDate = today;
+      this.draftTaskDate = today;
+      this.draftAnchorDate = today;
+    }
     this.todayDate = today;
     if (followingToday) { this.selectDay(today); }
   }
@@ -258,6 +266,8 @@ export struct PlanCenterPage {
       this.title = ''; this.durationText = ''; this.allowDuringCourse = false; this.captureOriginalText = ''; this.captureIssues = [];
       this.captureOpened = false; this.capturePreviousStack = []; this.pendingCaptureIntent = null;
       this.draftDefaultDate = shanghaiDate(Date.now()); this.stagedTaskRevision = -1;
+      this.draftDatePinned = false;
+      this.draftAnchorDate = this.draftDefaultDate;
       this.draftTaskDate = this.draftDefaultDate; this.draftDateChoice = 'today'; this.draftTaskTime = '';
       this.actionController?.dispose(); this.actionController = null;
       this.actionState = { phase: 'idle', action: null, message: '' };
@@ -268,7 +278,6 @@ export struct PlanCenterPage {
       this.draftMessage = '本机草稿尚不可用，提交前需要先恢复本机保存。';
       return;
     }
-    this.draftAnchorDate = shanghaiDate(Date.now());
     this.recoveredDraft = localDrafts.read(lease, { kind: 'new-task', ownerId: 'main' }) ?? null;
     this.pendingProposals = localDrafts.operations(lease).filter((item: DraftOperation) => item.kind === 'proposal');
     this.draftUnsubscribe = localDrafts.subscribe((state: DraftSaveState) => {
@@ -329,6 +338,7 @@ export struct PlanCenterPage {
     const record = this.recoveredDraft;
     if (record === null || this.draftLease === null || !localDrafts.valid(this.draftLease)) { return; }
     const payload = record.payload as NewTaskDraft;
+    this.draftDatePinned = true;
     this.stagedTaskRevision = record.localRevision;
     this.title = payload.title; this.draftTaskDate = payload.date; this.draftTaskTime = payload.time;
     this.draftDateChoice = payload.dateChoice; this.draftAnchorDate = payload.anchorDate;
@@ -863,8 +873,7 @@ export struct PlanCenterPage {
       (task.end_at === null || typeof task.end_at === 'string');
   }
 
-  private relativeDate(offset: number): string {
-    const today = shanghaiDate(Date.now());
+  private relativeDate(offset: number, today: string = shanghaiDate(Date.now())): string {
     const date = new Date(`${today}T00:00:00Z`);
     date.setUTCDate(date.getUTCDate() + offset);
     return date.toISOString().substring(0, 10);
@@ -882,7 +891,17 @@ export struct PlanCenterPage {
     });
   }
 
+  private editDraftDate(value: string): void {
+    // TextInput can echo its bound value on mount and after a programmatic change.
+    if (value === this.draftTaskDate) { return; }
+    this.draftDatePinned = true;
+    this.draftTaskDate = value;
+    this.draftDateChoice = value.length === 0 ? 'none' : 'capture';
+    this.stageTaskDraft();
+  }
+
   private selectDraftDate(value: string, choice: string): void {
+    this.draftDatePinned = true;
     this.getUIContext().animateTo({ duration: AppTheme.motion(180), curve: Curve.EaseOut }, () => {
       this.draftTaskDate = value;
       this.draftDateChoice = choice;
@@ -892,6 +911,12 @@ export struct PlanCenterPage {
       this.draftAnchorDate = shanghaiDate(Date.now());
       this.stageTaskDraft();
     });
+  }
+
+  private draftChoiceValue(choice: string): string {
+    if (choice === 'today') { return this.todayDate; }
+    if (choice === 'tomorrow') { return this.relativeDate(1, this.todayDate); }
+    return choice === 'calendar' ? this.selectedDate : '';
   }
 
   private dateChoiceSelected(choice: string, value: string): boolean {
@@ -1562,15 +1587,15 @@ export struct PlanCenterPage {
   }
 
   @Builder
-  private DateChoice(label: string, value: string, choice: string) {
+  private DateChoice(label: string, choice: string) {
     Button({ type: ButtonType.Normal }) {
       Text(label).fontSize(this.palette.metaSize).width('100%').textAlign(TextAlign.Center).wordBreak(WordBreak.BREAK_WORD)
-        .fontWeight(this.dateChoiceSelected(choice, value) ? FontWeight.Medium : FontWeight.Regular)
-        .fontColor(this.dateChoiceSelected(choice, value) ? this.palette.accent : this.palette.quiet)
+        .fontWeight(this.dateChoiceSelected(choice, this.draftChoiceValue(choice)) ? FontWeight.Medium : FontWeight.Regular)
+        .fontColor(this.dateChoiceSelected(choice, this.draftChoiceValue(choice)) ? this.palette.accent : this.palette.quiet)
     }.constraintSize({ minHeight: 44 }).padding({ left: 2, right: 2, top: 4, bottom: 4 }).layoutWeight(1)
-      .backgroundColor(this.dateChoiceSelected(choice, value) ? this.palette.accentSoft : this.palette.field)
-      .accessibilityText(`${label}${this.dateChoiceSelected(choice, value) ? '，已选中' : ''}`)
-      .borderRadius(this.palette.controlRadius).onClick(() => this.selectDraftDate(value, choice))
+      .backgroundColor(this.dateChoiceSelected(choice, this.draftChoiceValue(choice)) ? this.palette.accentSoft : this.palette.field)
+      .accessibilityText(`${label}${this.dateChoiceSelected(choice, this.draftChoiceValue(choice)) ? '，已选中' : ''}`)
+      .borderRadius(this.palette.controlRadius).onClick(() => this.selectDraftDate(this.draftChoiceValue(choice), choice))
   }
 
   @Builder
@@ -1667,7 +1692,7 @@ export struct PlanCenterPage {
         }.width('100%').alignItems(HorizontalAlign.Start).padding(this.palette.cardInset)
           .backgroundColor(this.palette.accentSoft).borderRadius(this.palette.cardRadius)
       }
-      if (this.draftAnchorDate.length > 0 && this.draftAnchorDate !== this.relativeDate(0)) {
+      if (this.draftAnchorDate.length > 0 && this.draftAnchorDate !== this.todayDate) {
         Text(`输入时是 ${this.draftAnchorDate}，请核对当前安排 ${this.draftTaskDate || '无日期'}。`)
           .fontSize(this.palette.metaSize).fontColor(this.palette.warning).width('100%').wordBreak(WordBreak.BREAK_WORD)
           .padding(this.palette.cardInset).backgroundColor(this.palette.warningSoft).borderRadius(this.palette.cardRadius)
@@ -1712,14 +1737,12 @@ export struct PlanCenterPage {
         TextInput({ text: this.draftTaskDate, placeholder: 'YYYY-MM-DD' })
           .width('100%').constraintSize({ minHeight: 44 }).fontSize(this.palette.bodySize).fontColor(this.palette.ink)
           .backgroundColor(this.palette.field).borderRadius(this.palette.controlRadius).accessibilityText('安排日期，可留空')
-          .onChange((value: string) => {
-            this.draftTaskDate = value; this.draftDateChoice = value.length === 0 ? 'none' : 'capture'; this.stageTaskDraft();
-          })
+          .onChange((value: string) => this.editDraftDate(value))
         Row({ space: 4 }) {
-          this.DateChoice('今天', this.relativeDate(0), 'today')
-          this.DateChoice('明天', this.relativeDate(1), 'tomorrow')
-          this.DateChoice('日历所选', this.selectedDate, 'calendar')
-          this.DateChoice('无日期', '', 'none')
+          this.DateChoice('今天', 'today')
+          this.DateChoice('明天', 'tomorrow')
+          this.DateChoice('日历所选', 'calendar')
+          this.DateChoice('无日期', 'none')
         }.width('100%')
         Divider().color(this.palette.line).margin({ top: 4 })
         Button({ type: ButtonType.Normal }) {
