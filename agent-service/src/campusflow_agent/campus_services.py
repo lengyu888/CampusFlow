@@ -33,8 +33,16 @@ UNVERIFIED_BUILDING = "楼栋信息待核验"
 
 def classroom_building(building_id: str, name: str) -> str:
     code = building_id.lower()
-    wing = re.match(r"^(?:第?[56]教(?:研)?楼?)?([南北])(?=楼|区|[0-9])", "".join(name.split()))
-    if wing and code in {"5n", "5s", "6n", "6s"}:
+    if code not in CLASSROOM_BUILDING_NAMES:
+        return building_name(building_id)
+    compact = "".join(name.split())
+    number = re.match(r"^第?([0-9]+)教[研学]?楼?", compact)
+    if number:
+        if number[1] != code.rstrip("ns"):
+            return UNVERIFIED_BUILDING
+        compact = compact[number.end():]
+    wing = re.match(r"^([南北])(?=楼|区|[0-9])", compact)
+    if wing and code.endswith(("n", "s")):
         if wing[1] != ("北" if code.endswith("n") else "南"):
             return UNVERIFIED_BUILDING
     return building_name(building_id)

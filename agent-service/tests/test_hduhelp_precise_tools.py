@@ -569,3 +569,38 @@ async def test_room_suggestions_exclude_notices_and_conflicted_wings():
         CURRENT_USER_ID.reset(token)
     assert [room["location_id"] for room in result["classrooms"]] == ["c"]
     assert result["unverified_count"] == 1
+
+
+async def test_classroom_building_conflicts_excluded_from_suggestions():
+    async def get(*args, **kwargs):
+        return [
+            {
+                "buildingID": "6n",
+                "locationID": "a",
+                "locationName": "第5教研楼北402",
+                "selfStudy": True,
+            },
+            {
+                "buildingID": "6n",
+                "locationID": "b",
+                "locationName": "第6教研楼南403",
+                "selfStudy": True,
+            },
+            {
+                "buildingID": "6n",
+                "locationID": "c",
+                "locationName": "第6教研楼北404",
+                "selfStudy": True,
+            },
+            {"buildingID": "6n", "locationID": "d", "locationName": "北楼405", "selfStudy": True},
+        ]
+
+    tools = build_tools(CampusStore(), hduhelp_access=SimpleNamespace(get=get))
+    tool = next(t for t in tools if t.name == "get_unused_classrooms")
+    token = CURRENT_USER_ID.set("test")
+    try:
+        result = await tool.ainvoke({})
+    finally:
+        CURRENT_USER_ID.reset(token)
+    assert [room["location_id"] for room in result["classrooms"]] == ["c", "d"]
+    assert result["unverified_count"] == 2

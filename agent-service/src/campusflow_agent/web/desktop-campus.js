@@ -268,9 +268,12 @@
           const list = rooms.map(room => row(room.location_name, [room.building_name,
             room.capacity > 0 ? room.capacity + " 人" : "", room.self_study ? "可自习" : ""].filter(Boolean).join(" · "),
           button("占用安排", () => showUsage(room))));
-          results.replaceChildren(heading, ...(list.length ? list : [statusText("所选时段暂无空闲教室。")]));
+          const rawCount = data.raw_count ?? data.items.length;
+          const canLoadMore = data.has_more && rawCount > 0;
+          results.replaceChildren(heading, ...list);
+          if (!list.length && !canLoadMore) results.append(statusText("所选时段暂无空闲教室。"));
           pagination.replaceChildren();
-          if (data.has_more && data.items.length > 0) pagination.append(button("加载更多", () => page(offset + data.items.length)));
+          if (canLoadMore) pagination.append(button("加载更多", () => page(offset + rawCount)));
           addSource(results, data, load);
         }, () => page(offset));
       }
