@@ -58,6 +58,25 @@ def test_history_and_valid_intervals_are_preserved(answer):
     assert checked_advice(answer, now) == answer
 
 
+@pytest.mark.parametrize("answer,blocked", [
+    ("今天 18:00–19:00 英语，明天上午，09:00–10:00 高数", False),
+    ("## 今天的课表\n08:00–09:00 数学\n## 今天的计划\n09:40–10:00 复习", True),
+    ("建议 **09:00**–**10:00** 复习", True),
+    ("建议 **18:00**–**19:00** 复习", False),
+    ("## 今天的课表\n**08:05**–**09:40** 数学\n## 今天的计划\n18:00–19:00 英语", False),
+    ("明天上午，09:00–10:00 高数，今天，09:00–10:00 英语", True),
+    ("明天 09:00–10:00 阅读。建议 **09:00**–**10:00** 复习", True),
+    ("## 明天\n09:00–10:00 高数\n## 今天的计划\n09:00–10:00 英语", True),
+])
+def test_advice_date_and_section_scope(answer, blocked):
+    now = datetime.fromisoformat("2026-12-18T17:37:00+08:00")
+    result = checked_advice(answer, now)
+    if blocked:
+        assert "重试" in result
+    else:
+        assert result == answer
+
+
 def test_remaining_day_rejects_past_task_and_plan_before_preview():
     now = datetime.fromisoformat("2026-12-17T17:37:00+08:00")
     tools = {tool.name: tool for tool in build_tools(CampusStore(), planning_floor=now)}

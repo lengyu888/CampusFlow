@@ -109,6 +109,53 @@ async def run(service, *, emit=None, check_cancelled=lambda: None, **values):
     return reply, events
 
 
+@pytest.mark.parametrize("prompt", [
+    "请安排今天的复习",
+    "请安排今天的复习，跳过已经过去的时段",
+    "请给我安排今晚复习，避开已完成的任务",
+    "今天下午帮我创建一个两小时的待办",
+    "请先回顾今天的课程，再安排今晚复习",
+    "今天请跳过已完成的任务并安排复习",
+    "请列出今天剩余时间的复习建议",
+])
+async def test_today_constraints_cannot_bypass_proposal_or_stream_guard(monkeypatch, prompt):
+    from datetime import datetime
+
+    now = datetime.fromisoformat("2026-12-18T17:37:00+08:00")
+    monkeypatch.setattr(agent_module, "planning_now", lambda: now)
+    service, _ = setup(monkeypatch, [
+        tool_turn("propose_task_change", {
+            "action": "create", "title": "复习",
+            "start_at": "2026-12-18T09:00:00+08:00",
+            "end_at": "2026-12-18T10:00:00+08:00",
+        }),
+        [chunk("建议 **09:00**"), chunk("–**10:00** 复习", finish="stop")],
+    ])
+    reply, events = await run(service, message=prompt)
+    assert not reply.pending_actions
+    assert not service.store.list_tasks("student-001")
+    assert "重试" in reply.message and "09:00" not in reply.message
+    assert [d["text"] for k, d in events if k == "answer_delta"] == [reply.message]
+
+
+async def test_explicit_backfill_keeps_past_proposal(monkeypatch):
+    from datetime import datetime
+
+    now = datetime.fromisoformat("2026-12-18T17:37:00+08:00")
+    monkeypatch.setattr(agent_module, "planning_now", lambda: now)
+    service, _ = setup(monkeypatch, [
+        tool_turn("propose_task_change", {
+            "action": "create", "title": "复习",
+            "start_at": "2026-12-18T09:00:00+08:00",
+            "end_at": "2026-12-18T10:00:00+08:00",
+        }),
+        [chunk("补录 09:00–10:00 复习", finish="stop")],
+    ])
+    reply, _ = await run(service, message="请补录今天上午已完成的复习待办")
+    assert len(reply.pending_actions) == 1
+    assert not service.store.list_tasks("student-001")
+
+
 async def test_remaining_day_never_streams_a_past_suggestion(monkeypatch):
     from datetime import datetime
 
