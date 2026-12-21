@@ -64,6 +64,7 @@ test('the desktop packages every local resource referenced by the shared Web ent
   const assets = await loadAssets(folder, version);
   const html = Buffer.from(assets.get('/').body, 'base64').toString('utf8');
   assert.match(html, /<html[^>]*data-platform="windows"/);
+  assert.ok(html.includes(`class="web-version desktop-version">V${version.replace(/\.0$/, '')}</span>`));
   assert.ok(html.includes(`class="windows-only desktop-version">V${version.replace(/\.0$/, '')}</span><button class="line-button quiet" id="historyButton"`));
   assert.match(html, /\/static\/polish\.css/);
   for (const [, resource] of html.matchAll(/(?:src|href)="(\/static\/[^"?]+)/g)) {

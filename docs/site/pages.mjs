@@ -1,6 +1,7 @@
 const repo = 'https://github.com/lengyu888/CampusFlow'
-const release = repo + '/releases/download/v3.2.0'
-const zip = release + '/CampusFlow-Windows-x64-V3.2.zip'
+const videoRelease = repo + '/releases/download/v3.2.0'
+const windowsVersion = '3.2.1'
+const zip = `${repo}/releases/download/v${windowsVersion}/CampusFlow-Windows-x64-V${windowsVersion}.zip`
 const mobile = repo + '/blob/main/arkui-x-client/README.md'
 const desktop = repo + '/blob/main/desktop-client/README.md'
 const web = 'http://121.196.109.225:8000'
@@ -75,7 +76,7 @@ ${body.replace('{{player}}',player)}
 </body>
 </html>`.replaceAll('{{base}}',base).replaceAll('{{heading}}',path ? 'h1' : 'h2')
     .replace('{{preload}}',path ? 'metadata' : 'none').replace('{{play}}',icon('play'))
-    .replace('{{movieLink}}',movieLink).replace('{{release}}',release)
+    .replace('{{movieLink}}',movieLink).replace('{{release}}',videoRelease)
 }
 
 const shot = (name, alt) => `<img loading="lazy" src="assets/${name}.jpg" alt="${alt}">`
@@ -89,7 +90,7 @@ export function home() {
     <img class="morning" alt="" src="assets/dawn.svg" fetchpriority="high">
     <div class="wrap stage">
       <div class="intro">
-        <a class="release" href="changelog/"><i></i> Windows V3.2 已发布 ${icon('arrow')}</a>
+        <a class="release" href="changelog/"><i></i> Windows V${windowsVersion} 已发布 ${icon('arrow')}</a>
         <h1><span>让校园生活，</span><span>从容有序。<svg viewBox="0 0 340 28" aria-hidden="true"><path d="M4 23Q119 -5 334 13Q134 11 25 27Z"/></svg></span></h1>
         <p>行简 CampusFlow，你的跨端 AI 校园助手。<br>从下一节课到下一段专注，让安排一目了然。</p>
         <div class="ctas"><a class="btn primary" href="#start">立即体验 ${icon('arrow')}</a>
@@ -198,7 +199,7 @@ function platforms() {
     <small>${extra}</small></article>`
   return `<div class="platforms">
     ${item('handset','HarmonyOS','随手查看日程，随时问助手。','查看构建指南',mobile,'DevEco Studio · ArkUI-X SDK<br>目前仅提供源码构建')}
-    ${item('windows','Windows','用完整工作台安排一周。','下载 V3.2',zip,'Windows x64 · 便携版 ZIP · 158.5 MB<br>未签名，解压后运行 CampusFlow.exe')}
+    ${item('windows','Windows','用完整工作台安排一周。','下载 V'+windowsVersion,zip,'Windows x64 · 便携版 ZIP · 158.5 MB<br>未签名，解压后运行 CampusFlow.exe')}
     ${item('globe','Web','浏览器打开工作台即可体验。','体验网页版',web,'HTTP 明文演示站<br>仅使用独立测试密码和示例数据')}
   </div>`
 }
@@ -246,13 +247,14 @@ export function changes() {
   return `<section class="wrap sub log">
     <h1>更新日志</h1><p class="lead">行简 Windows 发行记录</p>
     ${[
+      [windowsVersion,'2026-12-21','查找空闲教室不再漏页','即使一整页都是通知，也能继续加载后面的教室。助手会排除楼栋信息冲突的教室，安排今天的复习时也会检查时段是否已过。'],
       ['3.2','2026-12-18','从对话直接查看路线','助手生成路线后，打开校园导航即可查看起终点和分段指引。会话工具、朗读、历史和语音输入改用小图标。'],
       ['3.1','2026-12-15','重要日期，三端共享','新增考试、截止日期、活动和假期倒数日。Web 工作台上线，可用快捷键快速查找功能。'],
       ['3.0','2026-12-05','看见一周的学习进度','计划按状态筛选，专注页显示目标进度，回顾新增七天趋势。校园办事指南支持分类、检索和查看官方来源。'],
       ['2.0','2026-11-19','行简来到 Windows','在 Windows x64 电脑上解压运行桌面客户端，连接服务并使用行简账号。'],
     ].map(([version,date,heading,detail])=>`<article><time datetime="${date}">${date}</time>
       <div><strong>V${version}</strong><h2>${heading}</h2><p>${detail}</p>
-      <a href="${repo}/releases/tag/v${version}.0">查看发行说明 ${icon('out')}</a></div></article>`).join('')}
+      <a href="${repo}/releases/tag/v${version.split('.').length === 2 ? version + '.0' : version}">查看发行说明 ${icon('out')}</a></div></article>`).join('')}
     <a href="../download/" class="btn primary">获取当前版本 ${icon('down')}</a>
   </section>`
 }

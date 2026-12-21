@@ -46,7 +46,11 @@ try {
   await cp(path.join(client, 'README.md'), path.join(build, '快速开始.md'));
   await mkdir(output, { recursive: true });
   const pendingArchive = path.join(work, path.basename(archive));
-  const zip = spawnSync('tar.exe', ['-a', '-cf', pendingArchive, '-C', path.dirname(build), path.basename(build)], { stdio: 'inherit' });
+  // Preserve 快速开始.md when the recipient uses a different Windows code page.
+  const zip = spawnSync('tar.exe', [
+    '-a', '-cf', pendingArchive, '--options', 'zip:hdrcharset=UTF-8',
+    '-C', path.dirname(build), path.basename(build),
+  ], { stdio: 'inherit' });
   if (zip.status !== 0) throw zip.error || new Error(`ZIP creation failed (${zip.status})`);
   await cp(pendingArchive, archive);
   const digest = createHash('sha256');
