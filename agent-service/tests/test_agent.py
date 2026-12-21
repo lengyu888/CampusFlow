@@ -67,6 +67,19 @@ def test_history_and_valid_intervals_are_preserved(answer):
     ("明天上午，09:00–10:00 高数，今天，09:00–10:00 英语", True),
     ("明天 09:00–10:00 阅读。建议 **09:00**–**10:00** 复习", True),
     ("## 明天\n09:00–10:00 高数\n## 今天的计划\n09:00–10:00 英语", True),
+    ("## 明天的复习计划\n### 上午\n09:00–10:00 高数", False),
+    ("## 今天的课表\n### 上午\n08:00–09:00 数学\n## 今天的计划\n18:00–19:00 英语", False),
+    ("## 今天的课表\n### 上午\n08:00–09:00 数学\n### 复习建议\n09:40–10:00 复习", True),
+    ("## 明天\n### 上午\n09:00–10:00 高数\n## 复习建议\n09:00–10:00 英语", True),
+    ("## 明天\n### 今天的计划\n18:00–19:00 英语\n### 上午\n09:00–10:00 高数", False),
+    ("## 明天\n09:00–10:00 高数\n**接下来的安排**\n09:00–10:00 复习", True),
+    ("## 明天\n09:00–10:00 高数\n**剩余时间建议**\n09:00–10:00 复习", True),
+    ("## 明天剩余时间\n09:00–10:00 高数", False),
+    ("## 今天的课表\n08:00–09:00 数学\n**今天的安排**\n09:40–10:00 复习", True),
+    ("## 今天的课表\n08:00–09:00 数学\n**今天的复习安排**\n09:40–10:00 复习", True),
+    ("## 今天的计划\n09:00–10:00 复习（跳过已完成的题）", True),
+    ("09:00–10:00 复习（排除所有已完成的题）", True),
+    ("今天 09:00–10:00 已完成复习，建议 18:00–19:00 练习（避开已完成的题）", False),
 ])
 def test_advice_date_and_section_scope(answer, blocked):
     now = datetime.fromisoformat("2026-12-18T17:37:00+08:00")
@@ -75,6 +88,21 @@ def test_advice_date_and_section_scope(answer, blocked):
         assert "重试" in result
     else:
         assert result == answer
+
+
+@pytest.mark.parametrize("prompt,expected", [
+    ("请查看今天的课表和复习计划", False),
+    ("请先查看今天的课表并列出已完成的复习任务", False),
+    ("请查看今天的课表并根据空档安排今晚复习", True),
+    ("请查看今天的空档并为今晚创建一个复习待办", True),
+    ("查看今天课表后安排今晚复习", True),
+    ("补录今天的待办，复习高数", False),
+    ("补录今天的待办，内容是复习高数，帮我规划今晚自习", True),
+    ("请补录今天上午的待办，内容是复习高数，接下来帮我规划自习", True),
+    ("先回顾今天的计划并安排今晚复习", True),
+])
+def test_today_request_scope(prompt, expected):
+    assert remaining_day(prompt) is expected
 
 
 def test_remaining_day_rejects_past_task_and_plan_before_preview():
