@@ -34,10 +34,14 @@ def _request_parts(message: str) -> Iterator[str]:
 
 def remaining_day(message: str) -> bool:
     """A filter on completed work is not a request to review it."""
-    if not _TODAY.search(message):
+    if not (_TODAY.search(message) or re.search(
+        r"(?:避开|跳过|排除|忽略|不含)(?:已经|已)?(?:结束|过去|过期|开始)的?时段", message
+    )):
         return False
     for intent in _request_parts(message):
-        if _HISTORY.search(intent):
+        if _HISTORY.search(intent) and not re.search(
+            r"(?:创建|添加|安排|新建|生成|设置).{0,12}复盘.{0,4}(?:待办|任务|日程|计划)", intent
+        ):
             continue
         if _READ.search(intent) and not re.search(r"建议|如何|怎么|剩余|接下来", intent):
             continue
@@ -71,13 +75,14 @@ _PERIOD = r"凌晨|早上|上午|中午|下午|傍晚|晚上|今晚"
 _INTERVAL = re.compile(
     rf"(?<!\d)(?P<hour>{_HOUR})\s*"
     rf"(?:[:：](?P<minute>[0-5]\d)|[点时](?:钟|(?P<half>半)|\s*(?P<cn>{_MINUTE})分?)?)"
-    rf"\s*[-–—~～至到]+\s*(?:(?:{_PERIOD})\s*)?"
+    rf"(?:\s*[-–—~～至到]+\s*(?:(?:{_PERIOD})\s*)?"
     rf"(?:{_HOUR}(?:[:：][0-5]\d|[点时])|24[:：]00)"
+    r"|(?=\s*(?:开始|起床|出发|复习|自习|学习|背单词|做题|预习|阅读|练习)))"
 )
 _FACTS = re.compile(r"课表|已排课程|今天课程|回顾|已有安排|已结束|已完成|已过去|已上完")
 _ADVICE = re.compile(
     r"剩余|余下时间|建议|时间块|复习计划|(?:今天|今日)的?(?:计划|安排)|今晚|接下来|"
-    r"后续(?:学习|复习)?安排|学习安排|复习安排|安排复习|自习|空档"
+    r"后续(?:学习|复习)?安排|学习安排|复习安排|安排复习|自习|空档|备考方案|复习方案|学习方案"
 )
 _FUTURE = re.compile(r"明天|后天|明日|次日")
 _CLAUSE = re.compile(r"[；;，,。！？!?]|(?=建议今天|建议今日|建议今晚|接下来|后续安排)")
@@ -106,27 +111,32 @@ def _start_minutes(match: re.Match[str], prefix: str) -> int:
 
 
 _DAY_MARKER = re.compile(
-    r"明天|明日|后天|次日|今天|今日|今晚|今夜|接下来|从现在|(?<!\d)20\d\d-\d\d-\d\d(?!\d)"
+    r"明天|明日|后天|次日|昨天|昨日|前天|今天|今日|今晚|今夜|接下来|从现在|(?<!\d)20\d\d-\d\d-\d\d(?!\d)"
 )
 
 
-def _day_context(text: str, today: str, default: bool) -> bool:
-    """Use the last explicit date before the interval, never a later date."""
-    future = default and not _TODAY.search(text)
+def _day_context(text: str, today: str, default: int) -> int:
+    """-1 for past dates, 0 for today, 1 for future dates."""
+    relative = 0 if _TODAY.search(text) else default
     for marker in _DAY_MARKER.finditer(text):
         day = marker[0]
-        future = bool(_FUTURE.fullmatch(day) or (day.startswith("20") and day > today))
-    return future
+        if day.startswith("20"):
+            relative = (day > today) - (day < today)
+        elif day in ("昨天", "昨日", "前天"):
+            relative = -1
+        else:
+            relative = 1 if _FUTURE.fullmatch(day) else 0
+    return relative
 
 
-def _interval_lines(answer: str, today: str) -> Iterator[tuple[str, bool, bool]]:
-    """Yield each time-bearing line with its timetable and future-day context."""
-    facts = future_section = False
-    sections = [(0, False, False)]
+def _interval_lines(answer: str, today: str) -> Iterator[tuple[str, bool, int]]:
+    """Yield each time-bearing line with its timetable and date context."""
+    facts, section_day = False, 0
+    sections = [(0, False, 0)]
     for raw in answer.splitlines():
         line = _FILTER.sub("", re.sub(r"[*_`]", "", raw)).strip()
         if _INTERVAL.search(line):
-            yield line, facts, future_section
+            yield line, facts, section_day
             continue
 
         # A neutral subheading inherits its parent, never the previous sibling.
@@ -134,14 +144,14 @@ def _interval_lines(answer: str, today: str) -> Iterator[tuple[str, bool, bool]]
         if depth:
             while sections[-1][0] >= depth:
                 sections.pop()
-            _, facts, future_section = sections[-1]
+            _, facts, section_day = sections[-1]
         advice, history = _ADVICE.search(line), _FACTS.search(line)
         if advice or history:
             facts = not advice
         if depth or advice or history or line.endswith(("：", ":")) or _DAY_MARKER.match(line):
-            future_section = _day_context(line, today, future_section)
+            section_day = _day_context(line, today, section_day)
         if depth:
-            sections.append((depth, facts, future_section))
+            sections.append((depth, facts, section_day))
 
 
 def checked_advice(answer: str, floor: datetime | None) -> str:
@@ -149,22 +159,22 @@ def checked_advice(answer: str, floor: datetime | None) -> str:
     if floor is None:
         return answer
     today = floor.date().isoformat()
-    for line, facts, future_section in _interval_lines(answer, today):
-        # Commas can separate a day cue from its time. Sentence boundaries end that scope.
-        for sentence in re.split(r"[。！？!?；;]", line):
-            future = future_section
+    for line, facts, section_day in _interval_lines(answer, today):
+        # Semicolons can continue a list on the same date.
+        for sentence in re.split(r"[。！？!?]", line):
+            day = section_day
             for clause in _CLAUSE.split(sentence):
                 cursor = 0
                 for match in _INTERVAL.finditer(clause):
                     prefix = clause[cursor:match.start()]
                     cursor = match.end()
-                    future = _day_context(prefix, today, future)
-                    if future or re.search(r"已结束|已完成|已过去|已上完", clause):
+                    day = _day_context(prefix, today, day)
+                    if day > 0 or re.search(r"已结束|已完成|已过去|已上完", clause):
                         continue
                     if (facts or _FACTS.search(clause)) and not _ADVICE.search(clause):
                         continue
-                    if _start_minutes(match, prefix) < floor.hour * 60 + floor.minute:
+                    if day < 0 or _start_minutes(match, prefix) < floor.hour * 60 + floor.minute:
                         return (f"当前北京时间 {floor:%H:%M}，本轮建议包含已经过去的时段。"
                                 "请重试，仅安排从现在开始的空档。")
-                future = _day_context(clause[cursor:], today, future)
+                day = _day_context(clause[cursor:], today, day)
     return answer

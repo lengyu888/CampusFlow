@@ -442,6 +442,11 @@ def _live_summary(name: str, result: dict, label: str) -> ToolDisplaySummary:
             )
         if not valid:
             return _unverified(label)
+    if name == "get_unused_classrooms" and result.get("scan_complete") is False:
+        return ToolDisplaySummary(
+            label=label, state="success" if rows else "empty",
+            summary=f"仅查阅部分记录，返回 {len(rows)} 间教室。可按楼栋或节次缩小范围。",
+        )
     if not rows:
         text = "该条件下未查到空闲教室。" if name == "get_unused_classrooms" else "未返回占用记录。"
         return ToolDisplaySummary(label=label, state="empty", summary=text)

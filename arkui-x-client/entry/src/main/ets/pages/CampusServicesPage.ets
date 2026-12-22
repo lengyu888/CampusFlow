@@ -95,10 +95,10 @@ export struct CampusServicesPage {
 
   private buildingLabels: string[] = [
     '全部教学楼', '1教', '2教', '3教', '4教', '5教北楼', '5教南楼',
-    '6教北楼', '6教南楼', '7教', '8教', '9教', '10教', '11教', '12教'
+    '6教北楼', '6教南楼', '6教（含中楼）', '7教', '8教', '9教', '10教', '11教', '12教'
   ];
   private buildingIds: string[] = [
-    '', '1', '2', '3', '4', '5n', '5s', '6n', '6s', '7', '8', '9', '10', '11', '12'
+    '', '01', '02', '03', '04', '5n', '5s', '6n', '6s', '06', '07', '08', '09', '10', '11', '12'
   ];
   private periodLabels: string[] = ['当前', '1–2', '3–5', '6–9', '10+'];
 
@@ -481,7 +481,7 @@ export struct CampusServicesPage {
           }
         }.alignItems(HorizontalAlign.Start).layoutWeight(1)
         Column({ space: 4 }) {
-          Text(room.building_name === '楼栋信息待核验' ? '暂不推荐' : room.self_study ? '自习标记' : '空闲记录').fontSize(this.palette.metaSize).fontWeight(FontWeight.Bold)
+          Text(room.building_name === '楼栋信息待核验' || room.available === false ? '暂不推荐' : room.self_study ? '自习标记' : '空闲记录').fontSize(this.palette.metaSize).fontWeight(FontWeight.Bold)
             .fontColor(room.self_study ? this.palette.success : this.palette.accent)
           Text(room.capacity > 0 ? `${room.capacity} 座` : '容量未知').fontSize(this.palette.metaSize).fontColor(this.palette.muted)
         }.alignItems(HorizontalAlign.End)
@@ -489,7 +489,7 @@ export struct CampusServicesPage {
       }.width('100%').padding({ left: this.palette.cardInset, right: this.palette.cardInset, top: 10, bottom: 10 })
     }.width('100%').constraintSize({ minHeight: 60 }).padding(0)
       .backgroundColor(Color.Transparent).borderRadius(0)
-      .accessibilityText(`${room.location_name}，${room.building_name}，${room.building_name === '楼栋信息待核验' ? '暂不推荐' : room.self_study ? '自习标记' : '空闲记录'}，查看占用安排`)
+      .accessibilityText(`${room.location_name}，${room.building_name}，${room.building_name === '楼栋信息待核验' || room.available === false ? '暂不推荐' : room.self_study ? '自习标记' : '空闲记录'}，查看占用安排`)
       .onClick(() => this.loadUsage(room))
   }
 

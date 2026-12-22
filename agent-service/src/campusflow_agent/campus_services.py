@@ -13,6 +13,7 @@ CLASSROOM_BUILDING_NAMES: dict[str, str] = {
     "5n": "5教北楼",
     "5s": "5教南楼",
     "6": "6教",
+    "06": "6教（含中楼）",
     "6n": "6教北楼",
     "6s": "6教南楼",
     "7": "7教",
@@ -24,8 +25,19 @@ CLASSROOM_BUILDING_NAMES: dict[str, str] = {
 }
 
 
+def classroom_code(building_id: str) -> str:
+    """Keep HDUHelp wing codes distinct. Legacy clients send unpadded numbers."""
+    code = building_id.strip()
+    if re.fullmatch(r"[1-9]", code):
+        return code.zfill(2)
+    return code.lower() if re.fullmatch(r"[56][NS]", code) else code
+
+
 def building_name(building_id: str) -> str:
-    return CLASSROOM_BUILDING_NAMES.get(building_id.lower(), f"教学楼 {building_id}")
+    code = building_id.lower()
+    if re.fullmatch(r"0[1-57-9]", code):
+        code = code[1:]
+    return CLASSROOM_BUILDING_NAMES.get(code, f"教学楼 {building_id}")
 
 
 UNVERIFIED_BUILDING = "楼栋信息待核验"
@@ -33,15 +45,15 @@ UNVERIFIED_BUILDING = "楼栋信息待核验"
 
 def classroom_building(building_id: str, name: str) -> str:
     code = building_id.lower()
-    if code not in CLASSROOM_BUILDING_NAMES:
+    if code not in CLASSROOM_BUILDING_NAMES and not re.fullmatch(r"0[1-9]", code):
         return building_name(building_id)
     compact = "".join(name.split())
     number = re.match(r"^第?([0-9]+)教[研学]?楼?", compact)
     if number:
-        if number[1] != code.rstrip("ns"):
+        if number[1].lstrip("0") != code.rstrip("ns").lstrip("0"):
             return UNVERIFIED_BUILDING
         compact = compact[number.end():]
-    wing = re.match(r"^([南北])(?=楼|区|[0-9])", compact)
+    wing = re.match(r"^([南北中])(?=楼|区|[0-9])", compact)
     if wing and code.endswith(("n", "s")):
         if wing[1] != ("北" if code.endswith("n") else "南"):
             return UNVERIFIED_BUILDING
@@ -58,7 +70,9 @@ def classroom_items(payload: Any) -> list[dict[str, Any]]:
         building_id = str(raw.get("buildingID") or "")
         name = str(raw.get("locationName") or "未知教室")
         # A notice is not a room. An unfamiliar building code alone is insufficient.
-        if "".join(name.split()) == "校际选修课见通知":
+        if "".join(name.split()).startswith((
+            "校际选修课见通知", "网络教学教室", "课外实践不在教室", "上课场地由老师通知", "待定",
+        )):
             continue
         label = classroom_building(building_id, name)
         verified = label != UNVERIFIED_BUILDING

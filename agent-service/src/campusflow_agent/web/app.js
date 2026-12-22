@@ -1940,7 +1940,7 @@ function setServiceState(online, label) {
 }
 
 // Same markup as the initial state in index.html; shown again for every new conversation.
-const CHAT_EMPTY_STATE = '<div class="empty-state chat-empty-state" id="emptyState"><span class="brand-mark" aria-hidden="true"></span><h3>今天想安排点什么？</h3><p>可以问课表、校园地点，或请助手帮你做计划。</p><div class="starter-grid"><button type="button" data-starter="请结合我的课表，为今天生成一份可执行的学习安排。"><b>安排今天</b><span>按课表空档排好学习时间</span></button><button type="button" data-starter="查询校园地图中有哪些教学楼和图书馆，并推荐一个适合自习的地点。"><b>找自习地点</b><span>从校园地图里挑一个合适的</span></button><button type="button" data-starter="为我创建一个两小时的复习事务，先生成待确认提案。"><b>新建复习待办</b><span>先生成提案，确认后写入</span></button><button type="button" data-starter="请结合我的课表，把本周学习目标拆成包含里程碑、时间块和提醒的完整计划，并先生成待确认提案。"><b>拆解本周目标</b><span>里程碑、时间块和提醒</span></button></div></div>';
+const CHAT_EMPTY_STATE = '<div class="empty-state chat-empty-state" id="emptyState"><span class="brand-mark" aria-hidden="true"></span><h3>今天想安排点什么？</h3><p>可以问课表、校园地点，或请助手帮你做计划。</p><div class="starter-grid"><button type="button" data-starter="请结合我的课表，为今天生成一份可执行的学习安排。"><b>安排今天</b><span>按课表空档排好学习时间</span></button><button type="button" data-starter="查询校园地图中有哪些教学楼和图书馆，并推荐一个适合自习的地点。"><b>找自习地点</b><span>从校园地图里挑一个合适的</span></button><button type="button" data-starter="为我创建一个两小时的复习事务，先生成待确认提案。"><b>新建复习待办</b><span>先生成提案，确认后写入</span></button><button type="button" data-starter="请结合我的课表，为本周制定一份学习计划，包含里程碑、时间块和提醒，只安排从现在开始的空档，先生成待确认提案。"><b>拆解本周目标</b><span>里程碑、时间块和提醒</span></button></div></div>';
 
 function clearEmptyState() {
   elements.emptyState?.remove();
@@ -2811,9 +2811,12 @@ window.addEventListener("pageshow", () => { memoryReceiptPageActive = true; sync
 $("#windowsRunsDialog")?.addEventListener("close", syncMemoryReceipts);
 
 function desktopRunFailureMessage(snapshot) {
-  return snapshot.error_code === "RUN_CONTEXT_LIMIT"
-    ? "本轮资料与工具处理容量不足，暂时无法继续。请先核对已有提案，再缩小日期范围或分步安排。"
-    : snapshot.error_message || "";
+  if (snapshot.error_code !== "RUN_CONTEXT_LIMIT") return snapshot.error_message || "";
+  const count = Array.isArray(snapshot.prepared_actions) ? snapshot.prepared_actions.length : 0;
+  const reason = "本轮资料与工具处理内容达到容量上限。";
+  return reason + (count
+    ? "已保留 " + count + " 份待确认提案，请先核对已有提案。"
+    : "本轮未生成提案，请分步安排或缩小日期范围后重试。");
 }
 
 function runDiagnosticSummary(diagnostics) {
@@ -2830,7 +2833,7 @@ function runDiagnosticSummary(diagnostics) {
     const limit = counter(item.limit_chars) && item.limit_chars > 0 ? ` / ${item.limit_chars}` : "";
     parts.push(`上下文 ${item.context_chars}${limit} 字`);
     for (const [key, label] of [["system_chars", "系统"], ["schema_chars", "工具定义"], ["history_chars", "历史"],
-      ["data_chars", "资料"], ["tool_result_chars", "工具结果"], ["argument_chars", "参数"], ["reasoning_chars", "推理"]]) {
+      ["data_chars", "资料"], ["tool_result_chars", "其中工具结果"], ["argument_chars", "参数"], ["reasoning_chars", "推理"]]) {
       if (counter(item[key]) && item[key] > 0) parts.push(`${label} ${item[key]}`);
     }
     if (counter(item.before_context_chars) && item.before_context_chars > 0 && counter(item.after_context_chars)) {

@@ -163,7 +163,7 @@ function knownErrorMessage(code: string): string {
     case 'RUN_INPUT_LIMIT':
       return '本次输入过长，请精简问题后再发送，原文字仍保留。';
     case 'RUN_CONTEXT_LIMIT':
-      return '本轮资料与工具处理容量不足，暂时无法继续。请先核对已有提案，再缩小日期范围或分步安排。';
+      return '本轮资料与工具处理内容达到容量上限。如已生成提案，请先核对已有提案。可分步安排或缩小日期范围。';
     case 'RUN_OUTPUT_LIMIT':
       return '本轮生成内容达到上限，回答尚未完成。请先核对已有提案，再减少计划天数或任务数量。';
     case 'RUN_MODEL_CALL_LIMIT':

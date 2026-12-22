@@ -634,6 +634,32 @@ async def test_hduhelp_callback_state_is_one_time(client: AsyncClient) -> None:
     assert repeated.headers["location"] == "/?hduhelp=error"
 
 
+async def test_school_classroom_codes_and_raw_pagination(client: AsyncClient, monkeypatch):
+    await register(client)
+    codes = []
+
+    async def page(*args, params):
+        codes.append(params["buildingID"])
+        assert params["section"] == [1, 2]
+        return {"pagination": {"total": 10, "hasMore": True}, "data": [
+            {"buildingID": "03", "locationID": str(i), "locationName": name, "selfStudy": True}
+            for i, name in enumerate(("待定E", "网络教学教室03", "课外实践不在教室",
+                                      "上课场地由老师通知", "第3教研楼110", "第4教研楼120"))
+        ]}
+
+    monkeypatch.setattr(client._transport.app.state.hduhelp_access, "get_envelope", page)
+    for code in "1 2 3 4 5n 5s 6n 6s 06 7 8 9 10 11 12 03".split():
+        response = await client.get(
+            f"/api/v1/campus-services/classrooms?building_id={code}&section=1&section=2"
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["raw_count"] == 6 and data["has_more"] and data["total"] == 10
+        assert [r["building_name"] for r in data["items"]] == ["3教", "楼栋信息待核验"]
+        assert not data["items"][1]["available"]
+    assert codes == "01 02 03 04 5n 5s 6n 6s 06 07 08 09 10 11 12 03".split()
+
+
 async def test_classroom_placeholders_and_wings(client: AsyncClient, monkeypatch) -> None:
     await register(client)
 

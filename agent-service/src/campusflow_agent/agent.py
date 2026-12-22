@@ -592,7 +592,12 @@ get_schedule 单日用 date，区间用 start_date 和 end_date。
         if len(message) > self.settings.agent_max_context_chars:
             raise AgentBudgetExceeded("本轮输入已达到上限，请缩小查询范围后再试。", reason="input")
         turn_time = planning_now()
-        floor = turn_time if remaining_day(message) else None
+        has_memory_request = self.long_term_memory is not None and memory_intent_present(message)
+        window = (planning_window(message, turn_time) if self.settings.agent_staged_planning_enabled
+                  and not has_memory_request else None)
+        current_plan = (window is not None and window.start <= turn_time.date() <= window.end
+                        and not re.search("回顾|补录|补记", message))
+        floor = turn_time if current_plan or remaining_day(message) else None
         runtime_tools = build_tools(
             self.store,
             self.allowed_tools_for_user(user_id),
@@ -606,9 +611,6 @@ get_schedule 单日用 date，区间用 start_date 和 end_date。
             floor,
         )
         tool_map = {tool.name: tool for tool in runtime_tools}
-        has_memory_request = self.long_term_memory is not None and memory_intent_present(message)
-        window = (planning_window(message, turn_time) if self.settings.agent_staged_planning_enabled
-                  and not has_memory_request else None)
         if window is not None:
             return await run_staged_plan(
                 self, window=window, turn_time=turn_time, tools=runtime_tools,
@@ -1001,9 +1003,25 @@ get_schedule 单日用 date，区间用 start_date 和 end_date。
                 }
                 if reasoning and self.model_catalog.get(model_name).protocol == "deepseek":
                     assistant["reasoning_content"] = reasoning
+                # A new, unexecuted read batch may exhaust the budget even after projection.
+                # Only a complete read-only prefix is eligible for a tool-free final answer.
+                can_finish = (
+                    model_count < self.settings.agent_max_model_calls
+                    and all(c["function"]["name"] in READ_TOOLS
+                            and c["function"]["name"] in tool_map for c in batch)
+                    and can_summarize_reads()
+                )
                 turn.append(assistant)
-                # Include generated arguments/private protocol context before any side effect.
-                await context_or_stop("before_tools")
+                try:
+                    await checked_context("before_tools")
+                except AgentBudgetExceeded as error:
+                    if error.reason == "context" and can_finish:
+                        turn.pop()
+                        final_summary_requested = True
+                        continue
+                    if error.reason == "context":
+                        await context_stop_receipt()
+                    raise
                 if budget.work_remaining <= 0:
                     return await finish_with_receipts()
                 await self._prefetch_hduhelp(batch, tool_map)

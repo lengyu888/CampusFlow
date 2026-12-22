@@ -1,6 +1,6 @@
-# 行简 Windows 桌面版 V3.2.1
+# 行简 Windows 桌面版 V3.2.2
 
-适用于 Windows x64。解压 `CampusFlow-Windows-x64-V3.2.1.zip` 后，打开 `CampusFlow.exe`。
+适用于 Windows x64。解压 `CampusFlow-Windows-x64-V3.2.2.zip` 后，打开 `CampusFlow.exe`。
 
 本版修复了空闲教室列表分页。当前页的记录全部被过滤时，只要后面还有数据，仍可点「加载更多」。自建服务请同步更新后端，以启用原始条数分页、楼栋冲突检查和助手的当日规划校验。
 

@@ -93,7 +93,7 @@ test('new building selection defeats late old response without resetting its sel
  const first=page.loadClassrooms();page.chooseBuilding(2);await flush();
  old.resolve(rooms('旧筛选'));await first;
  assert.equal(page.selectedBuilding,2);assert.equal(page.classrooms[0].location_name,'新筛选');
- assert.equal(calls[1][1],'2');assert.equal(page.classroomLoading,false);
+ assert.equal(calls[1][1],'02');assert.equal(page.classroomLoading,false);
  page.chooseBuilding(99);page.choosePeriod(-1);assert.equal(calls.length,2);
 });
 test('period query uses captured sections and changed request rejects stale errors',async()=>{
@@ -270,4 +270,16 @@ test('reset on service change only and advance by unfiltered page length', async
   assert.equal(page.classroomOffset,60);
   assert.equal(page.classrooms.length,29);
   assert.deepEqual(scrolls,[0,0]);
+});
+
+
+test('classroom picker sends school codes for legacy buildings and the central building', async () => {
+  const {page,calls}=setup();
+  const codes=['','01','02','03','04','5n','5s','6n','6s','06','07','08','09','10','11','12'];
+  assert.equal(page.buildingLabels.length,codes.length);
+  for (const [i,code] of codes.entries()) {
+    page.selectedBuilding=i;
+    await page.loadClassrooms();
+    assert.equal(calls.at(-1)[1],code);
+  }
 });

@@ -341,6 +341,11 @@ export class AgentRunController {
         'SESSION_CONTEXT_CHANGED', 'SESSION_EXISTS', 'SESSION_MODE_INVALID'].includes(value.error_code)) {
       this.state.errorCode = value.error_code;
       this.state.message = localRequestFailure(value.error_code).message;
+      if (value.error_code === 'RUN_CONTEXT_LIMIT') {
+        const count: number = value.prepared_actions?.length ?? 0;
+        this.state.message = '本轮资料与工具处理内容达到容量上限。' + (count > 0 ?
+          `已保留 ${count} 份待确认提案，请先核对已有提案。` : '本轮未生成提案，请分步安排或缩小日期范围后重试。');
+      }
     }
     this.publish();
     this.scheduleMemory();

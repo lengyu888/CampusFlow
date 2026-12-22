@@ -687,3 +687,20 @@ def test_agent_task_tool_mixed_naive_and_utc_uses_campus_timezone(scene):
         assert action["payload"]["task"]["end_at"] == at("10:00")
     finally:
         CURRENT_USER_ID.reset(token)
+
+
+def test_reminder_already_elapsed_is_disclosed_before_confirmation(scene):
+    proposal = scene.preview(task={"title": "复习", "start_at": at("07:03"),
+                                   "end_at": at("08:00"), "reminder_minutes": 15})
+    assert any("提前 15 分钟的提醒时间已过" in w for w in proposal.warnings)
+    assert scene.store.list_tasks(scene.user_id) == []
+
+
+def test_reminder_elapsed_during_review_requires_a_new_preview(scene):
+    proposal = scene.preview(task={"title": "复习", "start_at": at("07:20"),
+                                   "end_at": at("08:00"), "reminder_minutes": 15})
+    assert not proposal.warnings
+    scene.service.clock = lambda: NOW + timedelta(minutes=6)
+    with pytest.raises(ActionError, match="提醒时间已过"):
+        scene.confirm(proposal)
+    assert scene.store.list_tasks(scene.user_id) == []

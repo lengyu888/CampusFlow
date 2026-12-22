@@ -129,3 +129,20 @@ def test_read_projection_reports_actual_reduction_without_exposing_data():
     assert all(isinstance(value, int) for value in metrics.values())
     assert "PRIVATE_COURSE" not in repr(metrics)
     assert projected != turn and turn == before and trace.result == result
+
+
+async def test_overflowing_extra_read_summarizes_only_completed_receipts(monkeypatch):
+    from test_agent_runtime import run, tool_turn
+
+    service, client = setup(monkeypatch, [
+        tool_turn("get_planning", {}, "done"),
+        [chunk(reasoning="秘" * 14500, calls=[call("get_planning", "{}", "extra")],
+               finish="tool_calls")],
+        [chunk("已核对现有待办。", finish="stop")],
+    ])
+    reply, _ = await run(service, message="查询我的待办并概括")
+    assert [t.tool_call_id for t in reply.tool_traces] == ["done"]
+    assert "tools" not in client.requests[-1]
+    assert "extra" not in repr(client.requests[-1]["messages"])
+    assert "秘" * 20 not in repr(client.requests[-1])
+    assert not reply.pending_actions

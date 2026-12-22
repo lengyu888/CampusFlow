@@ -115,8 +115,24 @@ async def test_reserve_expiry_finishes_locally_instead_of_retrying_forever(monke
 async def test_overlapping_refreshes_charge_one_active_interval(tmp_path, monkeypatch):
     import httpx
 
+    from campusflow_agent import hduhelp_refresh
+
+    # Freeze only the refresh coordinator clock. Keep event-loop deadlines real.
+    elapsed = 0
+    arrivals = 0
+    ready = asyncio.Event()
+    monkeypatch.setattr(hduhelp_refresh, "time", SimpleNamespace(monotonic=lambda: elapsed))
+
     async def handler(request):
-        await asyncio.sleep(0.15 if "exam" not in request.url.path else 0.03)
+        nonlocal arrivals, elapsed
+        if "exam" in request.url.path:
+            elapsed += 3
+        else:
+            arrivals += 1
+            if arrivals == 2:
+                elapsed += 15
+                ready.set()
+            await asyncio.wait_for(ready.wait(), timeout=5)
         return httpx.Response(200, json={"code": 0, "data": {"synthetic": True}})
 
     agent, user, http = scene(
@@ -124,13 +140,16 @@ async def test_overlapping_refreshes_charge_one_active_interval(tmp_path, monkey
         monkeypatch,
         handler,
         [],
-        hduhelp_refresh_request_seconds=0.25,
-        hduhelp_refresh_total_seconds=0.3,
+        hduhelp_refresh_request_seconds=25,
+        hduhelp_refresh_total_seconds=30,
     )
     turn = agent.campus_refresh.turn(user)
     try:
         await asyncio.gather(turn.ensure(["identity"]), turn.ensure(["person"]))
+        assert arrivals == 2 and turn.spent_seconds == 15
+        assert all(turn.snapshot(user, key)["data"] for key in ("identity", "person"))
         await turn.ensure(["exams"])
+        assert turn.spent_seconds == 18
         assert turn.snapshot(user, "exams")["data"] is not None
     finally:
         await turn.close()

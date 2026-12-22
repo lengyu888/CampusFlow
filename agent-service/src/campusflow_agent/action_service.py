@@ -724,6 +724,14 @@ class ActionService:
         intervals: list[tuple[dict[str, Any], tuple[datetime, datetime]]] = []
         for task in candidates:
             period = _interval(task)
+            start = _local(task.get("start_at"))
+            lead = task.get("reminder_minutes")
+            if start and lead is not None and action.created_at:
+                if start - timedelta(minutes=lead) <= action.created_at < start:
+                    warnings.append(
+                        f"「{task['title']}」提前 {lead} 分钟的提醒时间已过，不会补发。"
+                        "如需提醒，请缩短提前量或推迟开始时间。"
+                    )
             deadline = self._deadline(task)
             ending = _local(task.get("end_at")) or _local(task.get("start_at"))
             if deadline and ending and ending > deadline:
@@ -817,6 +825,12 @@ class ActionService:
                 raise ActionError(409, "COURSE_ACK_STALE", "课内核对内容已变化，请重新生成预览。")
             for task in self._candidates(action, snapshot):
                 start = _local(task.get("start_at"))
+                lead = task.get("reminder_minutes")
+                if start and lead is not None and action.created_at and start > now:
+                    if action.created_at < start - timedelta(minutes=lead) <= now:
+                        raise ActionError(
+                            409, "ACTION_STALE", "核对期间提醒时间已过，请调整提醒并重新生成预览。"
+                        )
                 if start and action.created_at and action.created_at < start <= now:
                     raise ActionError(
                         409, "ACTION_STALE", "提案中的安排时间已开始，请重新核对时间并生成预览。"

@@ -42,6 +42,7 @@ from .campus_data_status import (
 )
 from .campus_services import (
     building_name,
+    classroom_code,
     classroom_items,
     classroom_usage_items,
     electricity_overview,
@@ -1074,7 +1075,7 @@ def create_app(
             "offset": offset,
         }
         if building_id:
-            params["buildingID"] = building_id
+            params["buildingID"] = classroom_code(building_id)
         if week is not None:
             params["week"] = week
         if weekday is not None:

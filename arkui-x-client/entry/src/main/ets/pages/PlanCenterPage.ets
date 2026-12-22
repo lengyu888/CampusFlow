@@ -1279,7 +1279,7 @@ export struct PlanCenterPage {
   }
 
   private planPrompt(): string {
-    return `请读取我的课表和未完成待办，为北京时间 ${this.week().startDate} 至 ${this.week().endDate} 制定一份可执行的学习计划。要求避开课程冲突，拆分里程碑和具体任务，为每项任务设置明确时间和地点；先展示提案，等我确认后再写入规划。`;
+    return `请读取我的课表和未完成待办，为北京时间 ${this.week().startDate} 至 ${this.week().endDate} 制定一份可执行的学习计划。要求避开课程冲突，拆分里程碑和具体任务，为每项任务设置明确时间、地点和提醒，给提醒预留时间；先展示提案，等我确认后再写入规划。`;
   }
 
   private reviewPrompt(): string {

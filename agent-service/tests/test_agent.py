@@ -400,3 +400,24 @@ async def test_legacy_failed_chat_only_closes_history_when_it_owns_commit(
     else:
         assert history == []
         assert store.list_sessions("u") == []
+
+
+@pytest.mark.parametrize("answer", [
+    "今天 09:00 开始复习高数，持续一小时。",
+    "建议今天上午九点开始复习一小时。",
+    "建议在 2026-12-21 19:00–20:00 复习高数。",
+    "## 今天的课表\n08:00–09:00 数学\n\n**备考方案**\n09:00–10:00 背单词",
+    "明天 09:00–10:00 英语；今天 10:00–11:00 自习。",
+])
+def test_past_advice_with_single_starts_and_explicit_days(answer):
+    now = datetime.fromisoformat("2026-12-22T14:12:00+08:00")
+    assert "重试" in checked_advice(answer, now)
+
+
+def test_day_context_continues_across_a_list_and_review_task_is_forward_looking():
+    now = datetime.fromisoformat("2026-12-22T14:12:00+08:00")
+    answer = "今天 19:00–20:00 复习高数。明天 09:00–10:00 英语；10:00–11:00 物理。"
+    assert checked_advice(answer, now) == answer
+    assert remaining_day("请帮我创建今天的复盘待办")
+    assert remaining_day("请制定本周学习计划，结合课表，避开已经结束的时段，先生成待确认提案。")
+    assert not remaining_day("请复盘今天的学习")

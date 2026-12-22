@@ -554,13 +554,13 @@ def test_gpa_only_snapshot_without_semester_does_not_match_a_requested_semester(
 
 async def test_room_suggestions_exclude_notices_and_conflicted_wings():
     async def get(*args, **kwargs):
-        return [
+        return {"data": [
             {"buildingID": "9999", "locationID": "a", "locationName": "校际选修课见通知"},
             {"buildingID": "6n", "locationID": "b", "locationName": "第6教研楼南402-1"},
             {"buildingID": "6s", "locationID": "c", "locationName": "第6教研楼南403"},
-        ]
+        ]}
 
-    tools = build_tools(CampusStore(), hduhelp_access=SimpleNamespace(get=get))
+    tools = build_tools(CampusStore(), hduhelp_access=SimpleNamespace(get_envelope=get))
     tool = next(t for t in tools if t.name == "get_unused_classrooms")
     token = CURRENT_USER_ID.set("test")
     try:
@@ -573,7 +573,7 @@ async def test_room_suggestions_exclude_notices_and_conflicted_wings():
 
 async def test_classroom_building_conflicts_excluded_from_suggestions():
     async def get(*args, **kwargs):
-        return [
+        return {"data": [
             {
                 "buildingID": "6n",
                 "locationID": "a",
@@ -593,9 +593,9 @@ async def test_classroom_building_conflicts_excluded_from_suggestions():
                 "selfStudy": True,
             },
             {"buildingID": "6n", "locationID": "d", "locationName": "北楼405", "selfStudy": True},
-        ]
+        ]}
 
-    tools = build_tools(CampusStore(), hduhelp_access=SimpleNamespace(get=get))
+    tools = build_tools(CampusStore(), hduhelp_access=SimpleNamespace(get_envelope=get))
     tool = next(t for t in tools if t.name == "get_unused_classrooms")
     token = CURRENT_USER_ID.set("test")
     try:
@@ -604,3 +604,46 @@ async def test_classroom_building_conflicts_excluded_from_suggestions():
         CURRENT_USER_ID.reset(token)
     assert [room["location_id"] for room in result["classrooms"]] == ["c", "d"]
     assert result["unverified_count"] == 2
+
+
+async def test_classrooms_page_past_filtered_rows_and_rank_study_rooms():
+    offsets = []
+
+    async def page(uid, path, *, params):
+        offsets.append(params["offset"])
+        assert params["buildingID"] == "03"
+        if params["offset"] == 0:
+            return {"data": [
+                {"locationID": str(n), "buildingID": "03", "locationName": "第3教学楼101"}
+                for n in range(100)
+            ], "pagination": {"total": 105, "hasMore": True}}
+        names = ["网络教学教室", "第6教研楼中楼架空层", "第3教学楼301", "第3教学楼302"]
+        return {"data": [
+            {"locationID": str(i+100), "locationName": name, "selfStudy": True,
+             "buildingID": "6n" if i == 1 else "03", "available": i != 2}
+            for i, name in enumerate(names)
+        ], "pagination": {"total": 105, "hasMore": True}}
+
+    tools = build_tools(CampusStore(), hduhelp_access=SimpleNamespace(get_envelope=page))
+    tool = next(t for t in tools if t.name == "get_unused_classrooms")
+    result = await tool.ainvoke({"building_id": "3", "limit": 1})
+    assert offsets == [0, 100]
+    assert [r["location_id"] for r in result["classrooms"]] == ["103"]
+    assert result["scanned_count"] == 104 and result["raw_total"] == 105
+    assert result["unverified_count"] == result["self_study_count"] == 1
+    assert not result["scan_complete"] and result["results_truncated"]
+
+
+async def test_classrooms_stop_at_bounded_scan_and_disclose_truncation():
+    offsets = []
+
+    async def page(uid, path, *, params):
+        offsets.append(params["offset"])
+        return {"data": [{"locationID": "x", "locationName": "待定"}],
+                "pagination": {"hasMore": True}}
+
+    tools = build_tools(CampusStore(), hduhelp_access=SimpleNamespace(get_envelope=page))
+    tool = next(t for t in tools if t.name == "get_unused_classrooms")
+    result = await tool.ainvoke({})
+    assert offsets == list(range(10)) and not result["scan_complete"]
+    assert result["classrooms"] == []

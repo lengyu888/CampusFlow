@@ -294,11 +294,11 @@ async def test_missing_weather_service_never_falls_back_to_rain():
 @pytest.mark.parametrize("payload", [{"unexpected": []}, [None], [{"wrong": "shape"}]])
 async def test_malformed_live_classroom_data_is_not_reported_as_confirmed_empty(scene, payload):
     async def get(*args, **kwargs):
-        return payload
+        return {"data": payload}
 
     tools = {
         item.name: item
-        for item in build_tools(scene.store, hduhelp_access=SimpleNamespace(get=get))
+        for item in build_tools(scene.store, hduhelp_access=SimpleNamespace(get_envelope=get))
     }
     result = await tools["get_unused_classrooms"].ainvoke({})
     assert result["available"] is False
@@ -337,11 +337,11 @@ async def test_live_error_diagnostics_are_not_source_notes(scene, code, issue, a
 
 async def test_successful_live_classroom_query_distinguishes_empty_results_from_failure(scene):
     async def get(*args, **kwargs):
-        return []
+        return {"data": []}
 
     tools = {
         item.name: item
-        for item in build_tools(scene.store, hduhelp_access=SimpleNamespace(get=get))
+        for item in build_tools(scene.store, hduhelp_access=SimpleNamespace(get_envelope=get))
     }
     result = await tools["get_unused_classrooms"].ainvoke({})
     assert result["available"] is True

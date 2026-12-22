@@ -1,7 +1,7 @@
 # ![行简 CampusFlow · 你的跨端 AI 校园助手](docs/readme/campusflow.svg)
 
 <p align="center">
-  <a href="https://github.com/lengyu888/CampusFlow/releases/download/v3.2.1/CampusFlow-Windows-x64-V3.2.1.zip"><img src="docs/readme/windows.svg" width="172" alt="下载 Windows x64 V3.2.1 压缩包"></a>
+  <a href="https://github.com/lengyu888/CampusFlow/releases/download/v3.2.2/CampusFlow-Windows-x64-V3.2.2.zip"><img src="docs/readme/windows.svg" width="172" alt="下载 Windows x64 V3.2.2 压缩包"></a>
   &nbsp;
   <a href="http://121.196.109.225:8000"><img src="docs/readme/web.svg" width="109" alt="体验网页版（公网 HTTP 演示）"></a>
   &nbsp;
@@ -105,7 +105,7 @@ http://121.196.109.225:8000
 
 | 平台 | 如何开始 |
 | --- | --- |
-| Windows x64 | [V3.2.1 发行说明](https://github.com/lengyu888/CampusFlow/releases/tag/v3.2.1) · [SHA-256 校验文件](https://github.com/lengyu888/CampusFlow/releases/download/v3.2.1/CampusFlow-Windows-x64-V3.2.1.zip.sha256)。完整解压 ZIP，运行 `CampusFlow.exe`。按 `Ctrl+,` 或打开「连接 → 设置服务器地址」更换服务。升级时先退出旧版，再把新版解压到独立目录。 |
+| Windows x64 | [V3.2.2 发行说明](https://github.com/lengyu888/CampusFlow/releases/tag/v3.2.2) · [SHA-256 校验文件](https://github.com/lengyu888/CampusFlow/releases/download/v3.2.2/CampusFlow-Windows-x64-V3.2.2.zip.sha256)。完整解压 ZIP，运行 `CampusFlow.exe`。按 `Ctrl+,` 或打开「连接 → 设置服务器地址」更换服务。升级时先退出旧版，再把新版解压到独立目录。 |
 | [HarmonyOS](arkui-x-client/README.md) | 使用 DevEco Studio 和 ArkUI-X SDK 从源码构建。在手机登录页填写服务地址，点「检查连接」。 |
 | [Web](http://121.196.109.225:8000) | 在演示站注册或登录，使用完毕请点「退出」。也可以[在本机运行](#本地运行与开发)。 |
 

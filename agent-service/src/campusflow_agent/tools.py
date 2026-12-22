@@ -21,6 +21,7 @@ from .campus_data_status import (
 from .campus_services import (
     UNVERIFIED_BUILDING,
     building_name,
+    classroom_code,
     classroom_items,
     classroom_usage_items,
     electricity_overview,
@@ -458,31 +459,57 @@ def build_tools(
     ) -> dict:
         """实时查询 HDUHelp 空闲教室。
 
-        building_id 可填写 1-12、5n、5s、6n、6s 等楼栋编号；week 为 1-30，
-        weekday 为周一 1 至周日 7，sections 是节次数组。省略时间参数时由服务端
-        使用当前教学周、今天和当前时段。
+        building_id 可填 1-12、5n/5s、6n/6s、06（含中楼）；week 1-30、weekday 1-7、
+        sections 节次。默认当前时段。优先返回自习候选，只推荐 self_study 为真的教室。
+        scan_complete 为假时只查了部分记录，不得断言全部无空房。
         """
         if hduhelp_access is None:
             return live_failure("classrooms", "not_connected")
-        params: dict[str, object] = {
-            "status": "unused",
-            "limit": max(1, min(limit, 50)),
-        }
+        size = max(1, min(limit, 50))
+        params: dict[str, object] = {"status": "unused", "limit": 100}
         if building_id:
-            params["buildingID"] = building_id
+            params["buildingID"] = classroom_code(building_id)
         if week is not None:
             params["week"] = week
         if weekday is not None:
             params["weekday"] = weekday
         if sections:
             params["section"] = sections
+        user_id = CURRENT_USER_ID.get()
+        study, other = [], []
+        seen = set()
+        scanned = unverified = 0
+        total = None
         try:
-            payload = await hduhelp_access.get(
-                CURRENT_USER_ID.get(),
-                "/hduhelp-neo/academic/classroom",
-                params=params,
-            )
-            classrooms = classroom_items(payload)
+            for _ in range(10):
+                page = await hduhelp_access.get_envelope(
+                    user_id, "/hduhelp-neo/academic/classroom",
+                    params={**params, "offset": scanned},
+                )
+                if not isinstance(page, dict):
+                    raise ValueError("invalid classroom page")
+                raw = page.get("data")
+                rooms = classroom_items(raw)
+                scanned += len(raw)
+                pagination = page.get("pagination") or {}
+                if not isinstance(pagination, dict):
+                    raise ValueError("invalid classroom pagination")
+                total = pagination.get("total")
+                if type(total) is not int or total < 0:
+                    total = None
+                has_more = pagination.get("hasMore")
+                if not isinstance(has_more, bool):
+                    has_more = scanned < total if total is not None else len(raw) >= 100
+                for room in rooms:
+                    if room["location_id"] in seen:
+                        continue
+                    seen.add(room["location_id"])
+                    if room["building_name"] == UNVERIFIED_BUILDING:
+                        unverified += 1
+                    elif room["available"]:
+                        (study if room["self_study"] else other).append(room)
+                if not has_more or not raw or len(study) >= size:
+                    break
         except (HDUHelpError, TimeoutError) as exc:
             return live_failure("classrooms", campus_data_issue(exc))
         except (ValueError, TypeError, OverflowError):
@@ -491,12 +518,13 @@ def build_tools(
             "available": True,
             "building": building_name(building_id) if building_id else "全部教学楼",
             "time": "指定节次" if sections else "当前时段",
-            "classrooms": [
-                room for room in classrooms if room["building_name"] != UNVERIFIED_BUILDING
-            ],
-            "unverified_count": sum(
-                room["building_name"] == UNVERIFIED_BUILDING for room in classrooms
-            ),
+            "classrooms": (study + other)[:size],
+            "unverified_count": unverified,
+            "scanned_count": scanned,
+            "raw_total": total,
+            "scan_complete": not has_more,
+            "self_study_count": len(study),
+            "results_truncated": has_more or len(study) + len(other) > size,
             **live_metadata("classrooms"),
         }
 

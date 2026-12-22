@@ -55,7 +55,7 @@ BUDGET_FAILURES = {
     ),
     "context": (
         "RUN_CONTEXT_LIMIT",
-        "本轮资料与工具处理内容达到容量上限。请核对已有记录与提案，再缩小查询或规划范围。",
+        "本轮资料与工具处理内容达到容量上限。请查看本轮记录，分步安排或缩小日期范围后重试。",
     ),
     "output": (
         "RUN_OUTPUT_LIMIT",

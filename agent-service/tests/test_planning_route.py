@@ -247,3 +247,28 @@ async def test_recommended_prompt_uses_real_timetable_and_only_prepares_verified
             "propose_plan",
         ]
     assert any(kind == "phase" for kind, _ in events)
+
+
+@pytest.mark.parametrize("message", [
+    "请结合我的课表，把本周学习目标拆成包含里程碑、时间块和提醒的完整计划，并先生成待确认提案。",
+    "请结合我的课表，为本周制定一份学习计划，包含里程碑、时间块和提醒，只安排从现在开始的空档，先生成待确认提案。",
+])
+async def test_desktop_weekly_starters_use_one_schema_and_reject_elapsed_tasks(
+    monkeypatch, fixed_planning_date, message,
+):
+    assert workflow.planning_window("请不要" + message) is None
+    for hour in ("14", "07"):
+        candidate = weekly_plan(3)
+        candidate["target_date"] = "2030-11-03"
+        first = candidate["milestones"][0]["tasks"][0]
+        for key in ("start_at", "end_at"):
+            first[key] = first[key].replace("T14:", f"T{hour}:")
+        service, client = setup(monkeypatch, [proposal_turn(candidate)])
+        seed(service, task_count=22, course_count=10)
+        reply, _ = await run(service, message=message)
+        assert len(client.requests) == 1
+        names = [tool["function"]["name"] for tool in client.requests[0]["tools"]]
+        assert names == ["propose_plan"]
+        assert client.requests[0]["extra_body"]["thinking"]["type"] == "disabled"
+        assert len(reply.pending_actions) == int(hour == "14")
+        assert len(service.store.list_tasks("student-001")) == 22

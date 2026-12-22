@@ -1,6 +1,6 @@
 const repo = 'https://github.com/lengyu888/CampusFlow'
 const videoRelease = repo + '/releases/download/v3.2.0'
-const windowsVersion = '3.2.1'
+const windowsVersion = '3.2.2'
 const zip = `${repo}/releases/download/v${windowsVersion}/CampusFlow-Windows-x64-V${windowsVersion}.zip`
 const mobile = repo + '/blob/main/arkui-x-client/README.md'
 const desktop = repo + '/blob/main/desktop-client/README.md'
@@ -247,7 +247,8 @@ export function changes() {
   return `<section class="wrap sub log">
     <h1>更新日志</h1><p class="lead">行简 Windows 发行记录</p>
     ${[
-      [windowsVersion,'2026-12-21','查找空闲教室不再漏页','即使一整页都是通知，也能继续加载后面的教室。助手会排除楼栋信息冲突的教室，安排今天的复习时也会检查时段是否已过。'],
+      [windowsVersion,'2026-12-22','找到自习教室，排好本周计划','按楼栋查空闲教室，助手优先展示带自习标记的地点。周计划分步读取课表与待办，生成提案前检查时间，提醒已过时提示调整。'],
+      ['3.2.1','2026-12-21','查找空闲教室不再漏页','即使一整页都是通知，也能继续加载后面的教室。助手会排除楼栋信息冲突的教室，安排今天的复习时也会检查时段是否已过。'],
       ['3.2','2026-12-18','从对话直接查看路线','助手生成路线后，打开校园导航即可查看起终点和分段指引。会话工具、朗读、历史和语音输入改用小图标。'],
       ['3.1','2026-12-15','重要日期，三端共享','新增考试、截止日期、活动和假期倒数日。Web 工作台上线，可用快捷键快速查找功能。'],
       ['3.0','2026-12-05','看见一周的学习进度','计划按状态筛选，专注页显示目标进度，回顾新增七天趋势。校园办事指南支持分类、检索和查看官方来源。'],

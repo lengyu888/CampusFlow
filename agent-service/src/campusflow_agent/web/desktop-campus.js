@@ -8,9 +8,9 @@
   const windows = () => window.CampusFlowWorkspace;
   const mapDocument = "/static/baidu-map.html?v=3&managed=1";
   const classroomsPath = "/api/v1/campus-services/classrooms";
-  const buildings = [["", "全部教学楼"], ["1", "1教"], ["2", "2教"], ["3", "3教"], ["4", "4教"],
-    ["5n", "5教北楼"], ["5s", "5教南楼"], ["6n", "6教北楼"], ["6s", "6教南楼"],
-    ...["7", "8", "9", "10", "11", "12"].map(id => [id, id + "教"])];
+  const buildings = [["", "全部教学楼"], ["01", "1教"], ["02", "2教"], ["03", "3教"], ["04", "4教"],
+    ["5n", "5教北楼"], ["5s", "5教南楼"], ["6n", "6教北楼"], ["6s", "6教南楼"], ["06", "6教（含中楼）"],
+    ...["7", "8", "9", "10", "11", "12"].map(id => [id.padStart(2, "0"), id + "教"])];
   const periods = [["", "当前时段"], ["1,2", "第 1–2 节"], ["3,4,5", "第 3–5 节"],
     ["6,7,8,9", "第 6–9 节"], ["10,11,12,13", "第 10–13 节"]];
   const services = [
@@ -266,7 +266,7 @@
           rooms = [...new Map([...rooms, ...data.items].map(room => [room.location_id, room])).values()];
           const heading = statusText(data.query_label + (rooms.length ? " · 已显示 " + rooms.length + " 间" : ""));
           const list = rooms.map(room => row(room.location_name, [room.building_name,
-            room.capacity > 0 ? room.capacity + " 人" : "", room.self_study ? "可自习" : ""].filter(Boolean).join(" · "),
+            room.capacity > 0 ? room.capacity + " 人" : "", room.self_study ? "可自习" : room.available === false ? "暂不推荐" : ""].filter(Boolean).join(" · "),
           button("占用安排", () => showUsage(room))));
           const rawCount = data.raw_count ?? data.items.length;
           const canLoadMore = data.has_more && rawCount > 0;

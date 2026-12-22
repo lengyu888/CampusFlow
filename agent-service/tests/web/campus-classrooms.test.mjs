@@ -34,6 +34,9 @@ for (const platform of ["web", "windows"]) {
       window.eval(source);
       await new Promise(resolve => setImmediate(resolve));
       assert.deepEqual(offsets, [0]);
+      const building = window.document.querySelector("#windowsCampusRoot select");
+      assert.deepEqual([...building.options].map(option => option.value),
+        ["", "01", "02", "03", "04", "5n", "5s", "6n", "6s", "06", "07", "08", "09", "10", "11", "12"]);
       if (next !== null) {
         assert.doesNotMatch(window.document.body.textContent, /暂无空闲教室/);
         more().click();

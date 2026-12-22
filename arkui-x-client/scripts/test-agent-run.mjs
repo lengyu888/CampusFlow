@@ -337,7 +337,13 @@ test('terminal error codes use known safe messages and never render provider err
     'MODEL_AUTH_INVALID', 'MODEL_KEY_REQUIRED', 'MODEL_UNAVAILABLE', 'MODEL_RATE_LIMITED', 'MODEL_REQUEST_REJECTED', 'REQUEST_TIMEOUT']) {
     const f = fixture({ start: () => run({ status: 'failed', error_code: code, error_message: 'private-provider-token' }) });
     await f.controller.start('session-a', 'deepseek-flash', '安排复习');
-    assert.equal(f.controller.snapshot().message, localRequestFailure(code).message); assert.equal(f.controller.snapshot().errorCode, code);
+    if (code === 'RUN_CONTEXT_LIMIT') {
+      assert.match(f.controller.snapshot().message, /未生成提案.*分步/);
+      assert.doesNotMatch(f.controller.snapshot().message, /核对已有提案/);
+    } else {
+      assert.equal(f.controller.snapshot().message, localRequestFailure(code).message);
+    }
+    assert.equal(f.controller.snapshot().errorCode, code);
     assert.doesNotMatch(f.controller.snapshot().message, /private-provider-token/);
   }
   const unknown = fixture({ start: () => run({ status: 'failed', error_code: 'private-code', error_message: 'private-provider-token' }) });

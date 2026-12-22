@@ -76,7 +76,8 @@ test('run records show fixed diagnostics on initial list and latest reads withou
   assert.doesNotMatch(row.textContent, /新建|private-/);
   row.querySelector('button').click();
   await settle();
-  assert.match(row.textContent, /核对已有提案/);
+  assert.match(row.textContent, /本轮未生成提案.*分步/);
+  assert.doesNotMatch(row.textContent, /核对已有提案/);
   assert.match(row.textContent, /工具批次前.*25010.*24000/);
   assert.doesNotMatch(row.textContent, /新建|private-/);
   latest = run({ diagnostics: [diagnostic, { phase: 'finished', context_chars: 0, limit_chars: 0 }] });
