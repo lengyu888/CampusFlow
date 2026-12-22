@@ -4,80 +4,67 @@
 <meta charset="utf-8">
 <title>行简 CampusFlow 宣传短片</title>
 <!--
-  行简 CampusFlow 竖屏宣传短片（1080×1920，30fps，26 秒）。
-  画面全部由本页按时间 t 确定性绘制：render.mjs 逐帧调用 window.render(t) 截图，
-  make_audio.py 按同一套时间点合成音乐与音效。直接用浏览器打开本页会循环预览。
-  手机画面来自 docs/screenshots 的真实截图，插画来自 App 自带资源。
+  行简 CampusFlow 竖屏宣传短片（1080×1920，60fps，52 秒）。
+  画面由本页按时间 t 确定性绘制：render.mjs 逐帧调用 window.render(t) 截图，
+  make_audio.py 按同一套时间点合成音乐与音效。直接用浏览器打开本页会循环预览，?t=12.5 停在指定秒数。
+  手机画面是 assets/ 中整理过的真实截图（见 prep_assets.py），插画来自 App 自带资源。
+  120 BPM：一拍 0.5 秒，所有切点都落在拍点上。
 -->
 <style>
 @font-face{font-family:SHS;font-weight:900;src:local('Source Han Sans SC Heavy'),local('SourceHanSansSC-Heavy')}
 @font-face{font-family:SHS;font-weight:700;src:local('Source Han Sans SC Bold'),local('SourceHanSansSC-Bold')}
 @font-face{font-family:SHS;font-weight:500;src:local('Source Han Sans SC Medium'),local('SourceHanSansSC-Medium')}
-@font-face{font-family:SHS;font-weight:400;src:local('Source Han Sans SC Regular'),local('SourceHanSansSC-Regular')}
 html,body{margin:0;padding:0;background:#111}
-#stage{position:relative;width:1080px;height:1920px;overflow:hidden;font-family:SHS,'PingFang SC','Hiragino Sans GB',sans-serif;transform-origin:0 0}
-.scene{position:absolute;left:0;top:0;width:1080px;height:1920px;overflow:hidden;visibility:hidden}
+#stage{position:relative;width:1080px;height:1920px;overflow:hidden;background:#062B22;font-family:SHS,'PingFang SC','Hiragino Sans GB',sans-serif;transform-origin:0 0}
 .a{position:absolute;left:0;top:0}
-.blob{position:absolute;border-radius:50%;filter:blur(60px)}
-.row{position:absolute;left:0;width:1080px;display:flex;justify-content:center;align-items:center}
-.sub{font-weight:900;font-size:62px;letter-spacing:2px;gap:22px}
-.main{font-weight:900;font-size:118px;letter-spacing:4px;line-height:1.15}
-.hlwrap{position:relative;display:inline-block;padding:0 10px}
-.hl{position:absolute;left:-6px;bottom:10px;height:44%;border-radius:12px;transform:skewX(-12deg)}
-.txt{position:relative;-webkit-text-stroke:14px #fff;paint-order:stroke fill}
-.phone{position:absolute;transform-style:preserve-3d}
-.pbody{position:absolute;left:0;top:0;right:0;bottom:0;background:linear-gradient(150deg,#4a4e57 0%,#16171b 22%,#0c0d10 60%,#2a2c32 100%)}
-.pscreen{position:absolute;background-repeat:no-repeat;background-size:100% auto;overflow:hidden}
-.glare{position:absolute;left:0;top:0;right:0;bottom:0;background:linear-gradient(115deg,rgba(255,255,255,.22) 0%,rgba(255,255,255,0) 28%,rgba(255,255,255,0) 70%,rgba(255,255,255,.08) 100%)}
-.island{position:absolute;background:#050506;border-radius:99px}
-.pop{position:absolute;background-repeat:no-repeat;transform-origin:50% 50%}
-.chip{position:absolute;display:flex;align-items:center;gap:16px;background:rgba(255,255,255,.88);border-radius:99px;font-weight:700;box-shadow:0 14px 30px rgba(20,60,50,.16)}
-.obj{position:absolute;background-size:contain;background-repeat:no-repeat;background-position:center;filter:drop-shadow(0 26px 30px rgba(40,50,40,.28))}
+.full{position:absolute;left:0;top:0;width:1080px;height:1920px}
+.layer{position:absolute;left:0;top:0;width:1080px;height:1920px;overflow:hidden}
+.p3d{transform-style:preserve-3d}
+.blob{position:absolute;border-radius:50%;filter:blur(70px)}
+.obj{position:absolute;background-size:contain;background-repeat:no-repeat;background-position:center;filter:drop-shadow(0 26px 30px rgba(20,40,40,.3))}
+.line{position:absolute;left:0;width:1080px;display:flex;justify-content:center;white-space:pre;font-weight:900}
+.ch{display:inline-block;transform-origin:50% 80%}
+.chip{position:absolute;display:flex;align-items:center;gap:14px;background:#fff;border-radius:99px;font-weight:700;box-shadow:0 16px 36px rgba(20,40,80,.2);white-space:nowrap}
+.bf{backface-visibility:hidden}
+.crop{position:absolute;background-repeat:no-repeat}
 </style>
 </head>
 <body>
 <div id="stage"></div>
 <script>
 (() => {
-const W = 1080, H = 1920, FPS = 30, DURATION = 26;
-const ROOT = '../../';
+const W = 1080, H = 1920, FPS = 60, DURATION = 52;
+const MEDIA = '../../arkui-x-client/entry/src/main/resources/base/media/';
 const IMG = {
-  today: ROOT + 'docs/screenshots/phone-today.jpg',
-  assistant: ROOT + 'docs/screenshots/phone-assistant.jpg',
-  plan: ROOT + 'docs/screenshots/phone-plan.jpg',
-  campus: ROOT + 'docs/screenshots/phone-campus.jpg',
-  desktop: ROOT + 'docs/screenshots/desktop-today.png',
-  map: ROOT + 'arkui-x-client/entry/src/main/resources/base/media/xj_campus_entry.png',
-  clip: ROOT + 'arkui-x-client/entry/src/main/resources/base/media/xj_course_entry.png',
-  book: ROOT + 'arkui-x-client/entry/src/main/resources/base/media/xj_focus_entry.png',
+  today: 'assets/hm-today.jpg', assistant: 'assets/hm-assistant.jpg', plan: 'assets/hm-plan.jpg', campus: 'assets/hm-campus.jpg',
+  capture1: 'assets/ios-capture1.jpg', capture2: 'assets/ios-capture2.jpg', countdown: 'assets/ios-countdown.jpg', review: 'assets/ios-review.jpg',
+  focus: 'assets/ios-focus.jpg', lapse: 'assets/ios-focus-lapse.jpg', blue: 'assets/ios-theme-blue.jpg', green: 'assets/ios-theme-green.jpg',
+  desktop: '../../docs/screenshots/desktop-today.png',
+  map: MEDIA + 'xj_campus_entry.png', clip: MEDIA + 'xj_course_entry.png', book: MEDIA + 'xj_focus_entry.png',
+  open: MEDIA + 'xj_empty_day.png', papers: MEDIA + 'xj_review_empty.png',
 };
-// 截图坐标系（1320×2856）中的卡片区域与圆角。
-const CROP = {
-  todayNext: { box: [72, 952, 1248, 1416], r: 46 },
-  asstUser: { box: [188, 600, 1248, 960], r: 46 },
-  asstReply: { box: [68, 1032, 1248, 1760], r: 0 },
-  planWeek: { box: [68, 612, 1248, 1192], r: 40 },
-  campusNav: { box: [68, 456, 1248, 760], r: 46 },
-  campusSrv: { box: [68, 968, 1248, 1408], r: 40 },
-};
-// 场景起点（秒），与 make_audio.py 的 SCENES 保持一致。
-const T = { hook: 0, today: 3.0, ai: 6.5, plan: 10.5, campus: 14.0, sync: 17.5, end: 21.0 };
-const WIPE_LEAD = 0.25, WIPE_LEN = 0.6;
-// 除开场外，每个场景的动画比场景起点提前 SCENE_LEAD 秒开始，条纹扫过时标题已在入场。
-const SCENE_LEAD = 0.2;
+// 场景起点（秒），与 make_audio.py 的 T 保持一致。
+const T = { hook: 0, brand: 4, today: 6, capture: 10, ai: 14, plan: 18, focus: 22, countdown: 26, review: 29, campus: 32, theme: 36, sync: 40, montage: 44, end: 46 };
 
 // ---------- 缓动与工具 ----------
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const seg = (t, a, d) => clamp((t - a) / d);
 const lerp = (a, b, p) => a + (b - a) * p;
-const eOut = p => 1 - Math.pow(1 - p, 3);
-const eIn = p => p * p * p;
-const eInOut = p => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
-const eBack = (p, s = 1.9) => { if (p <= 0) return 0; if (p >= 1) return 1; const c = s + 1; return 1 + c * Math.pow(p - 1, 3) + s * Math.pow(p - 1, 2); };
-// 落地弹跳：0→1，带两次衰减回弹。
-const eBounce = p => { if (p <= 0) return 0; if (p >= 1) return 1; const n = 7.5625, d = 2.75; if (p < 1 / d) return n * p * p; if (p < 2 / d) return n * (p -= 1.5 / d) * p + 0.75; if (p < 2.5 / d) return n * (p -= 2.25 / d) * p + 0.9375; return n * (p -= 2.625 / d) * p + 0.984375; };
+const E = {
+  lin: p => p,
+  out: p => 1 - Math.pow(1 - p, 3),
+  expo: p => (p >= 1 ? 1 : 1 - Math.pow(2, -10 * p)),
+  in: p => p * p * p,
+  io: p => (p < 0.5 ? 4 * p ** 3 : 1 - Math.pow(-2 * p + 2, 3) / 2),
+  soft: p => p * p * (3 - 2 * p),
+  back: (p, s = 1.7) => (p <= 0 ? 0 : p >= 1 ? 1 : 1 + (s + 1) * Math.pow(p - 1, 3) + s * Math.pow(p - 1, 2)),
+  // 先蓄力、再甩出、略微过冲后稳住
+  sweep: p => { const q = p < 0.18 ? -0.02 * Math.sin(p / 0.18 * Math.PI) : 0; const u = clamp((p - 0.12) / 0.88); return q + (1 - Math.exp(-5 * u * u * (1 + u)) * 1) * (1 + 0.05 * Math.sin(u * Math.PI * 1.0) * u) ; },
+  // 阻尼弹簧：快速到位后带两次衰减回摆
+  spring: p => (p <= 0 ? 0 : p >= 1 ? 1 : 1 - Math.exp(-6.2 * p) * Math.cos(9.5 * p) * (1 - p)),
+};
 const px = v => v.toFixed(2) + 'px';
-
+const D2R = Math.PI / 180;
 function el(tag, parent, style, cls, html) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -87,500 +74,652 @@ function el(tag, parent, style, cls, html) {
   return e;
 }
 function place(e, x, y, w, h) { e.style.left = px(x); e.style.top = px(y); if (w != null) e.style.width = px(w); if (h != null) e.style.height = px(h); return e; }
+const show = (e, on) => { e.style.visibility = on ? 'inherit' : 'hidden'; };
+// 稳定伪随机，保证每次渲染一致
+const rnd = i => { const v = Math.sin(i * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 
-const BRAND_BARS = '<rect x="256" y="224" width="134.4" height="576" rx="67.2"/><rect x="444.8" y="224" width="134.4" height="377.6" rx="67.2"/><rect x="633.6" y="422.4" width="134.4" height="377.6" rx="67.2"/>';
-const brandSvg = (size, radius = 288) => `<svg width="${size}" height="${size}" viewBox="0 0 1024 1024"><defs><linearGradient id="bg${size}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#16A884"/><stop offset="1" stop-color="#0B8468"/></linearGradient></defs><rect width="1024" height="1024" rx="${radius}" fill="url(#bg${size})"/><g fill="#fff">${BRAND_BARS}</g></svg>`;
-const SPARK_PATH = 'M0,-1 C0.1,-0.16 0.16,-0.1 1,0 C0.16,0.1 0.1,0.16 0,1 C-0.1,0.16 -0.16,0.1 -1,0 C-0.16,-0.1 -0.1,-0.16 0,-1Z';
-let gradSeq = 0;
-function sparkleSvg(color = '#FFC83D') {
-  const id = 'sg' + (gradSeq++);
-  return `<svg viewBox="-1.1 -1.1 2.2 2.2" width="100%" height="100%"><defs><radialGradient id="${id}" cx="0.45" cy="0.4" r="0.7"><stop offset="0" stop-color="#FFF8D6"/><stop offset="0.45" stop-color="${color}"/><stop offset="1" stop-color="#F39A12"/></radialGradient></defs><path d="${SPARK_PATH}" fill="url(#${id})"/></svg>`;
-}
-function arrowSvg(dir, color) {
-  const flip = dir === 'left' ? 'scale(-1,1) translate(-56,0)' : '';
-  return `<svg width="56" height="40" viewBox="0 0 56 40"><g transform="${flip}" fill="none" stroke="${color}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 20 H40"/><path d="M28 8 L42 20 L28 32"/><path d="M6 8 L14 14" opacity=".55"/></g></svg>`;
-}
+const BARS = [[256, 224, 576], [444.8, 224, 377.6], [633.6, 422.4, 377.6]];
+const barsSvg = (size, fill = '#fff', extra = '') => `<svg width="${size}" height="${size}" viewBox="0 0 1024 1024" ${extra}><g fill="${fill}">${BARS.map(b => `<rect x="${b[0]}" y="${b[1]}" width="134.4" height="${b[2]}" rx="67.2"/>`).join('')}</g></svg>`;
+const BRAND_BG = 'linear-gradient(145deg,#1DBB94 0%,#0B8468 55%,#077055 100%)';
+const CHECK = (c, s = 36, w = 3.4) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 L10 17 L19 7.5"/></svg>`;
 
-// ---------- 通用部件 ----------
-function makeBackground(scene, colors, blobs) {
-  scene.style.background = `linear-gradient(165deg, ${colors[0]} 0%, ${colors[1]} 52%, ${colors[2]} 100%)`;
-  const list = blobs.map(b => {
-    const e = el('div', scene, { background: b.c, opacity: b.o ?? 0.7 }, 'blob');
-    place(e, b.x - b.r, b.y - b.r, b.r * 2, b.r * 2);
-    return { e, ...b };
-  });
-  const svg = el('div', scene, {}, 'a');
-  place(svg, 0, 0, W, H);
-  svg.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none">${(scene.dataset.curves || '').split('|').filter(Boolean).map(d => `<path d="${d}" stroke="rgba(255,255,255,.85)" stroke-width="5" stroke-dasharray="18 16" stroke-linecap="round"/>`).join('')}</svg>`;
-  const paths = svg.querySelectorAll('path');
-  return lt => {
-    list.forEach((b, i) => { const dx = Math.sin(lt * 0.6 + i * 2.1) * 26, dy = Math.cos(lt * 0.5 + i) * 20; b.e.style.transform = `translate(${px(dx)},${px(dy)})`; });
-    paths.forEach((p, i) => { p.style.strokeDashoffset = String(-lt * 46 * (i % 2 ? -1 : 1)); });
-  };
-}
-
-function makeSparkles(parent, specs) {
-  const items = specs.map(s => {
-    const e = el('div', parent, {}, 'a', sparkleSvg(s.c));
-    place(e, s.x - s.s / 2, s.y - s.s / 2, s.s, s.s);
-    return { e, ...s };
-  });
-  return lt => items.forEach((s, i) => {
-    const p = eBack(seg(lt, s.d ?? 0.3, 0.35), 2.6);
-    const tw = 0.82 + 0.18 * Math.sin(lt * 4.2 + i * 1.7);
-    s.e.style.opacity = String(clamp(p * 1.4));
-    s.e.style.transform = `scale(${(p * tw).toFixed(3)}) rotate(${(Math.sin(lt * 1.3 + i) * 14).toFixed(1)}deg)`;
-  });
-}
-
-function makeHeadline(scene, cfg) {
-  // cfg: {sub, main, y, color, hl, box?:{bg,color}}
-  const subRow = el('div', scene, { color: cfg.color, top: px(cfg.y) }, 'row sub',
-    `${arrowSvg('right', cfg.color)}<span class="txt" style="-webkit-text-stroke:10px #fff">${cfg.sub}</span>${arrowSvg('left', cfg.color)}`);
-  const mainRow = el('div', scene, { top: px(cfg.y + 92), color: cfg.color }, 'row main');
-  let hl = null, box = null;
-  if (cfg.box) {
-    box = el('div', mainRow, { background: cfg.box.bg, color: cfg.box.color, padding: '6px 44px 14px', borderRadius: '30px', boxShadow: '0 18px 0 rgba(0,0,0,.12), 0 30px 60px rgba(10,50,40,.25)' }, null, cfg.main);
-  } else {
-    const wrap = el('span', mainRow, {}, 'hlwrap');
-    hl = el('span', wrap, { background: cfg.hl }, 'hl');
-    el('span', wrap, {}, 'txt', cfg.main);
-  }
-  return (lt, dur) => {
-    const ps = eOut(seg(lt, 0.08, 0.32));
-    subRow.style.opacity = String(ps);
-    subRow.style.transform = `translateY(${px((1 - ps) * -40)})`;
-    const pm = seg(lt, 0.25, 0.42);
-    const sc = lerp(0.35, 1, eBack(pm, 2.4));
-    mainRow.style.opacity = String(clamp(pm * 3));
-    mainRow.style.transform = `scale(${sc.toFixed(4)}) rotate(${cfg.box ? -2 : 0}deg)`;
-    if (hl) hl.style.width = `calc(${(eOut(seg(lt, 0.6, 0.32)) * 100).toFixed(1)}% + 12px)`;
-    // 离场：转场前标题轻微淡出并模糊，模仿参考视频的过渡。
-    const pe = seg(lt, dur - 0.32, 0.3);
-    const blur = pe * 6;
-    [subRow, mainRow].forEach(r => { r.style.filter = blur > 0.01 ? `blur(${blur.toFixed(2)}px)` : 'none'; });
-    if (pe > 0) { subRow.style.opacity = String(ps * (1 - pe * 0.6)); mainRow.style.opacity = String(clamp(pm * 3) * (1 - pe * 0.6)); }
-  };
-}
-
-function makePhone(parent, img, w) {
-  const bez = w * 0.034, rad = w * 0.155;
-  const sw = w - 2 * bez, sh = sw * 2856 / 1320, h = sh + 2 * bez;
-  const wrap = el('div', parent, { perspective: '2600px', perspectiveOrigin: '50% 30%' }, 'a');
-  place(wrap, 0, 0, W, H);
-  const ph = el('div', wrap, { transformOrigin: '50% 40%' }, 'phone');
-  place(ph, 0, 0, w, h);
-  el('div', ph, { borderRadius: px(rad), boxShadow: `0 ${px(w * 0.07)} ${px(w * 0.16)} rgba(25,30,70,.38), inset 0 0 0 ${px(w * 0.006)} rgba(255,255,255,.25)` }, 'pbody');
-  const screen = el('div', ph, { backgroundImage: `url(${img})`, borderRadius: px(rad - bez), transform: 'translateZ(1px)' }, 'pscreen');
-  place(screen, bez, bez, sw, sh);
-  el('div', screen, {}, 'glare');
-  const island = el('div', ph, { transform: 'translateZ(2px)' }, 'island');
-  place(island, w / 2 - w * 0.13, bez + sw * 0.024, w * 0.26, w * 0.068);
-  return { wrap, ph, w, h, bez, sw, sh, k: sw / 1320, img, screen };
-}
-
-function makePop(phone, crop, opt = {}) {
-  const [x0, y0, x1, y1] = crop.box, k = phone.k;
-  const cw = (x1 - x0) * k, ch = (y1 - y0) * k, pad = (opt.pad || 0) * k;
-  const outer = el('div', phone.ph, { background: opt.pad ? '#fff' : 'transparent', borderRadius: px((opt.pad ? 44 : crop.r) * k) }, 'pop');
-  place(outer, phone.bez + x0 * k - pad, phone.bez + y0 * k - pad, cw + pad * 2, ch + pad * 2);
-  const inner = el('div', outer, {
-    backgroundImage: `url(${phone.img})`, backgroundSize: `${px(1320 * k)} auto`,
-    backgroundPosition: `${px(-x0 * k)} ${px(-y0 * k)}`, borderRadius: px(crop.r * k), position: 'absolute',
-  });
-  place(inner, pad, pad, cw, ch);
-  const lift = opt.lift ?? 1.3, dy = opt.dy ?? 0, dx = opt.dx ?? 0;
-  outer.style.opacity = '0';
-  return (lt, start) => {
-    const p = seg(lt, start, 0.42);
-    const pb = eBack(p, 2.2);
-    outer.style.opacity = p > 0 ? '1' : '0';
-    const z = 90 * eOut(p);
-    const s = lerp(1, lift, pb);
-    const fl = p >= 1 ? Math.sin((lt - start) * 2.4) * 6 : 0;
-    outer.style.transform = `translate3d(${px(dx * pb)},${px(dy * pb + fl)},${px(2 + z)}) scale(${s.toFixed(4)}) rotate(${((opt.rot || 0) * pb).toFixed(2)}deg)`;
-    const sh = eOut(p);
-    outer.style.boxShadow = `0 ${px(34 * sh)} ${px(70 * sh)} rgba(30,25,80,${(0.34 * sh).toFixed(3)}), 0 ${px(6 * sh)} ${px(14 * sh)} rgba(30,25,80,${(0.12 * sh).toFixed(3)})`;
-  };
-}
-
-function makeObj(parent, img, x, y, size, rot) {
-  const e = el('div', parent, { backgroundImage: `url(${img})` }, 'obj');
-  place(e, x, y, size, size);
-  return (lt, start) => {
-    const p = seg(lt, start, 0.45);
-    const s = eBack(p, 2.6);
-    const fl = Math.sin((lt - start) * 2.1) * 10;
-    e.style.opacity = String(clamp(p * 4));
-    e.style.transform = `translateY(${px((1 - eOut(p)) * 140 + fl)}) scale(${s.toFixed(3)}) rotate(${(rot + (1 - s) * -30 + Math.sin(lt * 1.7) * 2).toFixed(2)}deg)`;
-  };
-}
-
-function pinSvg() {
-  return `<svg viewBox="0 0 200 260" width="100%" height="100%"><defs>
-    <radialGradient id="pinG" cx="0.36" cy="0.3" r="0.8"><stop offset="0" stop-color="#3FD6AE"/><stop offset="0.45" stop-color="#11A07D"/><stop offset="1" stop-color="#06604B"/></radialGradient>
-    <linearGradient id="pinS" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>
-    <path d="M100 252 C80 214 22 160 22 100 A78 78 0 1 1 178 100 C178 160 120 214 100 252Z" fill="url(#pinG)"/>
-    <circle cx="100" cy="98" r="34" fill="#fff"/><circle cx="100" cy="98" r="15" fill="#0B8468"/>
-    <ellipse cx="70" cy="56" rx="22" ry="13" fill="url(#pinS)" transform="rotate(-30 70 56)"/></svg>`;
-}
-function makePin(parent, tipX, tipY, size) {
-  const w = size, h = size * 1.3;
-  const shadow = el('div', parent, { borderRadius: '50%', background: 'radial-gradient(closest-side, rgba(10,60,40,.38), rgba(10,60,40,0))' }, 'a');
-  place(shadow, tipX - w * 0.42, tipY - w * 0.12, w * 0.84, w * 0.24);
-  const ring = el('div', parent, { borderRadius: '50%', border: '6px solid rgba(11,132,104,.75)' }, 'a');
-  place(ring, tipX - w * 0.5, tipY - w * 0.16, w, w * 0.32);
-  const pin = el('div', parent, { transformOrigin: '50% 100%' }, 'a', pinSvg());
-  place(pin, tipX - w / 2, tipY - h, w, h);
-  return (lt, start) => {
-    const p = seg(lt, start, 0.55);
-    const fall = 1 - eBounce(p);
-    const squash = p > 0.33 && p < 0.5 ? 1 - Math.sin((p - 0.33) / 0.17 * Math.PI) * 0.12 : 1;
-    pin.style.opacity = p > 0 ? '1' : '0';
-    const hover = p >= 1 ? Math.sin((lt - start - 0.55) * 2.6) * 8 - 4 : 0;
-    pin.style.transform = `translateY(${px(-460 * fall + hover)}) scale(${(2 - squash).toFixed(3)}, ${squash.toFixed(3)})`;
-    shadow.style.opacity = String(clamp(p * 1.6) * 0.9);
-    shadow.style.transform = `scale(${lerp(0.4, 1, eOut(p)).toFixed(3)})`;
-    const pr = seg(lt, start + 0.2, 0.7);
-    ring.style.opacity = String(pr > 0 && pr < 1 ? (1 - pr) : 0);
-    ring.style.transform = `scale(${lerp(0.3, 1.7, eOut(pr)).toFixed(3)})`;
-  };
-}
-
-// ---------- 场景 ----------
+// ---------- 图层 ----------
 const stage = document.getElementById('stage');
-const scenes = [];
-function addScene(t0, t1, accent, build) {
-  const root = el('div', stage, { zIndex: String(scenes.length + 1) }, 'scene');
-  const lead = scenes.length ? SCENE_LEAD : 0;
-  const sc = { t0, t1, root, accent, lead, update: null };
-  sc.update = build(root, t1 - t0 + lead);
-  scenes.push(sc);
+const world = el('div', stage, { transformOrigin: '540px 960px' }, 'full');
+const bgL = el('div', world, { zIndex: 1 }, 'full');
+const midL = el('div', world, { zIndex: 2 }, 'full');
+const phoneL = el('div', world, { zIndex: 3, perspective: '2600px', perspectiveOrigin: '50% 46%' }, 'full');
+const frontL = el('div', world, { zIndex: 4 }, 'full');
+const wipeL = el('div', world, { zIndex: 6 }, 'full');
+const topL = el('div', stage, { zIndex: 9 }, 'full');
+
+// ---------- 背景 ----------
+function makeBg(cfg) {
+  const root = el('div', bgL, { background: cfg.bg }, 'layer');
+  const blobs = (cfg.blobs || []).map(b => { const e = el('div', root, { background: b[3], opacity: b[4] ?? 0.7 }, 'blob'); place(e, b[0] - b[2], b[1] - b[2], b[2] * 2, b[2] * 2); return e; });
+  const ghost = cfg.ghost ? el('div', root, { fontWeight: 900, fontSize: (cfg.ghostSize || 620) + 'px', lineHeight: 1, whiteSpace: 'nowrap', color: cfg.ghostColor || 'rgba(255,255,255,.42)', letterSpacing: '-10px' }, 'a', cfg.ghost) : null;
+  const rays = el('div', root, {}, 'full', `<svg width="${W}" height="${H}" fill="none">${(cfg.curves || ['M-60 520 C 240 400, 420 680, 700 560 S 1000 420, 1160 520', 'M-60 1560 C 300 1440, 460 1720, 780 1600 S 1020 1480, 1160 1580']).map(d => `<path d="${d}" stroke="${cfg.curveColor || 'rgba(255,255,255,.8)'}" stroke-width="5" stroke-dasharray="18 16" stroke-linecap="round"/>`).join('')}</svg>`);
+  const paths = rays.querySelectorAll('path');
+  return { root, update(lt) {
+    blobs.forEach((e, i) => { e.style.transform = `translate(${px(Math.sin(lt * 0.7 + i * 2.1) * 60)},${px(Math.cos(lt * 0.6 + i) * 50)})`; });
+    if (ghost) ghost.style.transform = `translate(${px((cfg.ghostX ?? 40) - lt * (cfg.ghostV ?? 46))},${px(cfg.ghostY ?? 640)})`;
+    paths.forEach((p, i) => { p.style.strokeDashoffset = String(-lt * 70 * (i % 2 ? -1 : 1)); });
+  } };
 }
 
-// 0 钩子：时间怎么排？
-addScene(T.hook, T.today, '#0B8468', (s, dur) => {
-  s.dataset.curves = 'M-40 520 C 200 420, 300 700, 560 600 S 980 420, 1140 560|M-60 1640 C 220 1540, 420 1800, 700 1700 S 1000 1560, 1140 1660';
-  const bg = makeBackground(s, ['#F2FFF5', '#CFF5DF', '#A9E8C9'], [
-    { x: 900, y: 260, r: 260, c: '#E4FFB8', o: 0.7 }, { x: 120, y: 1100, r: 300, c: '#B8F0E0', o: 0.6 }, { x: 980, y: 1500, r: 280, c: '#D6FFC9', o: 0.6 }]);
-  const map = el('div', s, { backgroundImage: `url(${IMG.map})` }, 'obj');
-  place(map, 110, 600, 860, 860);
-  const pin = makePin(s, 556, 900, 210);
-  const clip = makeObj(s, IMG.clip, 20, 1330, 430, -12);
-  const book = makeObj(s, IMG.book, 600, 1350, 470, 8);
-  const chip = el('div', s, { fontSize: '42px', color: '#0B3B2E', padding: '12px 32px 12px 14px' }, 'chip', `${brandSvg(64, 300)}<span>行简 CampusFlow</span>`);
-  place(chip, 0, 92); chip.style.left = '50%';
-  const head1 = el('div', s, { top: '196px', color: '#0B3B2E' }, 'row main', '<span class="txt" style="font-size:112px">课表、作业、复习</span>');
-  const boxRow = el('div', s, { top: '352px' }, 'row main');
-  el('div', boxRow, { background: '#0B3B2E', color: '#D8FF7E', padding: '4px 46px 16px', borderRadius: '30px', fontSize: '134px', boxShadow: '0 18px 0 rgba(0,0,0,.14), 0 34px 70px rgba(10,60,40,.3)' }, null, '时间怎么排？');
-  const ticks = el('div', s, {}, 'a', `<svg width="110" height="110" viewBox="0 0 110 110" fill="none" stroke="#FF6B3D" stroke-width="10" stroke-linecap="round"><path d="M20 70 L42 42"/><path d="M50 82 L88 64"/><path d="M40 30 L48 6"/></svg>`);
-  place(ticks, 935, 150, 110, 110);
-  const sp = makeSparkles(s, [{ x: 160, y: 640, s: 70, d: 0.3 }, { x: 930, y: 700, s: 92, d: 0.45 }, { x: 860, y: 1300, s: 56, d: 1.0 }, { x: 110, y: 1260, s: 48, d: 1.2 }, { x: 560, y: 1820, s: 64, d: 1.6 }]);
-  return lt => {
-    bg(lt);
-    const pc = eBack(seg(lt, 0.0, 0.38), 2.2);
-    chip.style.opacity = String(clamp(seg(lt, 0.0, 0.12)));
-    chip.style.transform = `translateX(-50%) scale(${pc.toFixed(3)})`;
-    const p1 = seg(lt, 0.12, 0.4);
-    head1.style.opacity = String(clamp(p1 * 3));
-    head1.style.transform = `scale(${lerp(0.4, 1, eBack(p1, 2.4)).toFixed(4)})`;
-    const p2 = seg(lt, 0.5, 0.42);
-    boxRow.style.opacity = String(clamp(p2 * 3));
-    boxRow.style.transform = `scale(${lerp(1.9, 1, eOut(p2)).toFixed(4)}) rotate(${lerp(-8, -2, eBack(p2, 2)).toFixed(2)}deg)`;
-    const pt = eBack(seg(lt, 0.8, 0.3), 3);
-    ticks.style.opacity = String(clamp(pt));
-    ticks.style.transform = `scale(${pt.toFixed(3)})`;
-    const pm = seg(lt, 0.0, 0.6);
-    map.style.opacity = String(clamp(pm * 2.5));
-    map.style.transform = `translateY(${px((1 - eOut(pm)) * 260 + Math.sin(lt * 1.8) * 8)}) scale(${lerp(0.72, 1, eBack(pm, 1.6)).toFixed(4)})`;
-    pin(lt, 0.85);
-    clip(lt, 1.3);
-    book(lt, 1.5);
-    sp(lt);
-    const pe = seg(lt, dur - 0.3, 0.28);
-    [head1, boxRow, chip].forEach(r => { r.style.filter = pe > 0 ? `blur(${(pe * 6).toFixed(2)}px)` : 'none'; });
+// ---------- 逐字标题 ----------
+// 描边层在下、填充层在上，避免相邻字的白描边压住前一个字。
+function charRow(parent, text, o) {
+  const row = el('div', parent, { top: px(o.y), fontSize: o.size + 'px', letterSpacing: (o.ls ?? 0) + 'px', lineHeight: 1.2 }, 'line');
+  const mk = (st) => { const w = el('div', row, st, 'line'); w.style.top = '0'; return [...text].map(c => el('span', w, {}, 'ch', c)); };
+  const back = o.stroke ? mk({ color: o.strokeColor || '#fff', WebkitTextStroke: o.stroke + 'px ' + (o.strokeColor || '#fff'), strokeLinejoin: 'round' }) : [];
+  const front = mk({ color: o.color });
+  const n = front.length;
+  return { row, n, set(i, tr, op) { [back[i], front[i]].forEach(s => { if (s) { s.style.transform = tr; s.style.opacity = op; } }); } };
+}
+function makeHead(cfg) {
+  const root = el('div', frontL, {}, 'full');
+  const n = [...cfg.main].length, y = cfg.y ?? 112, size = cfg.size ?? Math.min(150, Math.round(930 / n));
+  let plate = null, hl = null;
+  const mainY = y + 84, w = n * size;
+  if (cfg.plate) { plate = el('div', root, { background: cfg.plate, borderRadius: '34px', boxShadow: '0 16px 0 rgba(0,0,0,.16), 0 34px 70px rgba(0,30,40,.28)' }, 'a'); place(plate, 540 - w / 2 - 40, mainY - 4, w + 80, size * 1.2 + 14); }
+  else if (cfg.hl) { hl = el('div', root, { background: cfg.hl, borderRadius: '14px', transformOrigin: '0 50%' }, 'a'); place(hl, 540 - w / 2 - 26, mainY + size * 0.86, w + 52, size * 0.4); }
+  const sub = charRow(root, cfg.sub, { y, size: 60, ls: 3, color: cfg.subColor || cfg.ink, stroke: cfg.dark ? 0 : 12 });
+  const main = charRow(root, cfg.main, { y: mainY, size, color: cfg.plate ? cfg.plateInk : cfg.ink, stroke: cfg.plate || cfg.dark ? 0 : 18 });
+  const t0 = cfg.t0, t1 = cfg.t1;
+  return { t0, t1, root, update(t) {
+    const out = i => E.in(seg(t, t1 - 0.34 + i * 0.012, 0.24));
+    for (let i = 0; i < sub.n; i++) {
+      const p = E.expo(seg(t, t0 + i * 0.022, 0.45)), q = out(i);
+      sub.set(i, `translateY(${px((1 - p) * 46 - q * 90)})`, String(p * (1 - q)));
+    }
+    for (let i = 0; i < main.n; i++) {
+      const d = seg(t, t0 + 0.14 + i * 0.036, 0.55), p = E.back(d, 2.1), q = out(i);
+      main.set(i, `translateY(${px((1 - p) * 120 - q * 130)}) rotate(${((1 - p) * (i % 2 ? 16 : -16)).toFixed(2)}deg) scale(${lerp(0.3, 1, p).toFixed(4)})`, String(clamp(d * 5) * (1 - q)));
+    }
+    const s = E.expo(seg(t, t0 + 0.5, 0.45)), q = E.in(seg(t, t1 - 0.36, 0.24));
+    if (hl) hl.style.transform = `skewX(-12deg) scaleX(${(s * (1 - q)).toFixed(4)})`;
+    if (plate) { const pp = E.back(seg(t, t0 + 0.08, 0.4), 1.8); plate.style.transform = `rotate(${lerp(-7, -1.6, pp).toFixed(2)}deg) scale(${(pp * (1 - q)).toFixed(4)})`; main.row.style.transform = 'rotate(-1.6deg)'; }
+  } };
+}
+
+// ---------- 手机 ----------
+const PW = 740, BEZ = 22, SW = PW - 2 * BEZ, K = SW / 1320, SH = 2856 * K, PH = SH + 2 * BEZ, RAD = 112;
+const STATUS = color => `<svg width="150" height="34" viewBox="0 0 150 34" fill="${color}"><rect x="0" y="20" width="7" height="12" rx="2"/><rect x="11" y="14" width="7" height="18" rx="2"/><rect x="22" y="8" width="7" height="24" rx="2"/><rect x="33" y="2" width="7" height="30" rx="2"/><path d="M52 13a26 26 0 0 1 36 0l-4.6 4.8a19.4 19.4 0 0 0-26.8 0zM59.4 20.6a15.6 15.6 0 0 1 21.2 0l-4.6 4.8a9 9 0 0 0-12 0zM70 32l-4-4.2a5.8 5.8 0 0 1 8 0z"/><rect x="101.500" y="5.500" width="40" height="23" rx="7" fill="none" stroke="${color}" stroke-width="2.600" opacity=".45"/><rect x="105" y="9" width="33" height="16" rx="4"/><rect x="144" y="13" width="3.500" height="8" rx="1.700" opacity=".5"/></svg>`;
+function makePhone(parent) {
+  const rig = el('div', parent, {}, 'a p3d');
+  const body = el('div', rig, {}, 'a p3d'); place(body, -PW / 2, -PH / 2, PW, PH);
+  const D = 40, N = 11;
+  for (let i = 0; i < N; i++) {
+    const z = -D * i / (N - 1), edge = Math.abs(i / (N - 1) - 0.5) * 2;
+    const c = lerp(150, 92, edge * edge);
+    const inset = edge > 0.95 ? 3 : 0;
+    const s = el('div', body, { borderRadius: px(RAD - inset), background: `linear-gradient(100deg,rgb(${c + 52},${c + 56},${c + 62}),rgb(${c - 34},${c - 32},${c - 26}) 30%,rgb(${c - 44},${c - 42},${c - 36}) 70%,rgb(${c + 40},${c + 44},${c + 50}))`, transform: `translateZ(${z.toFixed(2)}px)` }, 'a');
+    place(s, inset, inset, PW - inset * 2, PH - inset * 2);
+  }
+  const front = el('div', body, { borderRadius: px(RAD - 4), background: '#08090b', transform: 'translateZ(1px)' }, 'a bf'); place(front, 4, 4, PW - 8, PH - 8);
+  const screen = el('div', body, { borderRadius: px(RAD - BEZ), overflow: 'hidden', transform: 'translateZ(2px)', background: '#fff' }, 'a bf'); place(screen, BEZ, BEZ, SW, SH);
+  const over = el('div', body, { borderRadius: px(RAD - BEZ), overflow: 'hidden', transform: 'translateZ(2.6px)', pointerEvents: 'none' }, 'a bf'); place(over, BEZ, BEZ, SW, SH);
+  const time = el('div', over, { fontWeight: 700, fontSize: '30px', color: '#15161a', letterSpacing: '.5px' }, 'a', '20:44'); place(time, 62, 20);
+  const icons = el('div', over, {}, 'a', STATUS('#15161a')); place(icons, SW - 170, 24); icons.style.transform = 'scale(.78)'; icons.style.transformOrigin = '0 0';
+  const isl = el('div', over, { background: '#050506', borderRadius: '99px' }, 'a'); place(isl, SW / 2 - 92, 18, 184, 48);
+  const glare = el('div', over, { background: 'linear-gradient(112deg,rgba(255,255,255,0) 38%,rgba(255,255,255,.34) 47%,rgba(255,255,255,.1) 53%,rgba(255,255,255,0) 62%)' }, 'a'); place(glare, -SW, -100, SW * 3, SH + 200);
+  const back = el('div', body, { borderRadius: px(RAD - 3), background: BRAND_BG, transform: `translateZ(${-D - 1}px) rotateY(180deg)`, display: 'flex', alignItems: 'center', justifyContent: 'center' }, 'a bf', barsSvg(380));
+  place(back, 3, 3, PW - 6, PH - 6);
+  const cam = el('div', back, { borderRadius: '70px', background: 'linear-gradient(150deg,#0d9676,#06604b)', boxShadow: 'inset 0 0 0 3px rgba(255,255,255,.2), 0 10px 24px rgba(0,40,30,.4)' }, 'a'); place(cam, 48, 48, 250, 250);
+  [[30, 30], [130, 30], [30, 130]].forEach(c => { const l = el('div', cam, { borderRadius: '50%', background: 'radial-gradient(circle at 35% 30%,#4c6b80,#0c1218 55%,#050709)', boxShadow: '0 0 0 6px #0a3f33' }, 'a'); place(l, c[0], c[1], 88, 88); });
+  const shadow = el('div', parent, { borderRadius: '50%', background: 'radial-gradient(closest-side,rgba(10,20,50,.42),rgba(10,20,50,0))' }, 'a');
+  parent.insertBefore(shadow, rig);
+  return { rig, body, screen, over, time, glare, back, cam, shadow, pose(p) {
+    rig.style.transform = `translate3d(${px(p.x)},${px(p.y)},0) rotateX(${p.rx.toFixed(3)}deg) rotateY(${p.ry.toFixed(3)}deg) rotateZ(${p.rz.toFixed(3)}deg) scale(${p.s.toFixed(4)})`;
+    const face = Math.sin(p.ry * D2R);
+    glare.style.transform = `translateX(${px(face * -1500 - 860 + p.rz * 14)})`;
+    const w = PW * p.s * (0.55 + 0.6 * Math.abs(Math.cos(p.ry * D2R)));
+    place(shadow, p.x - w * 0.75 - face * 60, p.y + PH * p.s * 0.5 - 90 * p.s, w * 1.5, 190 * p.s);
+  } };
+}
+const phone = makePhone(phoneL);
+
+// 位姿关键帧：[时间, 位姿, 到达本帧使用的缓动]。时间相同的两帧表示瞬移。
+const P = (x, y, s, rx, ry, rz) => ({ x, y, s, rx, ry, rz });
+const POSE = [
+  [5.80, P(540, 940, 0.72, 0, 180, 0)],
+  [6.72, P(540, 1386, 1.0, 6, 348, -4), E.sweep],
+  [8.40, P(540, 1392, 1.03, 6, 350, -3.4), E.lin],
+  [8.95, P(540, 1420, 1.09, 7, 366, 2.4), E.io],
+  [9.70, P(540, 1424, 1.10, 7, 367, 2.6), E.lin],
+  [10.40, P(540, 1490, 1.14, 16, 360, 0), E.io],
+  [11.10, P(552, 1636, 1.38, 5, 363, -1.2), E.io],
+  [11.80, P(552, 1640, 1.39, 5, 363, -1.2), E.lin],
+  [12.30, P(540, 1466, 1.16, 9, 358, 0.8), E.io],
+  [13.60, P(540, 1470, 1.18, 8, 361, 0), E.lin],
+  [14.50, P(540, 1386, 1.0, 6, 732, 4), E.io],
+  [16.30, P(540, 1392, 1.03, 6, 730, 3.4), E.lin],
+  [16.90, P(530, 1400, 1.06, 5, 712, -2), E.io],
+  [17.62, P(530, 1402, 1.07, 5, 711, -2), E.lin],
+  [17.95, P(-760, 1402, 1.0, 4, 690, -14), E.in],
+  [17.95, P(1860, 640, 1.0, 6, 750, 16)],
+  [18.65, P(540, 628, 1.0, -6, 708, 4), E.spring],
+  [20.00, P(540, 622, 1.02, -7, 710, 3.5), E.lin],
+  [20.45, P(540, 545, 1.17, -5, 716, 1), E.io],
+  [21.55, P(540, 540, 1.19, -5, 718, 0.5), E.lin],
+  [22.45, P(540, 1340, 1.08, 360, 720, 0), E.io],
+  [22.45, P(540, 1340, 1.08, 0, 720, 0)],
+  [25.35, P(540, 1452, 1.34, 0, 720, 0), E.soft],
+  [26.02, P(540, 2690, 8.0, 0, 720, 0), E.in],
+  [26.02, P(540, 2650, 0.72, 34, 694, -10)],
+  [26.80, P(540, 1396, 1.0, 6, 732, 4), E.spring],
+  [28.55, P(540, 1390, 1.04, 6, 728, 3.2), E.lin],
+  [29.40, P(540, 640, 1.02, -6, 1068, -4), E.io],
+  [31.55, P(540, 630, 1.05, -7, 1072, -3), E.lin],
+  [31.95, P(540, -1150, 0.96, -20, 1080, 6), E.in],
+  [31.95, P(540, 2950, 0.96, 24, 1080, -8)],
+  [32.70, P(540, 1390, 1.0, 6, 1092, 4), E.spring],
+  [35.55, P(540, 1392, 1.05, 6, 1089, 3), E.lin],
+  [36.45, P(540, 1200, 0.86, 0, 1440, 0), E.io],
+  [39.55, P(540, 1190, 0.9, 0, 1440, 0), E.soft],
+  [40.50, P(800, 1420, 0.56, 6, 1784, 6), E.io],
+  [44.00, P(800, 1410, 0.585, 6, 1780, 4.5), E.lin],
+];
+function poseAt(t) {
+  if (t <= POSE[0][0]) return { ...POSE[0][1] };
+  for (let i = 1; i < POSE.length; i++) {
+    if (t < POSE[i][0]) {
+      const [a, pa] = POSE[i - 1], [b, pb, ez] = POSE[i];
+      const q = (ez || E.lin)((t - a) / (b - a)), r = {};
+      for (const k in pa) r[k] = lerp(pa[k], pb[k], q);
+      return r;
+    }
+  }
+  return { ...POSE[POSE.length - 1][1] };
+}
+function livePose(t) {
+  const p = poseAt(t);
+  const calm = 1 - E.soft(seg(t, 24.9, 0.4)) * (1 - seg(t, 26.02, 0.3)); // 穿越圆环时关掉浮动，保证对准
+  p.y += Math.sin(t * 1.9) * 12 * calm; p.ry += Math.sin(t * 1.25) * 3 * calm; p.rx += Math.cos(t * 1.05) * 1.0 * calm; p.rz += Math.sin(t * 0.9 + 1) * 0.5 * calm;
+  return p;
+}
+// 截图坐标 → 舞台坐标（与 CSS 变换顺序一致）
+function project(sx, sy, p) {
+  let x = (BEZ + sx * K - PW / 2) * p.s, y = (BEZ + sy * K - PH / 2) * p.s, z = 0;
+  let a = p.rz * D2R; [x, y] = [x * Math.cos(a) - y * Math.sin(a), x * Math.sin(a) + y * Math.cos(a)];
+  a = p.ry * D2R; [x, z] = [x * Math.cos(a), -x * Math.sin(a)];
+  a = p.rx * D2R; [y, z] = [y * Math.cos(a) - z * Math.sin(a), y * Math.sin(a) + z * Math.cos(a)];
+  x += p.x; y += p.y; const f = 2600 / (2600 - z);
+  return [540 + (x - 540) * f, H * 0.46 + (y - H * 0.46) * f];
+}
+// 某轴角度首次越过 v 的时刻，用于在手机背面朝前时换屏
+function cross(axis, t0, t1, v) { const s = Math.sign(poseAt(t1)[axis] - poseAt(t0)[axis]); for (let t = t0; t < t1; t += 0.004) if ((poseAt(t)[axis] - v) * s >= 0) return t; return t1; }
+
+// ---------- 屏幕内容 ----------
+const screens = [];
+function addScreen(t0, t1, img, clock, build) {
+  const root = el('div', phone.screen, { willChange: 'transform', background: img ? `url(${img}) 0 0/100% auto no-repeat` : 'none' }, 'a'); place(root, 0, 0, SW, SH);
+  const fn = build ? build(root) : null;
+  screens.push({ t0, t1, root, clock, fn });
+  return root;
+}
+const maskBox = (root, b, bg) => { const e = el('div', root, { background: bg }, 'a'); place(e, b[0] * K, b[1] * K, (b[2] - b[0]) * K, (b[3] - b[1]) * K); return e; };
+const S_AI = cross('ry', 13.6, 14.5, 540 - 90), S_FOCUS = cross('rx', 21.55, 22.449, 90), S_REVIEW = cross('ry', 28.55, 29.4, 810), S_THEME = cross('ry', 35.55, 36.45, 1170), S_SYNC = cross('ry', 39.55, 40.5, 1530);
+
+addScreen(5, 10.4, IMG.today, '14:10');
+addScreen(9.8, S_AI, IMG.capture1, t => (t < 10.05 ? '14:10' : '20:44'), root => {
+  // 逐字输入：白块盖住未输入部分，光标跟随；识别行在输入完成后才出现
+  const typed = maskBox(root, [118, 552, 740, 632], '#fff');
+  const caret = el('div', root, { background: '#0A7AFF', borderRadius: '3px' }, 'a'); place(caret, 0, 556 * K, 3.4, 70 * K);
+  const rec = maskBox(root, [80, 672, 1246, 868], '#fff');
+  const second = el('div', root, { background: `url(${IMG.capture2}) 0 0/100% auto no-repeat` }, 'a'); place(second, 0, 0, SW, SH);
+  const N = 12, X0 = 118, X1 = 716;
+  return t => {
+    root.style.transform = `translateY(${px((1 - E.expo(seg(t, 9.86, 0.6))) * SH)})`;
+    root.style.borderRadius = '60px 60px 0 0';
+    const n = Math.floor(clamp((t - 10.75) / 1.0) * N + 1e-6), x = lerp(X0, X1, n / N);
+    typed.style.left = px(x * K); typed.style.width = px((742 - x) * K);
+    caret.style.left = px((x + 4) * K); caret.style.opacity = t < 11.75 || (t * 2 % 1) < 0.6 ? 1 : 0;
+    rec.style.opacity = String(1 - E.out(seg(t, 11.85, 0.18)));
+    second.style.clipPath = `circle(${px(E.out(seg(t, 12.98, 0.5)) * 1500)} at ${px(1118 * K)} ${px(770 * K)})`;
+    show(second, t >= 12.98);
   };
 });
+addScreen(S_AI, 17.95, IMG.assistant, '14:10', root => {
+  const rep = maskBox(root, [40, 1010, 1290, 2060], '#fff');
+  return t => { rep.style.opacity = String(1 - E.out(seg(t, 15.95, 0.25))); };
+});
+addScreen(17.95, S_FOCUS, IMG.plan, '14:10', root => {
+  const mk = (cx, cy, at) => {
+    const r = 44 * K, d = el('div', root, { borderRadius: '50%', background: '#1677FF', display: 'flex', alignItems: 'center', justifyContent: 'center' }, 'a', CHECK('#fff', r * 1.5)); place(d, cx * K - r, cy * K - r, r * 2, r * 2);
+    const line = el('div', root, { background: '#1c1c1e', height: '3px', borderRadius: '2px', transformOrigin: '0 50%' }, 'a'); place(line, 412 * K, (cy - 8) * K, (at < 21 ? 536 : 596) * K, 3);
+    return t => { d.style.transform = `scale(${E.back(seg(t, at, 0.32), 3).toFixed(3)})`; line.style.transform = `scaleX(${E.expo(seg(t, at + 0.08, 0.4)).toFixed(3)})`; };
+  };
+  const c = [mk(1109, 2101, 20.5), mk(1109, 2368, 21.0)];
+  return t => c.forEach(f => f(t));
+});
+addScreen(S_FOCUS, 26.03, IMG.focus, '20:44', root => {
+  const cell = 860 * K, r = el('div', root, { backgroundImage: `url(${IMG.lapse})`, backgroundSize: `${px(cell * 8)} ${px(cell * 5)}` }, 'a'); place(r, 230 * K, 583 * K, cell, cell);
+  return t => { const i = Math.round(E.soft(seg(t, 22.7, 2.6)) * 39); r.style.backgroundPosition = `${px(-(i % 8) * cell)} ${px(-Math.floor(i / 8) * cell)}`; };
+});
+addScreen(26.02, S_REVIEW, IMG.countdown, '20:44');
+addScreen(S_REVIEW, 31.95, IMG.review, '20:44');
+addScreen(31.95, S_THEME, IMG.campus, '14:10');
+// 换肤：同一页面的两套主题沿斜刀口划开
+const cutX = t => {
+  if (t < 37.0) return 1.25;
+  if (t < 38.0) return lerp(1.25, -0.25, E.io(seg(t, 37.0, 0.62)));
+  if (t < 38.75) return lerp(-0.25, 1.25, E.io(seg(t, 38.0, 0.62)));
+  return lerp(1.25, 0.5, E.spring(seg(t, 38.75, 0.75)));
+};
+addScreen(S_THEME, S_SYNC, IMG.blue, '20:44', root => {
+  const g = el('div', root, { background: `url(${IMG.green}) 0 0/100% auto no-repeat` }, 'a'); place(g, 0, 0, SW, SH);
+  const blade = el('div', root, { background: '#fff', boxShadow: '0 0 10px rgba(255,255,255,.8)' }, 'a'); place(blade, -3, -300, 6, SH + 600);
+  return t => {
+    const x = cutX(t) * SW, dx = 0.16 * SH / 2;
+    g.style.clipPath = `polygon(${px(x + dx)} 0, ${px(SW * 2)} 0, ${px(SW * 2)} ${px(SH)}, ${px(x - dx)} ${px(SH)})`;
+    blade.style.transform = `translateX(${px(x)}) rotate(${(Math.atan(0.16) / D2R).toFixed(2)}deg)`;
+  };
+});
+addScreen(S_SYNC, 45, IMG.today, '14:10');
 
-// 场景模板：标题 + 倾斜手机 + 弹出卡片
-function featureScene(t0, t1, cfg) {
-  addScene(t0, t1, cfg.accent, (s, dur) => {
-    s.dataset.curves = cfg.curves;
-    const bg = makeBackground(s, cfg.bg, cfg.blobs);
-    const head = makeHeadline(s, { sub: cfg.sub, main: cfg.main, y: 120, color: cfg.ink, hl: cfg.hl });
-    const behind = cfg.behind ? cfg.behind(s) : null;
-    const phone = makePhone(s, cfg.img, 740);
-    const pops = (cfg.pops || []).map(p => ({ run: makePop(phone, CROP[p.crop], p), at: p.at }));
-    const extra = cfg.extra ? cfg.extra(s, phone) : null;
-    const sp = makeSparkles(s, cfg.sparks);
-    const baseX = (W - phone.w) / 2 + (cfg.phoneDx || 0), baseY = 600;
-    return lt => {
-      bg(lt);
-      head(lt, dur);
-      if (behind) behind(lt);
-      const pp = seg(lt, 0.12, 0.7);
-      const pe = eBack(pp, 1.5);
-      const fl = Math.sin(lt * 1.7) * 9;
-      const r = cfg.tilt;
-      phone.ph.style.left = px(baseX);
-      phone.ph.style.top = px(baseY);
-      phone.ph.style.opacity = String(clamp(pp * 4));
-      phone.ph.style.transform = `translateY(${px((1 - pe) * 1100 + fl)}) scale(${(1 + 0.04 * clamp(lt / dur)).toFixed(4)}) rotateX(${r[0]}deg) rotateY(${(r[1] + (1 - eOut(pp)) * 20).toFixed(2)}deg) rotateZ(${(r[2] + (1 - eOut(pp)) * 12).toFixed(2)}deg)`;
-      pops.forEach(p => p.run(lt, p.at));
-      if (extra) extra(lt);
-      sp(lt);
-    };
+// ---------- 弹出卡片 / 点按 ----------
+const pops = [];
+function addPop(img, box, o) {
+  const [x0, y0, x1, y1] = box, pad = (o.pad || 0) * K, w = (x1 - x0) * K, h = (y1 - y0) * K, q = 2; // q：放大绘制再缩小，保证弹出后文字清晰
+  const e = el('div', phone.body, { background: o.pad ? '#fff' : 'transparent', borderRadius: px((o.pad ? 48 : o.r ?? 46) * K * q) }, 'a bf');
+  place(e, BEZ + (x0 + x1) / 2 * K - (w / 2 + pad) * q, BEZ + (y0 + y1) / 2 * K - (h / 2 + pad) * q, (w + pad * 2) * q, (h + pad * 2) * q);
+  const i = el('div', e, { backgroundImage: `url(${img})`, backgroundSize: `${px(1320 * K * q)} auto`, backgroundPosition: `${px(-x0 * K * q)} ${px(-y0 * K * q)}`, borderRadius: px((o.r ?? 46) * K * q) }, 'crop'); place(i, pad * q, pad * q, w * q, h * q);
+  const hid = o.hide ? el('div', phone.body, { background: o.hide, transform: 'translateZ(2.3px)' }, 'a bf') : null;
+  if (hid) place(hid, BEZ + (x0 - 6) * K, BEZ + (y0 - 6) * K, w + 12 * K, h + 12 * K);
+  pops.push({ at: o.at, end: o.end, run(t) {
+    if (hid) { show(hid, t >= o.at + 0.02 && t < o.end - 0.02); }
+    const p = seg(t, o.at, 0.7), a = E.spring(p), c = E.in(seg(t, o.end - 0.2, 0.2)), m = a * (1 - c);
+    const fl = Math.sin((t - o.at) * 2.6 + (o.ph || 0)) * 7 * clamp(p * 1.5);
+    const pulse = o.pulse ? E.soft(seg(t, o.pulse, 0.35)) * (o.pulseBy ?? 0.1) : 0;
+    e.style.transform = `translate3d(${px((o.dx || 0) * m)},${px((o.dy || 0) * m + fl * m)},${px(6 + 110 * m)}) rotate(${((o.rot || 0) * m).toFixed(2)}deg) scale(${(lerp(1, (o.s ?? 1.25) + pulse, m) / q).toFixed(5)})`;
+    e.style.boxShadow = `0 ${px(50 * m * q)} ${px(90 * m * q)} rgba(20,25,80,${(0.36 * clamp(m)).toFixed(3)}), 0 ${px(8 * m * q)} ${px(20 * m * q)} rgba(20,25,80,${(0.14 * clamp(m)).toFixed(3)})`;
+    show(e, t >= o.at && t < o.end);
+  } });
+}
+addPop(IMG.today, [72, 954, 1248, 1420], { at: 7.0, end: 9.55, s: 1.26, dy: -10, pulse: 8.45, pulseBy: 0.07, hide: '#F3F2F7' });
+addPop(IMG.capture1, [60, 672, 1260, 868], { at: 12.0, end: 12.95, s: 1.22, dy: 40, pad: 6, r: 40 });
+addPop(IMG.capture2, [60, 1408, 1260, 1602], { at: 13.05, end: 13.78, s: 1.24, dy: -10, pad: 6, r: 40, hide: '#fff' });
+addPop(IMG.assistant, [188, 605, 1248, 967], { at: 15.0, end: 17.6, s: 1.2, dx: 14, dy: -20, hide: '#fff' });
+addPop(IMG.assistant, [68, 1242, 1252, 1496], { at: 16.0, end: 17.6, s: 1.17, dy: 0, pad: 40, r: 0, dx: -16, rot: -1.5, hide: '#fff' });
+addPop(IMG.assistant, [68, 1540, 1252, 1716], { at: 16.5, end: 17.6, s: 1.17, dy: 64, pad: 40, r: 0, dx: 16, rot: 1.5, hide: '#fff', ph: 2 });
+addPop(IMG.plan, [68, 612, 1248, 1214], { at: 19.0, end: 20.15, s: 1.24, dy: -10, r: 60, hide: '#ECF0F9' });
+addPop(IMG.countdown, [60, 372, 1260, 1061], { at: 26.75, end: 28.5, s: 1.2, dy: 14, r: 60, hide: '#E7EEF8' });
+[1222, 1408, 1594, 1782].forEach((y, i) => addPop(IMG.countdown, [62, y, 1258, y + 184], { at: 27.0 + i * 0.25, end: 28.5, s: 1.1, hide: '#fff', dy: 34 + i * 22, dx: i % 2 ? 22 : -22, r: 40, ph: i }));
+[[61, 438], [471, 848], [881, 1258]].forEach((x, i) => addPop(IMG.review, [x[0], 753, x[1], 1025], { at: 29.5 + i * 0.25, end: 31.5, s: 1.34, dx: (i - 1) * 74, dy: -20 + (i === 1 ? -34 : 0), rot: (i - 1) * 4, r: 46, hide: '#F3F2F7', ph: i * 1.4, pulse: i === 1 ? 30.5 : 0, pulseBy: 0.12 }));
+addPop(IMG.review, [61, 1154, 1258, 1406], { at: 30.5, end: 31.5, s: 1.16, dy: 40, r: 46, hide: '#fff' });
+addPop(IMG.campus, [68, 456, 1248, 764], { at: 33.0, end: 35.5, s: 1.24, dy: -20, r: 60, hide: '#ECF0F9' });
+addPop(IMG.campus, [68, 966, 1248, 1417], { at: 34.0, end: 35.5, s: 1.2, dy: 16, r: 60, hide: '#fff' });
+
+const taps = [];
+function addTap(sx, sy, at, color = '#fff') {
+  const x = BEZ + sx * K, y = BEZ + sy * K;
+  const dot = el('div', phone.body, { borderRadius: '50%', background: 'rgba(20,30,60,.3)', border: '5px solid rgba(255,255,255,.95)', boxShadow: '0 8px 20px rgba(0,0,0,.3)' }, 'a bf'); place(dot, x - 34, y - 34, 58, 58);
+  const ring = el('div', phone.body, { borderRadius: '50%', border: `7px solid ${color}` }, 'a bf'); place(ring, x - 60, y - 60, 106, 106);
+  taps.push(t => {
+    const a = E.out(seg(t, at - 0.42, 0.34)), press = 1 - Math.sin(clamp((t - at + 0.07) / 0.2) * Math.PI) * 0.35, c = seg(t, at + 0.14, 0.16);
+    dot.style.transform = `translate3d(${px((1 - a) * 190)},${px((1 - a) * 260)},150px) scale(${press.toFixed(3)})`; dot.style.opacity = String(a * (1 - c)); show(dot, t > at - 0.42 && t < at + 0.32);
+    const r = seg(t, at, 0.45); ring.style.transform = `translateZ(148px) scale(${lerp(0.4, 2.4, E.out(r)).toFixed(3)})`; ring.style.opacity = String(1 - r); show(ring, r > 0 && r < 1);
   });
 }
+addTap(988, 346, 9.7);
+addTap(1118, 812, 12.9);
+addTap(1109, 2101, 20.48, '#1677FF');
+addTap(1109, 2368, 20.98, '#1677FF');
+// AI 输入中的三个点
+const dots = el('div', phone.body, { background: '#fff', borderRadius: '46px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '18px', boxShadow: '0 24px 50px rgba(20,40,90,.28)' }, 'a bf'); place(dots, BEZ + 68 * K, BEZ + 1090 * K, 240, 104);
+const dotEls = [0, 1, 2].map(() => el('div', dots, { width: '24px', height: '24px', borderRadius: '50%', background: '#1677FF' }));
 
-// 1 今日
-featureScene(T.today, T.ai, {
-  accent: '#7B61FF', ink: '#211B5C', hl: '#C7B8FF', img: IMG.today,
-  bg: ['#F5F2FF', '#E2DCFF', '#CFDDFF'],
-  blobs: [{ x: 950, y: 380, r: 260, c: '#FFFFFF', o: 0.55 }, { x: 90, y: 1250, r: 280, c: '#D9C9FF', o: 0.7 }],
-  curves: 'M-40 470 C 240 380, 380 600, 620 520 S 980 360, 1140 470|M-40 1400 C 240 1300, 420 1560, 760 1470 S 1020 1340, 1140 1420',
-  sub: '打开行简', main: '下节课一眼看到', tilt: [6, -12, -4],
-  pops: [{ crop: 'todayNext', at: 1.1, lift: 1.32, dy: -40 }],
-  extra: (s, phone) => makeObjAt(s, IMG.book, -40, 1450, 440, -14, 1.7),
-  sparks: [{ x: 960, y: 610, s: 84, d: 0.5 }, { x: 110, y: 700, s: 58, d: 0.7 }, { x: 990, y: 1260, s: 52, d: 1.4 }, { x: 70, y: 1180, s: 40, d: 1.6 }],
-});
-
-// 2 AI 助手
-featureScene(T.ai, T.plan, {
-  accent: '#1677FF', ink: '#0B2A4E', hl: '#9ED4FF', img: IMG.assistant,
-  bg: ['#EEFAFF', '#D3EEFF', '#BFE2FF'],
-  blobs: [{ x: 140, y: 360, r: 250, c: '#FFFFFF', o: 0.55 }, { x: 980, y: 1300, r: 300, c: '#B7F0F4', o: 0.65 }],
-  curves: 'M-40 560 C 260 440, 420 690, 700 580 S 1000 470, 1140 540|M-40 1560 C 300 1460, 440 1700, 760 1610 S 1020 1500, 1140 1580',
-  sub: '一句话交给 AI', main: '复习时间帮你排', tilt: [6, 12, 4],
-  pops: [{ crop: 'asstUser', at: 1.05, lift: 1.28, dx: 20, dy: -30 }, { crop: 'asstReply', at: 2.25, lift: 1.24, pad: 40, dy: 10 }],
-  extra: (s, phone) => typingDots(phone, 1.6, 2.3),
-  sparks: [{ x: 120, y: 620, s: 80, d: 0.5 }, { x: 980, y: 660, s: 54, d: 0.7 }, { x: 1000, y: 1150, s: 74, d: 2.3 }, { x: 70, y: 1500, s: 56, d: 2.4 }],
-});
-
-// 3 计划
-featureScene(T.plan, T.campus, {
-  accent: '#FF8A2A', ink: '#4A2306', hl: '#FFC98E', img: IMG.plan,
-  bg: ['#FFF8EC', '#FFE6C8', '#FFD3B4'],
-  blobs: [{ x: 940, y: 320, r: 260, c: '#FFFFFF', o: 0.55 }, { x: 120, y: 1300, r: 300, c: '#FFE0A8', o: 0.7 }],
-  curves: 'M-40 500 C 280 400, 420 650, 680 560 S 1000 420, 1140 510|M-40 1500 C 280 1420, 460 1660, 760 1560 S 1020 1440, 1140 1520',
-  sub: '课程和待办', main: '一周日程全看清', tilt: [6, -12, -4],
-  pops: [{ crop: 'planWeek', at: 1.05, lift: 1.3, dy: -30 }],
-  extra: (s, phone) => { const o = makeObjAt(s, IMG.clip, -40, 1530, 360, -10, 1.6); const c = checkTap(phone, 1109, 2097, 2.15); return lt => { o(lt); c(lt); }; },
-  sparks: [{ x: 970, y: 640, s: 80, d: 0.5 }, { x: 100, y: 740, s: 54, d: 0.7 }, { x: 80, y: 1320, s: 66, d: 1.5 }, { x: 1010, y: 1260, s: 44, d: 1.7 }],
-});
-
-// 4 校园
-featureScene(T.campus, T.sync, {
-  accent: '#0B8468', ink: '#0B3B2E', hl: '#93E6B9', img: IMG.campus,
-  bg: ['#F1FFF4', '#D2F5DE', '#B6EBD3'],
-  blobs: [{ x: 120, y: 330, r: 240, c: '#FFFFFF', o: 0.55 }, { x: 960, y: 1300, r: 300, c: '#D3FFC4', o: 0.7 }],
-  curves: 'M-40 540 C 260 450, 400 680, 680 580 S 1000 440, 1140 520|M-40 1620 C 280 1520, 460 1760, 760 1660 S 1020 1540, 1140 1620',
-  sub: '杭电校园服务', main: '校园导航随手查', tilt: [6, 12, 4],
-  pops: [{ crop: 'campusNav', at: 1.05, lift: 1.3, dy: -30 }, { crop: 'campusSrv', at: 2.05, lift: 1.22, dy: 20 }],
-  extra: s => { const o = makeObjAt(s, IMG.map, 690, 1500, 400, 8, 1.55); const p = makePin(s, 885, 1650, 120); return lt => { o(lt); p(lt, 1.75); }; },
-  sparks: [{ x: 960, y: 620, s: 80, d: 0.5 }, { x: 110, y: 700, s: 52, d: 0.7 }, { x: 1000, y: 1500, s: 64, d: 2.1 }, { x: 330, y: 1380, s: 42, d: 1.9 }],
-});
-
-function makeObjAt(s, img, x, y, size, rot, at) { const run = makeObj(s, img, x, y, size, rot); return lt => run(lt, at); }
-
-function typingDots(phone, start, end) {
-  const k = phone.k;
-  const b = el('div', phone.ph, { background: '#fff', borderRadius: '40px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px', boxShadow: '0 20px 40px rgba(20,40,90,.25)' }, 'pop');
-  place(b, phone.bez + 68 * k, phone.bez + 1060 * k, 230, 96);
-  const dots = [0, 1, 2].map(() => el('div', b, { width: '22px', height: '22px', borderRadius: '50%', background: '#1677FF' }));
-  return lt => {
-    const pin = eBack(seg(lt, start, 0.3), 2.4), pout = seg(lt, end - 0.05, 0.12);
-    b.style.opacity = String(clamp(pin * 3) * (1 - pout));
-    b.style.transform = `translate3d(0,0,80px) scale(${(pin * (1 - pout * 0.4)).toFixed(3)})`;
-    dots.forEach((d, i) => { const ph = Math.sin((lt - start) * 11 - i * 0.9); d.style.transform = `translateY(${px(-Math.max(0, ph) * 14)})`; d.style.opacity = String(0.45 + 0.55 * Math.max(0, ph)); });
-  };
+// ---------- 通用小件 ----------
+const props = []; // {t0,t1,e,run}
+function addObj(layer, img, x, y, size, rot, at, end, o = {}) {
+  const e = el('div', layer, { backgroundImage: `url(${img})` }, 'obj'); place(e, x - size / 2, y - size / 2, size, size);
+  props.push({ t0: at, t1: end, e, run(t) {
+    const p = E.spring(seg(t, at, 0.8)), c = E.in(seg(t, end - 0.3, 0.3));
+    const fx = o.fx ?? 0, fy = o.fy ?? 260;
+    e.style.transform = `translate(${px((1 - p) * fx + Math.sin(t * 1.3 + x) * 8 + c * fx * 1.2)},${px((1 - p) * fy + Math.cos(t * 1.6 + y) * 14 + c * (o.cy ?? 300))}) rotate(${(rot + (1 - p) * 50 + Math.sin(t * 1.1 + size) * 4 + c * 30).toFixed(2)}deg) scale(${(lerp(0.4, 1, p) * (1 - c * 0.5)).toFixed(4)})`;
+    e.style.opacity = String(clamp(seg(t, at, 0.12)) * (1 - c));
+  } });
 }
-
-function checkTap(phone, cx, cy, at) {
-  const k = phone.k, r = 40 * k;
-  const ring = el('div', phone.ph, { borderRadius: '50%', border: '5px solid rgba(22,119,255,.7)', transform: 'translateZ(3px)' }, 'a');
-  place(ring, phone.bez + cx * k - r * 2, phone.bez + cy * k - r * 2, r * 4, r * 4);
-  const dot = el('div', phone.ph, { borderRadius: '50%', background: '#1677FF', display: 'flex', alignItems: 'center', justifyContent: 'center' }, 'a',
-    `<svg width="70%" height="70%" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 L10 17 L19 7.5"/></svg>`);
-  place(dot, phone.bez + cx * k - r, phone.bez + cy * k - r, r * 2, r * 2);
-  const path = dot.querySelector('path');
-  path.style.strokeDasharray = '24';
-  return lt => {
-    const pr = seg(lt, at, 0.5);
-    ring.style.opacity = String(pr > 0 && pr < 1 ? 1 - pr : 0);
-    ring.style.transform = `translateZ(3px) scale(${lerp(0.3, 1.2, eOut(pr)).toFixed(3)})`;
-    const pd = seg(lt, at + 0.05, 0.3);
-    dot.style.opacity = pd > 0 ? '1' : '0';
-    dot.style.transform = `translateZ(3px) scale(${eBack(pd, 3).toFixed(3)})`;
-    path.style.strokeDashoffset = String(24 * (1 - eOut(seg(lt, at + 0.15, 0.3))));
-  };
-}
-
-// 5 跨端同步
-addScene(T.sync, T.end, '#4F7BFF', (s, dur) => {
-  s.dataset.curves = 'M-40 520 C 260 420, 420 660, 700 560 S 1000 430, 1140 510|M-40 1700 C 300 1600, 460 1820, 760 1740 S 1020 1620, 1140 1690';
-  const bg = makeBackground(s, ['#F3F6FF', '#DDE7FF', '#E8DDFF'], [
-    { x: 940, y: 360, r: 260, c: '#FFFFFF', o: 0.6 }, { x: 120, y: 1250, r: 300, c: '#CFE0FF', o: 0.7 }]);
-  const head = makeHeadline(s, { sub: '手机电脑都能用', main: '数据多端同步', y: 120, color: '#14215A', hl: '#B8CBFF' });
-  // 笔记本
-  const lap = el('div', s, { perspective: '2400px' }, 'a'); place(lap, 0, 0, W, H);
-  const lapIn = el('div', lap, { transformOrigin: '50% 100%' }, 'a'); place(lapIn, 70, 600, 940, 620);
-  const lid = el('div', lapIn, { borderRadius: '28px', background: 'linear-gradient(160deg,#3b3e46,#111216 40%,#202227)', boxShadow: '0 40px 90px rgba(30,40,90,.35)' }, 'a'); place(lid, 0, 0, 940, 590);
-  const scr = el('div', lid, { backgroundImage: `url(${IMG.desktop})`, backgroundSize: '100% 100%', borderRadius: '10px' }, 'a'); place(scr, 20, 20, 900, 545);
-  el('div', scr, {}, 'glare');
-  const base = el('div', lapIn, { background: 'linear-gradient(180deg,#E9ECF2,#B9BFCB)', borderRadius: '0 0 40px 40px', boxShadow: '0 20px 40px rgba(30,40,90,.25)' }, 'a'); place(base, -50, 588, 1040, 34);
-  el('div', base, { background: '#A3A9B6', borderRadius: '0 0 14px 14px' }, 'a').style.cssText += 'left:440px;top:0;width:160px;height:12px';
-  // 手机
-  const phone = makePhone(s, IMG.today, 360);
-  // 两台设备之间的同步圆标与扩散波纹
-  const rings = [0, 1, 2].map(() => { const r = el('div', s, { borderRadius: '50%', border: '6px solid rgba(22,119,255,.55)' }, 'a'); place(r, 495, 1075, 150, 150); return r; });
-  const disc = el('div', s, { borderRadius: '50%', background: '#fff', boxShadow: '0 18px 40px rgba(30,50,120,.3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }, 'a',
-    '<svg width="84" height="84" viewBox="0 0 24 24" fill="none" stroke="#1677FF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.3-4.9"/><path d="M5 3v4h4"/><path d="M4 13a8 8 0 0 0 14.3 4.9"/><path d="M19 21v-4h-4"/></svg>');
-  place(disc, 495, 1075, 150, 150);
-  const discIcon = disc.querySelector('svg');
-  const badge = el('div', s, { fontSize: '40px', color: '#14215A', padding: '14px 34px 14px 16px' }, 'chip',
-    `<span style="display:inline-flex;width:58px;height:58px;border-radius:50%;background:#0B8468;align-items:center;justify-content:center"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 L10 17 L19 7.5"/></svg></span><span>已同步到电脑</span>`);
-  place(badge, 90, 1270);
-  const CHECK = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#0B8468" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 L10 17 L19 7.5"/></svg>';
-  const plats = ['鸿蒙', '安卓', 'Windows'].map((name, i) => {
-    const c = el('div', s, { fontSize: '44px', color: '#14215A', padding: '12px 36px 12px 24px' }, 'chip', CHECK + name);
-    place(c, 110, 1410 + i * 118); return c;
+const SPARK = 'M0,-1 C0.16,-0.34 0.34,-0.16 1,0 C0.34,0.16 0.16,0.34 0,1 C-0.16,0.34 -0.34,0.16 -1,0 C-0.34,-0.16 -0.16,-0.34 0,-1Z';
+let sid = 0;
+function addSparks(t0, t1, list, color = '#FFC83D') {
+  list.forEach((s, i) => {
+    const id = 'sp' + sid++, e = el('div', frontL, {}, 'a', `<svg viewBox="-1.1 -1.1 2.2 2.2" width="100%" height="100%"><defs><radialGradient id="${id}" cx=".45" cy=".4" r=".7"><stop offset="0" stop-color="#FFFBE4"/><stop offset=".45" stop-color="${color}"/><stop offset="1" stop-color="#F39A12"/></radialGradient></defs><path d="${SPARK}" fill="url(#${id})"/></svg>`);
+    place(e, s[0] - s[2] / 2, s[1] - s[2] / 2, s[2], s[2]);
+    const at = t0 + 0.45 + i * 0.22;
+    props.push({ t0: at, t1, e, run(t) {
+      const p = E.back(seg(t, at, 0.4), 2.8), c = seg(t, t1 - 0.25, 0.2);
+      e.style.transform = `translateY(${px(Math.sin(t * 1.4 + i * 2) * 16)}) rotate(${((1 - p) * 180 + Math.sin(t * 1.2 + i) * 18).toFixed(1)}deg) scale(${(p * (0.78 + 0.22 * Math.sin(t * 5 + i * 1.9)) * (1 - c)).toFixed(3)})`;
+    } });
   });
-  const sp = makeSparkles(s, [{ x: 980, y: 560, s: 70, d: 0.5 }, { x: 100, y: 620, s: 52, d: 0.7 }, { x: 1000, y: 1600, s: 60, d: 2.3 }, { x: 80, y: 1560, s: 44, d: 2.4 }]);
-  return lt => {
-    bg(lt); head(lt, dur);
-    const pl = seg(lt, 0.12, 0.7);
-    lapIn.style.opacity = String(clamp(pl * 4));
-    lapIn.style.transform = `translateY(${px((1 - eBack(pl, 1.4)) * 900 + Math.sin(lt * 1.5) * 6)}) rotateX(${lerp(40, 8, eOut(pl)).toFixed(2)}deg)`;
-    const pp = seg(lt, 0.45, 0.65);
-    phone.ph.style.left = px(650); phone.ph.style.top = px(1080);
-    phone.ph.style.opacity = String(clamp(pp * 4));
-    phone.ph.style.transform = `translateY(${px((1 - eBack(pp, 1.6)) * 900 + Math.sin(lt * 1.9 + 1) * 10)}) rotateX(6deg) rotateY(-14deg) rotateZ(${lerp(18, 6, eOut(pp)).toFixed(2)}deg)`;
-    const pd = seg(lt, 1.05, 0.4);
-    disc.style.opacity = String(clamp(pd * 4));
-    disc.style.transform = `scale(${eBack(pd, 2.6).toFixed(3)})`;
-    discIcon.style.transform = `rotate(${(-Math.max(0, lt - 1.05) * 300).toFixed(1)}deg)`;
-    rings.forEach((r, i) => {
-      const u = lt - 1.2 - i * 0.35;
-      const q = u > 0 ? (u % 1.05) / 1.05 : -1;
-      r.style.opacity = q >= 0 && lt < dur - 0.1 ? String((1 - q) * 0.9) : '0';
-      r.style.transform = `scale(${(1 + eOut(clamp(q)) * 1.3).toFixed(3)})`;
-    });
-    const pb = seg(lt, 1.55, 0.42);
-    badge.style.opacity = String(clamp(pb * 3));
-    badge.style.transform = `scale(${eBack(pb, 2.6).toFixed(3)})`;
-    plats.forEach((c, i) => {
-      const p = seg(lt, 2.0 + i * 0.18, 0.38);
-      c.style.opacity = String(clamp(p * 3));
-      c.style.transform = `translateX(${px((1 - eOut(p)) * -80)}) scale(${eBack(p, 2.4).toFixed(3)})`;
-    });
-    sp(lt);
-  };
-});
+}
+// 冲击波：线条放射 + 圆环
+function addBurst(layer, x, y, at, color, R = 700, n = 18) {
+  const e = el('div', layer, {}, 'full', `<svg width="${W}" height="${H}" fill="none"><circle cx="${x}" cy="${y}" stroke="${color}"/>${Array.from({ length: n }, () => `<line stroke="${color}" stroke-linecap="round"/>`).join('')}</svg>`);
+  const c = e.querySelector('circle'), ls = e.querySelectorAll('line');
+  props.push({ t0: at, t1: at + 0.75, e, run(t) {
+    const p = E.out(seg(t, at, 0.7)), q = E.out(seg(t, at + 0.06, 0.65));
+    c.setAttribute('r', (R * p).toFixed(1)); c.setAttribute('stroke-width', (46 * (1 - p) + 0.01).toFixed(2));
+    ls.forEach((l, i) => { const a = (i / n) * Math.PI * 2 + 0.2, r1 = R * (0.35 + rnd(i) * 0.15) * p + 60, r2 = lerp(r1, R * (0.75 + rnd(i + 40) * 0.45), p) * (1) , r0 = lerp(r1, r2, q); l.setAttribute('x1', x + Math.cos(a) * r0); l.setAttribute('y1', y + Math.sin(a) * r0); l.setAttribute('x2', x + Math.cos(a) * r2); l.setAttribute('y2', y + Math.sin(a) * r2); l.setAttribute('stroke-width', (12 * (1 - q) + 0.01).toFixed(2)); });
+  } });
+}
+function addChip(html, x, y, at, end, style = {}, o = {}) {
+  const e = el('div', frontL, { fontSize: '42px', padding: '14px 34px', color: '#14215A', ...style }, 'chip', html); place(e, x, y);
+  props.push({ t0: at, t1: end, e, run(t) {
+    const p = E.spring(seg(t, at, 0.7)), c = E.in(seg(t, end - 0.25, 0.25));
+    e.style.transform = `translate(${px((1 - p) * (o.fx ?? -160) + c * (o.fx ?? -160))},${px(Math.sin(t * 2 + y) * 5)}) scale(${lerp(0.5, 1, p).toFixed(3)}) rotate(${((1 - p) * -10 + (o.rot || 0)).toFixed(2)}deg)`; e.style.opacity = String(clamp(seg(t, at, 0.1)) * (1 - c));
+  } });
+  return e;
+}
 
-// 6 结尾
-addScene(T.end, DURATION, '#0B8468', (s, dur) => {
-  s.dataset.curves = 'M-40 300 C 240 200, 420 420, 700 330 S 1000 200, 1140 290|M-40 1080 C 280 980, 460 1180, 760 1100 S 1020 980, 1140 1060';
-  const bg = makeBackground(s, ['#F4FFF6', '#D6F7E2', '#B4EBCF'], [
-    { x: 880, y: 300, r: 280, c: '#E6FFBE', o: 0.7 }, { x: 140, y: 820, r: 260, c: '#FFFFFF', o: 0.55 }]);
-  const icon = el('div', s, { borderRadius: '64px', boxShadow: '0 22px 0 #076A53, 0 44px 70px rgba(5,80,60,.38)', overflow: 'hidden' }, 'a', brandSvg(240, 288));
-  place(icon, 420, 250, 240, 240);
-  const gloss = el('div', icon, { background: 'linear-gradient(160deg,rgba(255,255,255,.35),rgba(255,255,255,0) 45%)' }, 'a'); place(gloss, 0, 0, 240, 240);
-  const title = el('div', s, { top: '560px', color: '#0B3B2E', gap: '18px' }, 'row main',
-    `<span class="txt" style="font-size:112px;letter-spacing:2px">行简</span><span class="txt" style="font-size:92px;letter-spacing:0">CampusFlow</span><span style="font-size:44px;font-weight:700;color:#fff;background:#0B8468;border-radius:99px;padding:2px 20px 6px;margin-left:6px;letter-spacing:0">1.0</span>`);
-  const sloganRow = el('div', s, { top: '730px', color: '#0B3B2E', fontSize: '66px', fontWeight: '900', letterSpacing: '6px' }, 'row');
-  const wrap = el('span', sloganRow, {}, 'hlwrap');
-  const hl = el('span', wrap, { background: '#A8F0C6', height: '40%', bottom: '6px' }, 'hl');
-  el('span', wrap, { WebkitTextStroke: '10px #fff' }, 'txt', '你的跨端 AI 校园助手');
-  const fan = [
-    { img: IMG.plan, x: 40, y: 1090, rot: -13, d: 0.75 },
-    { img: IMG.campus, x: 520, y: 1090, rot: 13, d: 0.85 },
-    { img: IMG.today, x: 270, y: 990, rot: 0, d: 0.6 },
-  ].map(f => { const p = makePhone(s, f.img, 520); return { ...f, p }; });
-  const sp = makeSparkles(s, [{ x: 330, y: 270, s: 70, d: 0.35 }, { x: 760, y: 230, s: 92, d: 0.45 }, { x: 800, y: 480, s: 50, d: 0.6 }, { x: 250, y: 470, s: 44, d: 0.65 }, { x: 990, y: 900, s: 58, d: 1.1 }, { x: 90, y: 920, s: 52, d: 1.2 }]);
-  return lt => {
-    bg(lt);
-    const pi = seg(lt, 0.05, 0.6);
-    icon.style.opacity = String(clamp(pi * 5));
-    const sq = pi > 0.3 && pi < 0.5 ? 1 - Math.sin((pi - 0.3) / 0.2 * Math.PI) * 0.1 : 1;
-    icon.style.transform = `translateY(${px(-560 * (1 - eBounce(pi)) + (pi >= 1 ? Math.sin((lt - 0.65) * 2.2) * 8 : 0))}) scale(${(2 - sq).toFixed(3)},${sq.toFixed(3)}) rotate(${(lerp(-18, 0, eOut(pi))).toFixed(2)}deg)`;
-    const pt = seg(lt, 0.45, 0.42);
-    title.style.opacity = String(clamp(pt * 3));
-    title.style.transform = `scale(${lerp(0.4, 1, eBack(pt, 2.3)).toFixed(4)})`;
-    const ps = seg(lt, 0.8, 0.35);
-    sloganRow.style.opacity = String(eOut(ps));
-    sloganRow.style.transform = `translateY(${px((1 - eOut(ps)) * 40)})`;
-    hl.style.width = `calc(${(eOut(seg(lt, 1.05, 0.4)) * 100).toFixed(1)}% + 12px)`;
-    fan.forEach((f, i) => {
-      const p = seg(lt, f.d, 0.7);
-      f.p.ph.style.left = px(f.x); f.p.ph.style.top = px(f.y);
-      f.p.ph.style.opacity = String(clamp(p * 4));
-      f.p.ph.style.transform = `translateY(${px((1 - eBack(p, 1.5)) * 900 + Math.sin(lt * 1.6 + i) * 7)}) rotateZ(${(f.rot * eOut(p)).toFixed(2)}deg)`;
-    });
-    sp(lt);
-    // 末尾 0.6 秒整体轻微淡出到白色
-    const fo = seg(lt, dur - 0.6, 0.6);
-    s.style.filter = fo > 0 ? `brightness(${(1 + fo * 0.9).toFixed(3)})` : 'none';
-  };
-});
+// ---------- 场景背景 ----------
+const BG = {
+  brand: makeBg({ bg: 'radial-gradient(circle at 50% 42%,#0E6E57 0%,#084436 45%,#052A21 100%)', curveColor: 'rgba(160,255,215,.18)' }),
+  today: makeBg({ bg: 'linear-gradient(165deg,#F6F2FF,#DFD6FF 52%,#C6D3FF)', ghost: '今日', blobs: [[950, 380, 280, '#fff', 0.6], [90, 1250, 300, '#D2BCFF']] }),
+  capture: makeBg({ bg: 'linear-gradient(165deg,#EAF6FF,#B9DDFF 52%,#8FC4FF)', ghost: '记一件事', ghostSize: 520, ghostV: 150, ghostX: 100, blobs: [[150, 420, 280, '#fff', 0.6], [980, 1450, 320, '#A5F0FF']] }),
+  ai: makeBg({ bg: 'linear-gradient(165deg,#EFFDFF,#C4F1F4 52%,#A3DDF6)', ghost: '助手', blobs: [[140, 360, 260, '#fff', 0.6], [980, 1300, 320, '#A8F5E0']] }),
+  plan: makeBg({ bg: 'linear-gradient(165deg,#FFF9EE,#FFE0B8 52%,#FFC59B)', ghost: '计划', ghostY: 1240, blobs: [[940, 320, 280, '#fff', 0.55], [120, 1500, 320, '#FFE59E']] }),
+  focus: makeBg({ bg: 'radial-gradient(circle at 50% 50%,#12664D 0%,#083A2C 48%,#041E17 100%)', curveColor: 'rgba(140,255,205,.12)' }),
+  countdown: makeBg({ bg: 'linear-gradient(165deg,#DCEBFF,#8DBBFF 55%,#5C97FF)', ghost: '倒数日', ghostSize: 540, ghostV: 110, ghostX: 80, blobs: [[960, 420, 280, '#fff', 0.5], [100, 1400, 320, '#B7C6FF']] }),
+  review: makeBg({ bg: 'linear-gradient(165deg,#FFF3F7,#FFD0DE 52%,#FFB3B8)', ghost: '回看', ghostY: 1240, blobs: [[140, 340, 280, '#fff', 0.6], [980, 1500, 320, '#FFD9A8']] }),
+  campus: makeBg({ bg: 'linear-gradient(165deg,#F2FFF2,#C5F3D0 52%,#9CE3C0)', ghost: '校园', blobs: [[120, 330, 260, '#fff', 0.55], [960, 1300, 320, '#D8FFB4']] }),
+  theme: makeBg({ bg: 'linear-gradient(165deg,#BFD9FF,#5B9BFF 60%,#3D7DF5)', curveColor: 'rgba(255,255,255,.7)' }),
+  sync: makeBg({ bg: 'linear-gradient(165deg,#F3F6FF,#D3DFFF 52%,#DCCBFF)', ghost: '同步', blobs: [[940, 360, 280, '#fff', 0.6], [120, 1250, 320, '#BFD5FF']] }),
+  end: makeBg({ bg: 'linear-gradient(165deg,#F4FFF6,#C9F5D9 52%,#9FE6C3)', blobs: [[880, 300, 300, '#E2FFB0'], [140, 820, 280, '#fff', 0.55]] }),
+};
+// 换肤场景：背景跟着刀口一起分成两色
+const themeHalf = el('div', BG.theme.root, { background: 'linear-gradient(165deg,#EEF0D8,#A9C79B 60%,#6E9E74)' }, 'full');
+// 专注场景：呼吸圆环
+const focusRings = [0, 1, 2, 3].map(() => { const r = el('div', BG.focus.root, { borderRadius: '50%', border: '3px solid rgba(150,255,210,.5)' }, 'a'); place(r, 140, 660, 800, 800); return r; });
+const motes = Array.from({ length: 26 }, (_, i) => { const r = 5 + rnd(i) * 9, e = el('div', BG.focus.root, { borderRadius: '50%', background: '#B8FFE0', opacity: 0.12 + rnd(i + 9) * 0.4 }, 'a'); place(e, rnd(i + 3) * 1080, 0, r, r); return { e, s: 40 + rnd(i + 5) * 90, o: rnd(i + 7) * 2000 }; });
 
-// ---------- 转场条纹 ----------
-const wipe = el('div', stage, { zIndex: '50', pointerEvents: 'none' }, 'a');
-place(wipe, 0, 0, W, H);
-wipe.innerHTML = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><polygon id="w1" fill="#fff"/><polygon id="w2"/><polygon id="w3" fill="#fff"/><polygon id="w4" opacity=".55"/></svg>`;
-const wp = ['w1', 'w2', 'w3', 'w4'].map(id => wipe.querySelector('#' + id));
+// 换场：type 决定新背景怎样盖住旧背景
+const TR = [
+  { k: 'brand', t: 4.0, type: 'cut' },
+  { k: 'today', t: 6.0, type: 'iris', d: 0.7, at: () => [540, 1000], ring: ['#fff', '#8E73FF'] },
+  { k: 'capture', t: 9.78, type: 'iris', d: 0.7, at: () => project(988, 346, livePose(9.78)), ring: ['#fff', '#2F8BFF'] },
+  { k: 'ai', t: 13.72, type: 'stripe', d: 0.62, c: '#19B8C9' },
+  { k: 'plan', t: 17.68, type: 'pushL', d: 0.55 },
+  { k: 'focus', t: 21.62, type: 'iris', d: 0.8, at: () => project(1109, 2368, livePose(21.6)), ring: ['#CFFFE8', '#1E9E77'] },
+  { k: 'countdown', t: 25.6, type: 'portal' },
+  { k: 'review', t: 28.68, type: 'stripe', d: 0.62, c: '#FF6F91', rev: true },
+  { k: 'campus', t: 31.7, type: 'pushU', d: 0.55 },
+  { k: 'theme', t: 35.68, type: 'stripe', d: 0.62, c: '#3D8BFF' },
+  { k: 'sync', t: 39.75, type: 'iris', d: 0.75, at: () => [540, 1180], ring: ['#fff', '#7C6BFF'] },
+  { k: 'end', t: 46.0, type: 'cut' },
+];
+TR.forEach((r, i) => { r.end = i + 1 < TR.length ? TR[i + 1].t + (TR[i + 1].d || (TR[i + 1].type === 'portal' ? 0.45 : 0)) : DURATION + 1; if (r.at) r.c0 = r.at(); BG[r.k].root.style.zIndex = String(i + 1); });
+const irisSvg = el('div', bgL, { zIndex: 40 }, 'full', `<svg width="${W}" height="${H}" fill="none"><circle/><circle/></svg>`);
+const irisC = irisSvg.querySelectorAll('circle');
+wipeL.innerHTML = `<svg width="${W}" height="${H}">${'<polygon/>'.repeat(5)}</svg>`;
+const wp = wipeL.querySelectorAll('polygon');
 const SLOPE = 0.42;
-function band(xc, a, b) {
-  const xt = xc + SLOPE * 960, xb = xc - SLOPE * 960;
-  return `${xt + a},-10 ${xt + b},-10 ${xb + b},${H + 10} ${xb + a},${H + 10}`;
+const band = (xc, a, b) => { const o = SLOPE * 960; return `${xc + o + a},-10 ${xc + o + b},-10 ${xc - o + b},${H + 10} ${xc - o + a},${H + 10}`; };
+const portal = el('div', world, { zIndex: 5, background: 'linear-gradient(165deg,#DCEBFF,#8DBBFF 55%,#5C97FF)' }, 'full');
+
+function updateBg(t) {
+  let iris = false, stripe = false;
+  TR.forEach((r, i) => {
+    const b = BG[r.k], on = t >= r.t && t < r.end && !(t >= T.montage && t < T.end);
+    show(b.root, on);
+    if (!on) return;
+    b.update(t - r.t);
+    let clip = 'none', tr = 'none';
+    const next = TR[i + 1];
+    if (r.type === 'iris' && t < r.t + r.d) {
+      const p = E.io(seg(t, r.t, r.d) * 0.86 + 0.14 * seg(t, r.t, r.d)), R = p * 2150, [x, y] = r.c0;
+      clip = `circle(${px(R)} at ${px(x)} ${px(y)})`; iris = true;
+      irisC.forEach((c, j) => { const w = (j ? 60 : 110) * Math.min(1, R / 260); c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', Math.max(0, R + (j ? w / 2 + 90 : w / 2))); c.setAttribute('stroke', r.ring[j]); c.setAttribute('stroke-width', Math.max(0.01, w)); c.setAttribute('opacity', j ? 0.55 : 1); });
+    }
+    if (r.type === 'stripe' && t < r.t + r.d) {
+      let p = E.io(seg(t, r.t, r.d)); if (r.rev) p = 1 - p;
+      const xc = lerp(-SLOPE * 960 - 420, W + SLOPE * 960 + 60, p), o = SLOPE * 960; stripe = true;
+      const e = r.rev ? xc + 300 : xc;
+      clip = r.rev ? `polygon(${px(e + o)} -10px, 3000px -10px, 3000px ${H + 10}px, ${px(e - o)} ${H + 10}px)` : `polygon(-2000px -10px, ${px(e + o)} -10px, ${px(e - o)} ${H + 10}px, -2000px ${H + 10}px)`;
+      const w = r.rev ? [[260, 300, '#fff'], [90, 262, r.c], [50, 92, '#fff'], [0, 30, r.c]] : [[0, 40, '#fff'], [38, 210, r.c], [208, 250, '#fff'], [270, 300, r.c]];
+      w.forEach((q, j) => { wp[j].setAttribute('points', band(xc, q[0], q[1])); wp[j].setAttribute('fill', q[2]); });
+    }
+    if (r.type === 'pushL' && t < r.t + r.d) tr = `translateX(${px((1 - E.io(seg(t, r.t, r.d))) * W)})`;
+    if (r.type === 'pushU' && t < r.t + r.d) tr = `translateY(${px((1 - E.io(seg(t, r.t, r.d))) * H)})`;
+    if (next && t >= next.t && next.type === 'pushL') tr = `translateX(${px(-E.io(seg(t, next.t, next.d)) * W)})`;
+    if (next && t >= next.t && next.type === 'pushU') tr = `translateY(${px(-E.io(seg(t, next.t, next.d)) * H)})`;
+    if (r.type === 'portal') show(b.root, t >= 26.0);
+    b.root.style.clipPath = clip; b.root.style.transform = tr;
+  });
+  show(irisSvg, iris); show(wipeL, stripe);
+  // 穿越圆环
+  const on = t >= 25.45 && t < 26.3; show(portal, on);
+  if (on) {
+    const p = livePose(Math.min(t, 26.015)), [x, y] = project(660, 1013, p);
+    portal.style.clipPath = t < 26.02 ? `circle(${px(378 * K * p.s * E.out(seg(t, 25.45, 0.5)))} at ${px(x)} ${px(y)})` : 'none';
+    portal.style.opacity = String(1 - seg(t, 26.02, 0.22));
+  }
+  // 分场景附加动画
+  const cx = 540 + (cutX(t) - 0.5) * PW * 0.87; const k = 0.16 * 960;
+  themeHalf.style.clipPath = `polygon(${px((cutX(t) > 1.2 ? 1500 : cutX(t) < -0.2 ? -400 : cx) + k)} 0, 1500px 0, 1500px ${H}px, ${px((cutX(t) > 1.2 ? 1500 : cutX(t) < -0.2 ? -400 : cx) - k)} ${H}px)`;
+  focusRings.forEach((r, i) => { const q = ((t - 22) / 4 + i / 4) % 1; r.style.transform = `scale(${(0.75 + (q < 0 ? 0 : q) * 1.5).toFixed(3)})`; r.style.opacity = String(Math.max(0, Math.sin(Math.PI * q)) * 0.55); });
+  motes.forEach(m => { m.e.style.transform = `translateY(${px(1960 - ((t * m.s + m.o) % 2020))})`; });
 }
 
+// ---------- 标题 ----------
+const heads = [
+  makeHead({ t0: 6.35, t1: 9.85, sub: '打开就知道', main: '下节课在哪上', ink: '#241A66', hl: '#C3AEFF' }),
+  makeHead({ t0: 10.2, t1: 13.8, sub: '不用挑日期', main: '一句话记待办', ink: '#06305E', hl: '#FFE27A' }),
+  makeHead({ t0: 14.25, t1: 17.8, sub: '交给 AI 助手', main: '复习时间帮你排', ink: '#063C4A', hl: '#7FE9E4' }),
+  makeHead({ t0: 18.25, t1: 21.8, y: 1486, sub: '课程和待办', main: '一周日程全看清', ink: '#5A2A05', hl: '#FFB765' }),
+  makeHead({ t0: 22.4, t1: 25.6, y: 110, sub: '选一件事', main: '专心做完', ink: '#fff', subColor: '#9EF3CF', dark: true, size: 150 }),
+  makeHead({ t0: 26.35, t1: 28.8, sub: '重要日子提前看', main: '考试还有几天', ink: '#0A2A66', hl: '#FFE27A' }),
+  makeHead({ t0: 29.2, t1: 31.8, y: 1486, sub: '今天做了什么', main: '回看一目了然', ink: '#6A1233', hl: '#FF9FB8' }),
+  makeHead({ t0: 32.4, t1: 35.8, sub: '找地点 查服务', main: '校园生活随手查', ink: '#0B3B2E', hl: '#86E5A8' }),
+  makeHead({ t0: 36.25, t1: 39.9, y: 96, sub: '清透蓝和纸页绿', main: '两套配色随心换', ink: '#15305E', hl: '#fff' }),
+  makeHead({ t0: 40.3, t1: 44.3, sub: '手机电脑都能用', main: '换个设备接着看', ink: '#1B1F66', hl: '#B9BEFF' }),
+];
+
+// ---------- 配件 ----------
+addObj(frontL, IMG.book, 150, 1640, 400, -14, 7.5, 9.7, { fx: -300 });
+addObj(frontL, IMG.papers, 930, 1700, 380, 8, 8.0, 9.7, { fx: 300 });
+addSparks(6.3, 9.8, [[970, 560, 88], [96, 700, 62], [1010, 1180, 54], [60, 1240, 44]]);
+addSparks(10.2, 13.7, [[90, 600, 80], [1000, 560, 58], [60, 1330, 50]]);
+addChip('<b style="color:#2F8BFF">时间</b>明天 15:00', 64, 1440, 12.15, 13.05, { fontSize: '46px' }, { rot: -4 });
+addChip('<b style="color:#2F8BFF">事项</b>去图书馆还书', 540, 1570, 12.4, 13.05, { fontSize: '46px' }, { rot: 3, fx: 200 });
+addSparks(14.3, 17.6, [[110, 600, 82], [990, 640, 56], [1010, 1200, 72], [60, 1560, 52]]);
+addObj(frontL, IMG.clip, 160, 1300, 320, -12, 18.8, 20.3, { fx: -300 });
+addSparks(18.3, 21.6, [[980, 1300, 84], [90, 1000, 54], [1010, 900, 46], [100, 1800, 60]]);
+addSparks(26.4, 28.7, [[980, 560, 80], [90, 640, 56], [60, 1680, 60]]);
+addObj(frontL, IMG.open, 880, 1330, 380, 8, 30.0, 31.7, { fx: 300 });
+addSparks(29.2, 31.7, [[90, 1330, 84], [1000, 900, 50], [990, 1800, 60]]);
+addObj(frontL, IMG.map, 850, 1650, 460, 8, 33.4, 35.7, { fx: 260 });
+addSparks(32.4, 35.7, [[960, 600, 80], [100, 690, 54], [90, 1560, 66]]);
+addSparks(36.3, 39.8, [[96, 520, 66], [990, 640, 80], [70, 1500, 54], [1010, 1500, 48]]);
+addSparks(40.4, 43.9, [[990, 540, 70], [80, 600, 52]]);
+
+addChip('清透蓝', 26, 640, 36.7, 39.7, { fontSize: '54px', color: '#fff', background: '#1F6FEB', padding: '16px 40px' }, { rot: -7 });
+addChip('纸页绿', 826, 1560, 37.35, 39.7, { fontSize: '54px', color: '#fff', background: '#2F7A4A', padding: '16px 40px' }, { rot: 7, fx: 200 });
+// 定位针
+const pin = el('div', frontL, { transformOrigin: '50% 100%' }, 'a', `<svg viewBox="0 0 200 260" width="100%" height="100%"><defs><radialGradient id="pg" cx=".36" cy=".3" r=".8"><stop offset="0" stop-color="#FF9A86"/><stop offset=".45" stop-color="#F2553D"/><stop offset="1" stop-color="#B5301C"/></radialGradient></defs><path d="M100 252 C80 214 22 160 22 100 A78 78 0 1 1 178 100 C178 160 120 214 100 252Z" fill="url(#pg)"/><circle cx="100" cy="98" r="33" fill="#fff"/><ellipse cx="68" cy="58" rx="22" ry="12" fill="#fff" opacity=".7" transform="rotate(-32 68 58)"/></svg>`);
+place(pin, 774, 1390, 150, 195);
+props.push({ t0: 33.75, t1: 35.7, e: pin, run(t) { const p = seg(t, 33.75, 0.25), b = seg(t, 34.0, 0.5), c = E.in(seg(t, 35.4, 0.3)); const sq = 1 - Math.exp(-5 * b) * Math.sin(b * 16) * 0.3 * (b > 0 ? 1 : 0); pin.style.transform = `translate(${px(Math.sin(t * 1.3 + 850) * 8 + c * 300)},${px(-900 * (1 - E.in(p)) + Math.cos(t * 1.6 + 1650) * 14 + c * 300)}) scale(${(2 - sq).toFixed(3)},${sq.toFixed(3)})`; pin.style.opacity = String(1 - c); } });
+addBurst(frontL, 849, 1585, 34.0, '#F2553D', 210, 10);
+
+// ---------- 跨端：笔记本 ----------
+const lap = el('div', midL, { perspective: '2400px', perspectiveOrigin: '50% 40%' }, 'full');
+const lapIn = el('div', lap, { transformOrigin: '50% 100%' }, 'a p3d'); place(lapIn, 60, 590, 960, 640);
+const lid = el('div', lapIn, { borderRadius: '30px', background: 'linear-gradient(160deg,#464a54,#15161b 40%,#24262c)', transformOrigin: '50% 100%', boxShadow: '0 40px 90px rgba(30,40,90,.3)' }, 'a'); place(lid, 0, 0, 960, 602);
+const lscr = el('div', lid, { background: `url(${IMG.desktop}) 0 0/100% 100%`, borderRadius: '12px', overflow: 'hidden' }, 'a'); place(lscr, 20, 20, 920, 557);
+const lglare = el('div', lscr, { background: 'linear-gradient(112deg,rgba(255,255,255,0) 40%,rgba(255,255,255,.4) 48%,rgba(255,255,255,0) 58%)' }, 'a'); place(lglare, -920, 0, 2760, 557);
+const base = el('div', lapIn, { background: 'linear-gradient(180deg,#F1F3F8,#AEB5C3)', borderRadius: '6px 6px 44px 44px', boxShadow: '0 26px 50px rgba(30,40,90,.3)' }, 'a'); place(base, -52, 600, 1064, 36);
+const syncRings = Array.from({ length: 3 }, () => place(el('div', midL, { borderRadius: '50%', border: '10px solid #5B6BFF' }, 'a'), 440, 1010, 720, 720));
+const PLAT = [['鸿蒙', 40.9], ['安卓', 41.15], ['iOS', 41.4], ['Windows', 41.65]];
+PLAT.forEach((p, i) => addChip(CHECK('#0B8468', 48) + p[0], 84, 1330 + i * 126, p[1] + 0.6, 45, { fontSize: '56px', padding: '14px 48px 16px 28px' }));
+
+// ---------- 开场 ----------
+const hook = el('div', frontL, { zIndex: 5 }, 'layer');
+const HW = [['课表', '#6B4DFF', '#fff', IMG.clip, -10], ['作业', '#FF7A2E', '#fff', IMG.book, 10], ['复习', '#12A5B8', '#fff', IMG.open, -8], ['考试', '#F0356A', '#fff', IMG.papers, 9]];
+const words = HW.map((w, i) => {
+  const r = el('div', hook, { background: w[1] }, 'layer');
+  const rays = el('div', r, { background: `repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,255,255,.13) 0deg 9deg,rgba(255,255,255,0) 9deg 18deg)` }, 'a'); place(rays, -700, -300, 2480, 2480);
+  const o = el('div', r, { backgroundImage: `url(${w[3]})` }, 'obj'); place(o, 190, 960, 700, 700);
+  const tx = el('div', r, { top: '400px', fontSize: '470px', lineHeight: 1.1, color: w[2], letterSpacing: '-6px', textShadow: '0 22px 0 rgba(0,0,0,.18)' }, 'line', w[0]);
+  return { r, o, tx, rays, rot: w[4] };
+});
+const ask = el('div', hook, { background: 'radial-gradient(circle at 50% 45%,#F1FFC4,#C9F55A 60%,#A6E23A)' }, 'layer');
+const askRays = el('div', ask, { background: `repeating-conic-gradient(from 0deg at 50% 50%,rgba(255,255,255,.32) 0deg 8deg,rgba(255,255,255,0) 8deg 16deg)` }, 'a'); place(askRays, -700, -500, 2480, 2480);
+const askObjs = [[IMG.clip, 210, 420, 400, -16], [IMG.book, 880, 460, 430, 14], [IMG.papers, 190, 1500, 440, 10], [IMG.open, 850, 1520, 480, -10]].map(o => { const e = el('div', ask, { backgroundImage: `url(${o[0]})` }, 'obj'); place(e, o[1] - o[3] / 2, o[2] - o[3] / 2, o[3], o[3]); return { e, x: o[1], y: o[2], rot: o[4] }; });
+const askTags = HW.map((w, i) => { const e = el('div', ask, { background: w[1], color: '#fff', fontWeight: 900, fontSize: '70px', borderRadius: '24px', padding: '6px 34px 12px', boxShadow: '0 14px 0 rgba(0,0,0,.14)' }, 'a', w[0]); const p = [[110, 690], [780, 700], [120, 1180], [770, 1190]][i]; place(e, p[0], p[1]); return { e, x: p[0] + 105, y: p[1] + 55, r: [-9, 8, 7, -8][i] }; });
+const askBox = el('div', ask, { background: '#0B3B2E', color: '#D8FF7E', fontWeight: 900, fontSize: '158px', lineHeight: 1.2, borderRadius: '44px', padding: '10px 0 24px', width: '1000px', textAlign: 'center', boxShadow: '0 24px 0 rgba(0,0,0,.18),0 50px 90px rgba(10,60,40,.35)' }, 'a', '时间怎么排？'); place(askBox, 40, 838);
+const dark = el('div', hook, { background: '#052A21' }, 'layer');
+function updateHook(t) {
+  show(hook, t < 4); if (t >= 4) return;
+  words.forEach((w, i) => {
+    const s = i * 0.5, on = t >= s && t < s + 0.5; show(w.r, on); if (!on) return;
+    const lt = t - s, p = i ? E.expo(seg(lt, 0, 0.26)) : 0.9 + 0.1 * E.out(seg(lt, 0, 0.26));
+    w.tx.style.transform = `scale(${(lerp(1.75, 1, p) + lt * 0.08).toFixed(4)}) rotate(${(lerp(-w.rot * 1.4, -w.rot * 0.35, p)).toFixed(2)}deg)`;
+    w.o.style.transform = `translateY(${px((1 - p) * 620 - lt * 50)}) rotate(${(w.rot + (1 - p) * 50 + lt * 14).toFixed(2)}deg) scale(${lerp(0.7, 1.05, p).toFixed(3)})`;
+    w.rays.style.transform = `rotate(${(lt * 40).toFixed(2)}deg)`;
+  });
+  show(ask, t >= 2);
+  if (t >= 2) {
+    const lt = t - 2, k = E.in(seg(t, 3.42, 0.5)), jit = lt < 1.42 ? 1 : 0;
+    askRays.style.transform = `rotate(${(lt * 26 + k * 120).toFixed(2)}deg)`;
+    const suck = (x, y, i) => `translate(${px((540 - x) * k)},${px((940 - y) * k)}) rotate(${(k * (i % 2 ? 260 : -260)).toFixed(1)}deg) scale(${(1 - k * 0.97).toFixed(3)})`;
+    const pb = E.expo(seg(lt, 0, 0.3));
+    askBox.style.transform = `translate(0,${px(0)}) rotate(${(lerp(6, -2.4, pb) + Math.sin(lt * 3) * 0.7).toFixed(2)}deg) scale(${(lerp(2.3, 1, pb) * (1 + Math.max(0, Math.sin(lt * Math.PI * 4)) * 0.02 * jit) * (1 - k * 0.97)).toFixed(4)})`;
+    askBox.style.opacity = String(clamp(lt * 14));
+    askObjs.forEach((o, i) => { const p = E.spring(seg(lt, 0.1 + i * 0.07, 0.8)); o.e.style.transform = `${suck(o.x, o.y, i)} translate(${px((o.x - 540) * (1 - p) * 1.6 + Math.sin(lt * 5 + i * 2) * 10)},${px((o.y - 960) * (1 - p) * 1.2 + Math.cos(lt * 4 + i) * 16)}) rotate(${(o.rot + Math.sin(lt * 4 + i) * 6).toFixed(2)}deg)`; });
+    askTags.forEach((o, i) => { const p = E.spring(seg(lt, 0.5 + i * 0.125, 0.6)); o.e.style.transform = `${suck(o.x, o.y, i + 1)} translateY(${px(Math.sin(lt * 6 + i * 1.7) * 10)}) rotate(${(o.r + Math.sin(lt * 7 + i) * 3).toFixed(2)}deg) scale(${p.toFixed(3)})`; o.e.style.opacity = String(clamp(p * 4)); });
+  }
+  const dk = E.in(seg(t, 3.5, 0.5)); show(dark, t >= 3.5); dark.style.clipPath = `polygon(evenodd, 0 0, 1080px 0, 1080px 1920px, 0 1920px, 0 0)`; dark.style.opacity = String(dk);
+}
+
+// ---------- 品牌亮相：图标 → 手机背面 ----------
+const brand = el('div', frontL, {}, 'full');
+const glow = el('div', brand, { background: 'radial-gradient(closest-side,rgba(90,255,195,.5),rgba(90,255,195,0))' }, 'a'); place(glow, -160, 40, 1400, 1400);
+const icon = el('div', brand, { background: BRAND_BG, boxShadow: '0 40px 90px rgba(0,0,0,.45), inset 0 3px 0 rgba(255,255,255,.35)', overflow: 'hidden' }, 'a');
+const iconBars = BARS.map(() => el('div', icon, { background: '#fff', borderRadius: '99px' }, 'a'));
+const bName = charRow(brand, '行简 CampusFlow', { y: 1010, size: 112, color: '#fff' });
+const bSlogan = charRow(brand, '你的跨端 AI 校园助手', { y: 1170, size: 60, ls: 5, color: '#9EF3CF' });
+addBurst(brand, 540, 740, 4.0, '#8CFFD2', 900, 24);
+function updateBrand(t) {
+  const on = t >= 4 && t < 5.82; show(brand, on); if (!on) return;
+  const p = E.spring(seg(t, 4.0, 0.8)), m = E.io(seg(t, 5.36, 0.44));
+  const w0 = 380 * lerp(0.2, 1, p), w = lerp(w0, (PW - 6) * 0.72, m), h = lerp(w0, (PH - 6) * 0.72, m), cy = lerp(740, 940, m), r = lerp(w0 * 0.28, (RAD - 3) * 0.72, m);
+  place(icon, 540 - w / 2, cy - h / 2, w, h); icon.style.borderRadius = px(r); icon.style.transform = `rotate(${((1 - p) * -40).toFixed(2)}deg)`;
+  const L = lerp(w0, 380 * 0.72, m), g = L / 1024;
+  BARS.forEach((b, i) => { const q = E.spring(seg(t, 4.12 + i * 0.11, 0.7)), hh = Math.max(134.4, b[2] * q) * g; place(iconBars[i], w / 2 - L / 2 + b[0] * g, h / 2 - L / 2 + b[1] * g + (i === 2 ? b[2] * g - hh : 0), 134.4 * g, hh); iconBars[i].style.opacity = String(clamp(q * 5)); });
+  glow.style.transform = `scale(${(0.6 + 0.4 * p + Math.sin(t * 6) * 0.03).toFixed(3)})`; glow.style.opacity = String(1 - m);
+  [[bName, 4.3, 0.028], [bSlogan, 4.6, 0.02]].forEach(([row, at, st]) => { for (let i = 0; i < row.n; i++) { const d = seg(t, at + i * st, 0.5), a = E.back(d, 1.9), q = E.in(seg(t, 5.26 + i * 0.008, 0.22)); row.set(i, `translateY(${px((1 - a) * 90 + q * 110)}) scale(${lerp(0.5, 1, a).toFixed(3)})`, String(clamp(d * 4) * (1 - q))); } });
+}
+
+// ---------- 快切 ----------
+const MT = [['今日', IMG.today, 1184, '#6B4DFF'], ['助手', IMG.assistant, 1000, '#12A5B8'], ['计划', IMG.plan, 900, '#FF7A2E'], ['记事', IMG.capture2, 1200, '#2F8BFF'], ['专注', IMG.focus, 1013, '#0B8468'], ['倒数', IMG.countdown, 900, '#3D6BFF'], ['回看', IMG.review, 1050, '#F0356A'], ['校园', IMG.campus, 900, '#19A15F']];
+const mont = el('div', frontL, { zIndex: 6 }, 'layer');
+const cuts = MT.map((m, i) => {
+  const r = el('div', mont, { background: m[3] }, 'layer');
+  const w = 1000, c = el('div', r, { background: `url(${m[1]}) 0 ${px(-(m[2] * w / 1320 - 700))}/${w}px auto no-repeat`, borderRadius: '70px', boxShadow: '0 60px 120px rgba(0,0,0,.4)' }, 'a'); place(c, 40, 330, w, 1500);
+  const tx = el('div', r, {}, 'full'), yy = i % 2 ? '1330px' : '70px', st = { top: yy, fontSize: '430px', lineHeight: 1.15, letterSpacing: '-4px' };
+  el('div', tx, { ...st, color: m[3], WebkitTextStroke: '76px ' + m[3], strokeLinejoin: 'round' }, 'line', m[0]); el('div', tx, { ...st, color: '#fff', textShadow: '0 14px 0 rgba(0,0,0,.22)' }, 'line', m[0]);
+  tx.style.transformOrigin = i % 2 ? '540px 1570px' : '540px 310px';
+  return { r, c, tx };
+});
+function updateMont(t) {
+  const on = t >= 44 && t < 46; show(mont, on); if (!on) return;
+  const i = Math.min(7, Math.floor((t - 44) / 0.25)), lt = t - 44 - i * 0.25;
+  cuts.forEach((c, j) => show(c.r, j === i));
+  const c = cuts[i], p = E.expo(seg(lt, 0, 0.2)), d = i % 2 ? 1 : -1;
+  c.c.style.transform = `translate(${px(d * (1 - p) * 420)},0) rotate(${(d * lerp(14, 5, p)).toFixed(2)}deg) scale(${(1.02 + lt * 0.35).toFixed(4)})`;
+  c.tx.style.transform = `translateX(${px(-d * (1 - p) * 500)}) rotate(${(-d * 4).toFixed(1)}deg) scale(${(1 + lt * 0.2).toFixed(3)})`;
+}
+
+// ---------- 结尾 ----------
+const fin = el('div', frontL, { zIndex: 1 }, 'full');
+const fanL = el('div', fin, { perspective: '2600px', perspectiveOrigin: '50% 40%' }, 'full');
+const FAN = [[IMG.countdown, -470, 1640, -20, 0.54, 0.5], [IMG.review, 470, 1640, 20, 0.54, 0.6], [IMG.plan, -250, 1540, -10, 0.64, 0.3], [IMG.campus, 250, 1540, 10, 0.64, 0.4], [IMG.today, 0, 1480, 0, 0.76, 0.08]].map((f, i) => {
+  const b = el('div', fanL, {}, 'full p3d'); b.style.zIndex = String(i); const ph = makePhone(b); ph.shadow.style.display = 'none';
+  const s = el('div', ph.screen, { background: `url(${f[0]}) 0 0/100% auto no-repeat` }, 'a'); place(s, 0, 0, SW, SH); ph.time.textContent = f[0].includes('hm-') ? '14:10' : '20:44';
+  return { ph, x: f[1], y: f[2], rz: f[3], s: f[4], d: f[5] };
+});
+const fIcon = el('div', fin, { background: BRAND_BG, borderRadius: '72px', boxShadow: '0 20px 0 #065B46,0 50px 90px rgba(5,80,60,.4), inset 0 3px 0 rgba(255,255,255,.35)' }, 'a'); place(fIcon, 410, 150, 260, 260);
+const fBars = BARS.map(() => el('div', fIcon, { background: '#fff', borderRadius: '99px' }, 'a'));
+const fName = charRow(fin, '行简 CampusFlow', { y: 462, size: 116, color: '#0B3B2E', stroke: 18 });
+const fShine = el('div', fin, { top: '462px', fontSize: '116px', lineHeight: 1.2, color: 'transparent', WebkitBackgroundClip: 'text', backgroundClip: 'text', backgroundImage: 'linear-gradient(110deg,rgba(255,255,255,0) 42%,rgba(140,255,205,.95) 50%,rgba(255,255,255,0) 58%)', backgroundSize: '2400px 100%', backgroundRepeat: 'no-repeat' }, 'line', '行简 CampusFlow');
+const fHl = el('div', fin, { background: '#FFE27A', borderRadius: '14px', transformOrigin: '0 50%' }, 'a'); place(fHl, 176, 690, 728, 34);
+const fSlogan = charRow(fin, '你的跨端 AI 校园助手', { y: 636, size: 68, ls: 4, color: '#0B3B2E', stroke: 12 });
+const fPlat = el('div', fin, { top: '760px', fontSize: '40px', fontWeight: 700, color: '#0B6B53', gap: '26px' }, 'line', ['鸿蒙', '安卓', 'iOS', 'Windows'].map(x => `<span style="display:inline-block;background:rgba(255,255,255,.85);border-radius:99px;padding:6px 30px 9px">${x}</span>`).join(''));
+const fPl = [...fPlat.children];
+addBurst(fin, 540, 280, 46.0, '#0B8468', 900, 24);
+addSparks(46.4, 60, [[330, 190, 84], [770, 160, 100], [820, 420, 56], [240, 420, 50], [960, 900, 64], [100, 930, 56]]);
+function updateEnd(t) {
+  show(fin, t >= 46); if (t < 46) return;
+  const lt = t - 46, p = E.spring(seg(lt, 0, 0.9));
+  fIcon.style.transform = `translateY(${px((1 - p) * -420 + Math.sin(lt * 2) * 7)}) rotate(${((1 - p) * -30).toFixed(2)}deg) scale(${lerp(0.5, 1, p).toFixed(3)})`;
+  BARS.forEach((b, i) => { const q = E.spring(seg(lt, 0.15 + i * 0.1, 0.7)), g = 260 / 1024, hh = Math.max(134.4, b[2] * q) * g; place(fBars[i], b[0] * g, b[1] * g + (i === 2 ? b[2] * g - hh : 0), 134.4 * g, hh); });
+  [[fName, 0.35, 0.03], [fSlogan, 0.9, 0.025]].forEach(([row, at, st]) => { for (let i = 0; i < row.n; i++) { const d = seg(lt, at + i * st, 0.55), a = E.back(d, 2); row.set(i, `translateY(${px((1 - a) * 100)}) rotate(${((1 - a) * (i % 2 ? 14 : -14)).toFixed(1)}deg) scale(${lerp(0.4, 1, a).toFixed(3)})`, String(clamp(d * 5))); } });
+  const sw = Math.max(seg(lt, 2.0, 0.9) % 1, seg(lt, 4.0, 0.9) % 1); show(fShine, sw > 0); fShine.style.backgroundPosition = `${px(lerp(-1700, 500, sw))} 0`;
+  fHl.style.transform = `skewX(-12deg) scaleX(${E.expo(seg(lt, 1.5, 0.5)).toFixed(4)})`;
+  fPl.forEach((e, i) => { const a = E.back(seg(lt, 1.75 + i * 0.125, 0.4), 2.4); e.style.transform = `scale(${a.toFixed(3)})`; });
+  FAN.forEach((f, i) => { const a = E.spring(seg(lt, f.d, 1.0)), z = 1 + E.soft(seg(lt, 0.8, 5.2)) * 0.05; f.ph.pose({ x: 540 + f.x * a, y: lerp(3000, f.y, a) + Math.sin(lt * 1.5 + i) * 8, s: f.s * z, rx: 4, ry: (1 - a) * 160 - f.x * 0.018 + Math.sin(lt * 1.3 + i * 0.5) * (i === 4 ? 9 : 4), rz: f.rz * a }); });
+}
+
+// ---------- 端标识：说明当前画面来自哪个客户端 ----------
+const tag = el('div', topL, { fontSize: '27px', fontWeight: 700, color: '#fff', background: 'rgba(10,20,40,.5)', borderRadius: '99px', padding: '7px 24px 10px', letterSpacing: '1px' }, 'a'); place(tag, 36, 1846);
+const TAGS = [[6.6, 9.7, '鸿蒙端画面'], [10.2, 13.6, 'iOS 端画面'], [14.4, 17.6, '鸿蒙端画面'], [18.4, 21.5, '鸿蒙端画面'], [22.4, 25.4, 'iOS 端画面'], [26.6, 28.6, 'iOS 端画面'], [29.3, 31.6, 'iOS 端画面'], [32.5, 35.6, '鸿蒙端画面'], [36.4, 39.6, 'iOS 端画面']];
+const flash = el('div', topL, { background: '#fff' }, 'full');
+
+// 重击：[时刻, 幅度]，用于镜头抖动
+const HITS = [[0.5, 12], [1, 12], [1.5, 12], [2, 26], [4, 34], [6.75, 6], [34.0, 9], [46, 30]];
 function render(t) {
   t = clamp(t, 0, DURATION - 1e-6);
-  let wipeOn = false;
-  scenes.forEach((sc, i) => {
-    const ws = sc.t0 - WIPE_LEAD; // 本场景开始被揭开的时刻
-    const next = scenes[i + 1];
-    const visEnd = next ? next.t0 - WIPE_LEAD + WIPE_LEN : DURATION + 1;
-    const visible = (i === 0 ? t >= 0 : t >= ws) && t < visEnd;
-    sc.root.style.visibility = visible ? 'visible' : 'hidden';
-    if (!visible) return;
-    if (i > 0 && t < ws + WIPE_LEN) {
-      const p = eInOut(seg(t, ws, WIPE_LEN));
-      const xc = lerp(-SLOPE * 960 - 40, W + SLOPE * 960 + 260, p);
-      const xt = xc + SLOPE * 960, xb = xc - SLOPE * 960;
-      sc.root.style.clipPath = `polygon(-10px -10px, ${xt}px -10px, ${xb}px ${H + 10}px, -10px ${H + 10}px)`;
-      wp[0].setAttribute('points', band(xc, 0, 26));
-      wp[1].setAttribute('points', band(xc, 26, 150)); wp[1].setAttribute('fill', sc.accent);
-      wp[2].setAttribute('points', band(xc, 150, 176));
-      wp[3].setAttribute('points', band(xc, 176, 236)); wp[3].setAttribute('fill', sc.accent);
-      wipeOn = true;
-    } else {
-      sc.root.style.clipPath = 'none';
-    }
-    sc.update(t - sc.t0 + sc.lead);
-  });
-  wipe.style.visibility = wipeOn ? 'visible' : 'hidden';
+  updateBg(t);
+  const on = t >= 5.8 && t < T.montage; show(phoneL, on);
+  if (on) {
+    phone.pose(livePose(t));
+    phone.shadow.style.opacity = t > 25.3 && t < 26.05 ? '0' : String(0.9);
+    screens.forEach(s => { const v = t >= s.t0 && t < s.t1; s.root.style.zIndex = v ? '2' : '0'; if (v) { if (s.fn) s.fn(t); phone.time.textContent = typeof s.clock === 'function' ? s.clock(t) : s.clock; } });
+    pops.forEach(p => p.run(t)); taps.forEach(f => f(t));
+    const a = E.back(seg(t, 15.35, 0.3), 2.4), b = seg(t, 15.92, 0.12); show(dots, t > 15.35 && t < 16.05);
+    dots.style.transform = `translateZ(90px) scale(${(a * (1 - b)).toFixed(3)})`;
+    dotEls.forEach((d, i) => { const q = Math.max(0, Math.sin((t - 15.35) * 13 - i * 0.9)); d.style.transform = `translateY(${px(-q * 16)})`; d.style.opacity = String(0.4 + 0.6 * q); });
+  }
+  heads.forEach(h => { const v = t >= h.t0 && t < h.t1 + 0.1; show(h.root, v); h.root.style.display = v ? 'block' : 'none'; if (v) h.update(t); });
+  props.forEach(p => { const v = t >= p.t0 && t < p.t1; show(p.e, v); if (v) p.run(t); });
+  updateHook(t); updateBrand(t); updateMont(t); updateEnd(t);
+  // 笔记本
+  const lon = t >= 39.9 && t < 44; show(lap, lon); syncRings.forEach(d => show(d, lon && t > 41 && t < 44));
+  if (lon) {
+    const p = E.spring(seg(t, 40.1, 0.9)), o = E.out(seg(t, 40.25, 0.7));
+    lapIn.style.transform = `translateY(${px((1 - p) * 1100 + Math.sin(t * 1.5) * 6)}) scale(${(1 + seg(t, 40.5, 3.5) * 0.03).toFixed(4)})`;
+    lid.style.transform = `rotateX(${lerp(-82, 4, o).toFixed(2)}deg)`;
+    lglare.style.transform = `translateX(${px(lerp(-900, 1100, seg(t, 40.7, 1.1)))})`;
+    syncRings.forEach((d, i) => { const u = ((t - 41) - i / 3); const q = u < 0 ? 0 : u % 1; d.style.transform = `scale(${lerp(0.5, 1.9, E.out(q)).toFixed(3)})`; d.style.opacity = String(u < 0 ? 0 : 0.6 * (1 - q)); });
+  }
+  const tg = TAGS.find(g => t >= g[0] && t < g[1]); show(tag, !!tg);
+  if (tg) { tag.textContent = tg[2]; tag.style.opacity = String(Math.min(seg(t, tg[0], 0.25), seg(tg[1], t, 0.2))); }
+  let sx = 0, sy = 0, sr = 0, pu = 0;
+  HITS.forEach(([h, a], i) => { const u = t - h; if (u >= 0 && u < 0.6) { const d = a * Math.exp(-u * 9); sx += Math.sin(u * 78 + i) * d; sy += Math.cos(u * 91 + i) * d; sr += Math.sin(u * 60) * d * 0.03; pu += d * 0.0012; } });
+  if ((t >= 6.5 && t < 21.6) || (t >= 27 && t < 44) || (t >= 47 && t < 50)) pu += 0.0055 * Math.exp(-((t * 2) % 1) * 5);
+  world.style.transform = `translate(${px(sx)},${px(sy)}) rotate(${sr.toFixed(3)}deg) scale(${(1 + pu + Math.min(0.05, Math.hypot(sx, sy) * 0.0022)).toFixed(4)})`;
+  const f = Math.max(t >= 4 ? 1 - seg(t, 4, 0.28) : 0, t >= 46 ? 1 - seg(t, 46, 0.3) : 0, t >= 2 && t < 2.2 ? 0.8 * (1 - seg(t, 2, 0.14)) : 0) ;
+  show(flash, f > 0); flash.style.opacity = String(f * 0.92);
 }
 
-window.PROMO = { W, H, FPS, DURATION, T };
+// 需要动态模糊的快速运动区间（render.mjs 在这些区间内多次采样取平均）
+const BLUR = [[0.5, 0.72], [1, 1.22], [1.5, 1.72], [2, 2.3], [3.45, 4.0], [5.36, 6.6], [8.45, 8.95], [9.78, 10.4], [10.55, 10.95], [11.9, 12.25], [20.05, 20.45], [13.65, 14.5], [17.62, 18.5], [21.6, 22.4], [25.5, 26.7], [28.6, 29.4], [31.6, 32.6], [35.6, 36.4], [37.0, 37.62], [38.0, 38.62], [38.75, 39.1], [39.6, 40.7], [44, 46], [46.5, 47.8]];
+window.PROMO = { W, H, FPS, DURATION, T, BLUR };
 window.render = render;
 window.promoReady = Promise.all([
-  document.fonts.ready,
-  ...Object.values(IMG).map(src => new Promise(res => { const im = new Image(); im.onload = im.onerror = res; im.src = src; })),
+  Promise.all(['900', '700'].map(w => document.fonts.load(`${w} 80px SHS`, '行简'))).catch(() => {}),
+  ...Object.values(IMG).map(src => new Promise(res => { const im = new Image(); im.onload = () => (im.decode ? im.decode().then(res, res) : res()); im.onerror = () => { console.error('missing', src); res(); }; im.src = src; })),
 ]);
-
-// 普通打开时循环预览（render.mjs 会加 ?capture 关闭预览）
 if (!location.search.includes('capture')) {
-  const fit = () => { const s = Math.min(innerWidth / W, innerHeight / H); stage.style.transform = `scale(${s})`; };
+  const fit = () => { stage.style.transform = `scale(${Math.min(innerWidth / W, innerHeight / H)})`; };
   fit(); addEventListener('resize', fit);
   const m = location.search.match(/t=([\d.]+)/);
-  if (m) { window.promoReady.then(() => render(parseFloat(m[1]))); }
-  else {
-    let t0 = null;
-    const loop = ts => { if (t0 == null) t0 = ts; render(((ts - t0) / 1000) % DURATION); requestAnimationFrame(loop); };
-    window.promoReady.then(() => requestAnimationFrame(loop));
-  }
+  window.promoReady.then(() => {
+    if (m) return render(parseFloat(m[1]));
+    let t0 = null; const loop = ts => { if (t0 == null) t0 = ts; render(((ts - t0) / 1000) % DURATION); requestAnimationFrame(loop); }; requestAnimationFrame(loop);
+  });
 }
 })();
 </script>
