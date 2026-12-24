@@ -1,6 +1,6 @@
 const repo = 'https://github.com/lengyu888/CampusFlow'
 const videoRelease = repo + '/releases/download/v3.2.0'
-const windowsVersion = '3.2.2'
+const windowsVersion = '3.2.3'
 const zip = `${repo}/releases/download/v${windowsVersion}/CampusFlow-Windows-x64-V${windowsVersion}.zip`
 const mobile = repo + '/blob/main/arkui-x-client/README.md'
 const desktop = repo + '/blob/main/desktop-client/README.md'
@@ -185,7 +185,7 @@ function features() {
     <h2>还有这些校园日常。</h2>
     <div class="tiles">
       ${feature('智能课表','导入课表订阅或手动录入课程，在「今日」查看下一节课的时间和地点。',`<div class="calendar"><span>周一<br>14</span><span>周二<br>15</span><span>周三<br>16</span><span>周四<br>17</span><span>周五<br>18</span></div>`)}
-      ${feature('考试倒数日','把考试、答辩或截止日期置顶。在「今日」就能看到最近的重要日期。','<div class="exam">距期末考试 <b>12</b> 天</div>')}
+      ${feature('考试倒数日','连接 HDUHelp，在倒数日查看考试时间、考场和座位。同一天的考试按时间排列。','<div class="exam">距期末考试 <b>12</b> 天</div>')}
       ${feature('语音输入','在助手里说出问题，识别后还能编辑再发送。需要系统或浏览器支持和麦克风授权。',bars('wave',[9,16,32,20,26,56,75,42,16,24,18,44,77,92,69,33,24,52,25,12,6]))}
       ${feature('工具与来源','在助手回复下方展开工具记录，核对查了哪些资料，再决定是否采用建议。',`<div class="tools"><span>${icon('check')} 读取课表</span><span>${icon('check')} 核对待办</span></div>`)}
       ${feature('校园服务','查询空闲教室、寝室电费或办事指南。部分服务需要校园授权，当前主要覆盖杭电下沙校区。',`<div class="places">${icon('pin')} 空闲教室　·　寝室电费　·　校园指南</div>`)}
@@ -238,6 +238,7 @@ export function guide() {
         <h2 id="focus">开始专注</h2><p>在「今日」选择待办并开始专注，设置目标时长。结束后可以标记待办完成，再到日回顾或周回顾查看已同步的记录。</p>
         <h2 id="map">校园导航</h2><p>告诉助手起点和终点，点回复下的「查看路线」。也可进入「校园服务 → 校园导航」核对入口与分段指引。示例位于杭电下沙校区，地图服务需后端配置。出入口以现场通行情况为准。</p>
         <h2 id="sharing">三端同步</h2><p>在同一服务使用同一账号，课表、待办、计划、倒数日、会话和已同步的专注记录可以跨端读取。切回页面或点「刷新」查看最新状态。草稿、主题和回顾笔记留在当前设备。</p>
+        <p>连接 HDUHelp 后，在「倒数日」点「同步考试」获取最新安排。手机打开「只看考试」，Web 或 Windows 选择「考试」即可筛选。校方考试只读，手动记录仍可编辑。</p>
         <div class="links"><a href="../demo/">观看演示</a><a href="../download/">下载中心</a><a href="${repo}#本地运行与开发">本地部署</a></div>
       </div>
     </div></div>`
@@ -247,7 +248,8 @@ export function changes() {
   return `<section class="wrap sub log">
     <h1>更新日志</h1><p class="lead">行简 Windows 发行记录</p>
     ${[
-      [windowsVersion,'2026-12-22','找到自习教室，排好本周计划','按楼栋查空闲教室，助手优先展示带自习标记的地点。周计划分步读取课表与待办，生成提案前检查时间，提醒已过时提示调整。'],
+      [windowsVersion,'2026-12-24','考试安排自动加入倒数日','连接 HDUHelp 后，在倒数日核对考试时间、考场和座位。点「同步考试」更新安排，其他设备刷新即可查看。手动添加的日期仍可编辑。'],
+      ['3.2.2','2026-12-22','找到自习教室，排好本周计划','按楼栋查空闲教室，助手优先展示带自习标记的地点。周计划分步读取课表与待办，生成提案前检查时间，提醒已过时提示调整。'],
       ['3.2.1','2026-12-21','查找空闲教室不再漏页','即使一整页都是通知，也能继续加载后面的教室。助手会排除楼栋信息冲突的教室，安排今天的复习时也会检查时段是否已过。'],
       ['3.2','2026-12-18','从对话直接查看路线','助手生成路线后，打开校园导航即可查看起终点和分段指引。会话工具、朗读、历史和语音输入改用小图标。'],
       ['3.1','2026-12-15','重要日期，三端共享','新增考试、截止日期、活动和假期倒数日。Web 工作台上线，可用快捷键快速查找功能。'],

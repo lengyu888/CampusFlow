@@ -7,15 +7,15 @@ from datetime import UTC, date, datetime
 from sqlite3 import Row
 from typing import Annotated, Literal
 from uuid import uuid4
-from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field, StrictBool
 
 from .accounts import AccountStore, UserRecord
+from .exam_countdowns import SHANGHAI, ExamSchedule, read_schedule
+from .hduhelp_refresh import RefreshCoordinator
 
-SHANGHAI = ZoneInfo("Asia/Shanghai")
 MAX_COUNTDOWNS = 100
 CountdownCategory = Literal["exam", "deadline", "event", "holiday"]
 
@@ -76,6 +76,19 @@ class Countdown(BaseModel):
     updated_at: str
 
 
+class ExamCountdown(Countdown):
+    source: Literal["hduhelp"] = "hduhelp"
+    exam_time: str
+    classroom: str
+    seat: str
+
+
+class CountdownOverview(BaseModel):
+    items: list[ExamCountdown | Countdown]
+    exam_message: str
+    can_refresh_exams: bool
+
+
 class CountdownError(RuntimeError):
     def __init__(self, status_code: int, code: str, detail: str) -> None:
         super().__init__(detail)
@@ -128,19 +141,31 @@ class CountdownStore:
             raise CountdownError(404, "NOT_FOUND", "倒数日不存在或已删除。")
         return row
 
-    def list(self, user_id: str) -> list[Countdown]:
+    def list(self, user_id: str, schedule: ExamSchedule | None = None) -> list[Countdown]:
         with self.accounts._lock:
             rows = self.accounts._connection.execute(
                 "SELECT * FROM toolkit_countdowns WHERE user_id = ?", (user_id,)
             ).fetchall()
         today = shanghai_today()
+        items = [_countdown(row, today) for row in rows]
+        if schedule:
+            items.extend(
+                ExamCountdown(
+                    countdown_id=exam.key(user_id), title=exam.title, target_date=exam.day,
+                    category="exam", note="", pinned=False, days_left=(exam.day - today).days,
+                    created_at=schedule.stamp, updated_at=schedule.stamp, exam_time=exam.hours,
+                    classroom=exam.classroom, seat=exam.seat,
+                )
+                for exam in schedule.exams
+            )
         # Pinned first, then upcoming soonest first, then past most recent first.
         return sorted(
-            (_countdown(row, today) for row in rows),
+            items,
             key=lambda item: (
                 not item.pinned,
                 item.days_left < 0,
                 abs(item.days_left),
+                (item.exam_time or "24:00") if isinstance(item, ExamCountdown) else "",
                 item.title,
                 item.countdown_id,
             ),
@@ -204,7 +229,9 @@ class CountdownStore:
                 raise CountdownError(404, "NOT_FOUND", "倒数日不存在或已删除。")
 
 
-def register_countdowns(app: FastAPI, accounts: AccountStore, current_user_dependency) -> None:
+def register_countdowns(
+    app: FastAPI, accounts: AccountStore, current_user_dependency, refresh: RefreshCoordinator,
+) -> None:
     require_user = Depends(current_user_dependency)
     countdowns = CountdownStore(accounts)
 
@@ -214,9 +241,32 @@ def register_countdowns(app: FastAPI, accounts: AccountStore, current_user_depen
             status_code=exc.status_code, content={"detail": str(exc), "code": exc.code}
         )
 
-    @app.get("/api/v1/toolkit/countdowns", response_model=list[Countdown])
-    async def list_countdowns(user: UserRecord = require_user):
+    def overview(user_id: str, response: Response, issue=None) -> CountdownOverview:
+        response.headers["Cache-Control"] = "private, no-store"
+        schedule = read_schedule(refresh, user_id, issue)
+        return CountdownOverview(
+            items=countdowns.list(user_id, schedule),
+            exam_message=schedule.message, can_refresh_exams=schedule.can_refresh,
+        )
+
+    @app.get("/api/v1/toolkit/countdowns", response_model=CountdownOverview | list[Countdown])
+    async def list_countdowns(
+        response: Response, include_exams: bool = False, user: UserRecord = require_user,
+    ):
+        # Legacy clients assume that every entry in the array is editable.
+        if include_exams:
+            return overview(user.user_id, response)
         return countdowns.list(user.user_id)
+
+    @app.post("/api/v1/toolkit/countdowns/refresh-exams", response_model=CountdownOverview)
+    async def refresh_exams(response: Response, user: UserRecord = require_user):
+        turn = refresh.turn(user.user_id)
+        try:
+            await turn.ensure(("exams",), budget=7.5)
+            issue = turn.snapshot(user.user_id, "exams")["data_status"]["issue"]
+            return overview(user.user_id, response, issue)
+        finally:
+            await turn.close()
 
     @app.post("/api/v1/toolkit/countdowns", response_model=Countdown, status_code=201)
     async def create_countdown(payload: CountdownWrite, user: UserRecord = require_user):

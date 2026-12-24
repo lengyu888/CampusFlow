@@ -41,5 +41,7 @@ export function validCountdown(value: Countdown): boolean {
     typeof value.title === 'string' && typeof value.target_date === 'string' && validDate(value.target_date) &&
     COUNTDOWN_CATEGORIES.some((option: CountdownCategoryOption) => option.value === value.category) &&
     Number.isSafeInteger(value.days_left) && typeof value.note === 'string' && typeof value.pinned === 'boolean' &&
+    (value.source === undefined || (value.source === 'hduhelp' && value.category === 'exam' &&
+      typeof value.exam_time === 'string' && typeof value.classroom === 'string' && typeof value.seat === 'string')) &&
     typeof value.created_at === 'string' && typeof value.updated_at === 'string';
 }

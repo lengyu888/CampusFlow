@@ -23,6 +23,9 @@ export struct CountdownPage {
   onBack: () => void = () => {};
 
   @State private items: Countdown[] = [];
+  @State private examMessage: string = '';
+  @State private canRefreshExams: boolean = false;
+  @State private examsOnly: boolean = false;
   @State private loading: boolean = false;
   @State private busy: boolean = false;
   @State private loaded: boolean = false;
@@ -66,6 +69,9 @@ export struct CountdownPage {
   private connectionChanged(): void {
     this.ownerRevision++;
     this.items = [];
+    this.examMessage = '';
+    this.canRefreshExams = false;
+    this.examsOnly = false;
     this.loading = false;
     this.busy = false;
     this.loaded = false;
@@ -108,15 +114,17 @@ export struct CountdownPage {
       error.statusCode >= 500 || error.code === 'INVALID_RESPONSE';
   }
 
-  private async reload(): Promise<void> {
+  private async reload(syncExams: boolean = false): Promise<void> {
     if (!this.ready()) { return; }
     const revision = this.ownerRevision;
     this.loading = true;
     this.loadError = '';
     try {
-      const items = await new CampusFlowApi(this.baseUrl, this.token).countdowns();
+      const overview = await new CampusFlowApi(this.baseUrl, this.token).countdownOverview(syncExams);
       if (!this.current(revision)) { return; }
-      this.items = items;
+      this.items = overview.items;
+      this.examMessage = overview.exam_message;
+      this.canRefreshExams = overview.can_refresh_exams;
       this.loaded = true;
     } catch (error) {
       if (this.current(revision)) { this.loadError = this.failure(error as Error, true); }
@@ -231,6 +239,7 @@ export struct CountdownPage {
     await this.persist<Countdown>((api: CampusFlowApi) => id.length > 0 ? api.updateCountdown(id, payload) : api.createCountdown(payload),
       (item: Countdown) => {
         this.putItem(item);
+        this.examsOnly = false;
         this.closeForm();
         this.expandedId = '';
         this.notice = id.length > 0 ? '倒数日已更新。' : '倒数日已添加。';
@@ -389,6 +398,53 @@ export struct CountdownPage {
     }.width('100%').padding({ left: 16, right: 16, bottom: 12 })
   }
 
+  private visibleItems(): Countdown[] {
+    return this.examsOnly ? this.items.filter((item: Countdown) => item.category === 'exam') : this.items;
+  }
+
+  @Builder
+  private ExamRow(item: Countdown) {
+    Column({ space: 6 }) {
+      Row({ space: 8 }) {
+        Text(item.title).fontSize(this.palette.bodySize).fontWeight(FontWeight.Medium)
+          .fontColor(this.palette.ink).wordBreak(WordBreak.BREAK_WORD).layoutWeight(1)
+        Text(countdownDayLabel(item.days_left)).fontSize(this.palette.metaSize).fontWeight(FontWeight.Medium)
+          .fontColor(item.days_left < 0 ? this.palette.secondary : this.palette.accent)
+      }.width('100%')
+      Text(item.target_date + '  ·  ' + (item.exam_time || '时间待定')).fontSize(this.palette.bodySize)
+        .fontColor(this.palette.ink).width('100%').wordBreak(WordBreak.BREAK_WORD)
+      Row({ space: 8 }) {
+        Text('HDUHelp').fontSize(this.palette.metaSize).fontColor(this.palette.accent)
+          .backgroundColor(this.palette.accentSoft).borderRadius(6).padding({ left: 6, right: 6, top: 2, bottom: 2 })
+        Text((item.classroom || '考场待定') + (item.seat ? ' · 座位 ' + item.seat : ''))
+          .fontSize(this.palette.metaSize).fontColor(this.palette.secondary).layoutWeight(1).wordBreak(WordBreak.BREAK_WORD)
+      }.width('100%')
+    }.width('100%').padding({ left: 16, right: 16, top: 14, bottom: 14 })
+  }
+
+  @Builder
+  private CountdownList() {
+    if (this.visibleItems().length === 0) {
+      FeedbackPanel({ title: '暂无考试倒数日', actionLabel: '查看全部', onAction: () => { this.examsOnly = false; } })
+    } else {
+      Column() {
+        ForEach(this.visibleItems(), (item: Countdown, index: number) => {
+          Column() {
+            if (index > 0) { Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 16, right: 16 }) }
+            if (item.source === 'hduhelp') {
+              this.ExamRow(item)
+            } else {
+              AppActionRow({ title: item.title, subtitle: this.dateLine(item), detail: countdownDayLabel(item.days_left),
+                chevron: this.expandedId !== item.countdown_id, actionEnabled: !this.busy,
+                onAction: () => this.toggleDetails(item) })
+              if (this.expandedId === item.countdown_id) { this.Details(item) }
+            }
+          }.width('100%')
+        }, (item: Countdown, index: number) => [item.countdown_id, item.updated_at, item.days_left, item.pinned, index].join('-'))
+      }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius).clip(true)
+    }
+  }
+
   @Builder
   private Collection() {
     if (this.notice.length > 0) {
@@ -401,6 +457,10 @@ export struct CountdownPage {
       FeedbackPanel({ kind: 'error', title: '无法读取倒数日', message: this.loadError,
         actionLabel: '重试', busy: this.busy || this.loading, onAction: () => this.reload() })
     }
+    if (this.examMessage.length > 0) {
+      AppSectionHeader({ title: '考试安排', subtitle: this.examMessage,
+        actionLabel: this.canRefreshExams ? '同步考试' : '', actionEnabled: this.ready(), onAction: () => this.reload(true) })
+    }
     if (!this.connected()) {
       FeedbackPanel({ title: '请登录后查看倒数日' })
     } else if (this.loading && !this.loaded) {
@@ -412,17 +472,16 @@ export struct CountdownPage {
     if (this.items.length > 0) {
       AppSectionHeader({ title: '我的倒数日', actionLabel: this.loading ? '刷新中…' : '刷新',
         actionEnabled: this.ready(), onAction: () => this.reload() })
-      Column() {
-        ForEach(this.items, (item: Countdown, index: number) => {
-          Column() {
-            AppActionRow({ title: item.title, subtitle: this.dateLine(item), detail: countdownDayLabel(item.days_left),
-              chevron: this.expandedId !== item.countdown_id, actionEnabled: !this.busy,
-              onAction: () => this.toggleDetails(item) })
-            if (this.expandedId === item.countdown_id) { this.Details(item) }
-            if (index < this.items.length - 1) { Divider().color(this.palette.line).strokeWidth(0.5).margin({ left: 16, right: 16 }) }
-          }.width('100%')
-        }, (item: Countdown) => `${item.countdown_id}-${item.updated_at}-${item.days_left}-${item.pinned}`)
-      }.width('100%').backgroundColor(this.palette.surface).borderRadius(this.palette.cardRadius).clip(true)
+      Row({ space: 8 }) {
+        Text('只看考试').fontSize(this.palette.bodySize).fontColor(this.palette.ink).layoutWeight(1)
+        Toggle({ type: ToggleType.Switch, isOn: this.examsOnly }).selectedColor(this.palette.accent)
+          .accessibilityText('只看考试').enabled(this.ready()).onChange((value: boolean) => {
+            this.examsOnly = value;
+            this.confirmDeleteId = '';
+            this.expandedId = '';
+          })
+      }.width('100%').constraintSize({ minHeight: 44 })
+      this.CountdownList()
     }
   }
 

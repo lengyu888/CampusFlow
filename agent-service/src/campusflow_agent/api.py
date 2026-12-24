@@ -509,7 +509,7 @@ def create_app(
     app.state.account_store = account_store
     app.state.model_catalog = model_catalog
     register_learning_preferences(app, account_store, _require_user)
-    register_countdowns(app, account_store, _require_user)
+    register_countdowns(app, account_store, _require_user, campus_refresh)
     memory_service.preferences = app.state.learning_preferences
     register_memories(app, memory_store, _require_user, memory_service)
     register_experiences(app, experience_service, _require_user)

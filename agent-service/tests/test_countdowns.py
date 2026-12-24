@@ -1,4 +1,5 @@
-from datetime import date
+import json
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from httpx import AsyncClient
@@ -6,6 +7,7 @@ from httpx import AsyncClient
 from campusflow_agent import countdowns
 from campusflow_agent.accounts import AccountStore
 from campusflow_agent.countdowns import CountdownStore, CountdownWrite
+from campusflow_agent.hduhelp import RESOURCE_REQUESTS
 
 ROUTE = "/api/v1/toolkit/countdowns"
 
@@ -174,3 +176,132 @@ def test_reopens_countdowns_and_preserves_account_cascade(tmp_path):
         assert store.list(user.user_id) == []
     finally:
         reopened._connection.close()
+
+
+OVERVIEW = ROUTE + "?include_exams=true"
+SYNC = ROUTE + "/refresh-exams"
+
+
+async def _with_exams(client, headers, rows):
+    state = client._transport.app.state
+    accounts = state.account_store
+    vault = state.api_key_vault
+    uid = (await client.get("/api/v1/me", headers=headers)).json()["user_id"]
+    accounts.save_hduhelp_connection(
+        user_id=uid, access_token_encrypted=vault.encrypt("test-credential"),
+        refresh_token_encrypted=None, token_type="Bearer", scopes=[],
+        expires_at=datetime.now(UTC) + timedelta(days=1),
+    )
+    accounts.save_hduhelp_resources(
+        user_id=uid, resources={"exams": vault.encrypt(json.dumps(rows))},
+    )
+    return uid
+
+
+async def test_exam_overview_is_read_only_private_and_does_not_consume_quota(client, monkeypatch):
+    monkeypatch.setattr(countdowns, "shanghai_today", lambda: date(2027, 1, 11))
+    monkeypatch.setattr(countdowns, "MAX_COUNTDOWNS", 1)
+    assert (await client.get(OVERVIEW)).status_code == 401
+    assert (await client.post(SYNC)).status_code == 401
+    headers = await _login(client, "exam-owner")
+    morning = {"course": "软件工程", "examTime": "2027-01-11 09:00-11:00",
+               "staffId": "private-staff", "selectCode": "secret-code",
+               "classroom": "第九教室", "seat": "08"}
+    uid = await _with_exams(client, headers, [
+        {"course": "编译原理", "examTime": "2027-01-11 14:00-16:00", "seat": 0},
+        morning, morning,
+        {"courseName": "网络", "examDate": "2027-01-13", "time": "9:00~11:00"},
+        {"course": "历史", "examTime": "2027-01-02"},
+        {"course": "实验", "examTime": "2027-01-13T18:00:00Z"},
+        {"course": "无效", "examTime": "2027-02-30"}, {"course": "待通知"},
+    ])
+    manual = await _create(client, headers, category="exam", pinned=True, title="手动考试")
+    response = await client.get(OVERVIEW, headers=headers)
+    assert response.status_code == 200
+    assert "no-store" in response.headers["cache-control"]
+    assert "private-staff" not in response.text and "secret-code" not in response.text
+    result = response.json()
+    assert result["can_refresh_exams"]
+    assert "5 场考试" in result["exam_message"] and "2 条" in result["exam_message"]
+    first, *exams = result["items"]
+    assert first == manual
+    assert [e["days_left"] for e in exams] == [0, 0, 2, 3, -9]
+    assert [e["exam_time"] for e in exams] == ["09:00–11:00", "14:00–16:00", "09:00–11:00",
+                                              "02:00", ""]
+    assert exams[0]["classroom"] == "第九教室" and exams[0]["seat"] == "08"
+    assert exams[1]["seat"] == "0"
+    assert all(e["source"] == "hduhelp" and e["category"] == "exam" for e in exams)
+    path = ROUTE + "/" + exams[0]["countdown_id"]
+    assert (await client.patch(path, headers=headers, json={"pinned": True})).status_code == 404
+    assert (await client.delete(path, headers=headers)).status_code == 404
+    assert (await client.get(ROUTE, headers=headers)).json() == [manual]
+    assert (await client.get(OVERVIEW, headers=headers)).json()["items"] == result["items"]
+    other = await _login(client, "exam-other")
+    hidden = (await client.get(OVERVIEW, headers=other)).json()
+    assert hidden["items"] == [] and not hidden["can_refresh_exams"]
+    client._transport.app.state.account_store.delete_hduhelp_connection(uid)
+    assert (await client.get(OVERVIEW, headers=headers)).json()["items"] == [manual]
+
+
+async def test_exam_sync_reschedule_failure_and_empty_snapshot(client, monkeypatch):
+    headers = await _login(client, "exam-refresh")
+    state = client._transport.app.state
+    uid = await _with_exams(client, headers, [{"course": "课程", "examTime": "2027-01-11"}])
+    manual = await _create(client, headers, title="假期")
+    calls = []
+    rows = [{"course": "课程", "examTime": "2027-01-19 08:30-10:00", "seat": 4}]
+
+    async def fetch(token, path, *, params):
+        assert token == "test-credential"
+        calls.append((path, params))
+        if len(calls) == 2:
+            raise TimeoutError("private-upstream-error")
+        return rows
+
+    monkeypatch.setattr(state.hduhelp_service, "resource_request", fetch)
+    assert len((await client.get(OVERVIEW, headers=headers)).json()["items"]) == 2
+    assert not calls
+    updated = (await client.post(SYNC, headers=headers)).json()
+    assert calls == [RESOURCE_REQUESTS["exams"]]
+    exams = [e for e in updated["items"] if e.get("source")]
+    assert len(exams) == 1 and exams[0]["target_date"] == "2027-01-19"
+    assert (await client.get(OVERVIEW, headers=headers)).json() == updated
+    failed = (await client.post(SYNC, headers=headers)).json()
+    assert "上次" in failed["exam_message"] and "private" not in failed["exam_message"]
+    assert failed["items"] == updated["items"]
+    rows.clear()
+    cleared = (await client.post(SYNC, headers=headers)).json()
+    assert cleared["items"] == [manual] and "暂无考试安排" in cleared["exam_message"]
+    state.account_store.save_hduhelp_resources(user_id=uid, resources={"exams": "invalid"})
+    broken = (await client.get(OVERVIEW, headers=headers)).json()
+    assert broken["items"] == [manual] and "无法读取" in broken["exam_message"]
+
+
+async def test_shared_exam_refresh_and_stale_warning(client, monkeypatch):
+    headers = await _login(client, "exam-shared-snapshot")
+    state = client._transport.app.state
+    uid = await _with_exams(client, headers, [])
+    calls = []
+
+    async def fetch(token, path, *, params):
+        calls.append((path, params))
+        return {"exams": [
+            {"course": "实验", "examTime": "2027-01-10 14:00-16:00"},
+            {"course": "实验", "examTime": "2027-01-10 08:00-10:00"},
+        ]}
+
+    monkeypatch.setattr(state.hduhelp_service, "resource_request", fetch)
+    result = await client.post("/api/v1/hduhelp/resources/exams/refresh", headers=headers)
+    assert result.status_code == 200
+    overview = (await client.get(OVERVIEW, headers=headers)).json()
+    assert [item["exam_time"] for item in overview["items"]] == ["08:00–10:00", "14:00–16:00"]
+    assert len({item["countdown_id"] for item in overview["items"]}) == 2
+    connection = state.account_store._connection
+    with connection:
+        connection.execute(
+            "UPDATE hduhelp_resource_cache SET synced_at=? WHERE user_id=? AND resource='exams'",
+            ((datetime.now(UTC) - timedelta(days=3)).isoformat(), uid),
+        )
+    old = (await client.get(OVERVIEW, headers=headers)).json()
+    assert len(old["items"]) == 2 and "重新同步" in old["exam_message"]
+    assert calls == [RESOURCE_REQUESTS["exams"]]

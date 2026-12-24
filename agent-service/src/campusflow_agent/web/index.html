@@ -19,7 +19,7 @@
     <link rel="stylesheet" href="/static/desktop-campus.css?v=4" />
     <link rel="stylesheet" href="/static/desktop-timetable.css?v=2" />
     <link rel="stylesheet" href="/static/desktop-voice.css?v=2" />
-    <link rel="stylesheet" href="/static/countdowns.css?v=1" />
+    <link rel="stylesheet" href="/static/countdowns.css?v=2" />
     <link rel="stylesheet" href="/static/memories.css?v=2" />
     <link rel="stylesheet" href="/static/experiences.css?v=1" />
   </head>
@@ -178,7 +178,7 @@
         <div class="side-foot">
           <div class="system-state" id="systemState"><span class="pulse"></span><span>正在检查服务</span></div>
           <button class="user-chip" id="userChip" type="button"><span id="userInitial">U</span><b id="userName">User</b></button>
-          <div class="topbar-actions"><span class="web-version desktop-version">V3.2.2</span><span class="windows-only desktop-version"><!-- desktop-version --></span><button class="line-button quiet" id="historyButton" type="button">历史会话</button><button class="line-button quiet" id="logoutButton" type="button">退出</button></div>
+          <div class="topbar-actions"><span class="web-version desktop-version">V3.2.3</span><span class="windows-only desktop-version"><!-- desktop-version --></span><button class="line-button quiet" id="historyButton" type="button">历史会话</button><button class="line-button quiet" id="logoutButton" type="button">退出</button></div>
         </div>
       </aside>
 
@@ -312,14 +312,21 @@
           <section class="app-surface" data-app-surface="countdowns" hidden>
             <div class="surface-heading"><h1>倒数日</h1><button class="primary-action" id="countdownAdd" type="button">新增倒数日</button></div>
             <div class="cd-toolbar">
-              <div role="group" aria-label="按时间筛选">
+              <div role="group" aria-label="筛选倒数日">
                 <button type="button" data-cd-filter="all" aria-pressed="true">全部</button>
                 <button type="button" data-cd-filter="upcoming" aria-pressed="false">即将到来</button>
                 <button type="button" data-cd-filter="past" aria-pressed="false">已过去</button>
+                <button type="button" data-cd-filter="exam" aria-pressed="false">考试</button>
               </div>
               <button id="countdownRefresh" class="line-button" type="button">刷新</button>
             </div>
-            <p id="countdownStatus" role="status"></p>
+            <div class="cd-summary">
+              <p id="countdownStatus" role="status"></p>
+              <div class="cd-source" id="countdownExams" hidden>
+                <span id="countdownExamStatus" role="status"></span>
+                <button id="countdownSync" type="button" class="line-button" hidden>同步考试</button>
+              </div>
+            </div>
             <div id="countdownList"></div>
           </section>
           <section class="app-surface" data-app-surface="focus" hidden><div id="windowsFocusRoot"></div></section>
@@ -662,7 +669,7 @@
     <script src="/static/desktop-timetable.js?v=2" defer></script>
     <script src="/static/desktop-planning.js?v=2" defer></script>
     <script src="/static/desktop-preferences.js?v=2" defer></script>
-    <script src="/static/countdowns.js?v=1" defer></script>
+    <script src="/static/countdowns.js?v=2" defer></script>
     <script src="/static/desktop-voice.js?v=3" defer></script>
     <script src="/static/motion.js?v=2" defer></script>
   </body>

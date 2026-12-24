@@ -48,7 +48,7 @@ test('shared navigation and today preview use the server order, safe labels and 
   assert.ok($('[data-desktop-destination="countdowns"]'));
   open('today');
   await settle();
-  assert.equal(calls[0].url, path);
+  assert.equal(calls[0].url, path + "?include_exams=true");
   assert.equal($('#todayCountdown strong').textContent, now.title);
   assert.match($('#todayCountdown').textContent, /就是今天/);
   assert.equal($('#countdownList img, #countdownList h2 b'), null);
@@ -167,4 +167,54 @@ test('logout closes the editor and ignores a late response from the previous acc
   await settle();
   assert.doesNotMatch($('#todayCountdown').textContent + $('#countdownList').textContent, /答辩.*活动/);
   assert.equal($('.cd-entry'), null);
+});
+
+
+test('synced exams are read-only alongside personal dates, safe to render and refreshable', async t => {
+  const exam = { ...sample, countdown_id: 'he-1', title: '数据库', category: 'exam', source: 'hduhelp',
+    note: '', exam_time: '09:00–11:00', classroom: '<img src=x>', seat: '05' };
+  const manual = { ...sample, category: 'exam', countdown_id: 'manual', title: '模拟考' };
+  const { $, open, calls } = workspace(t, call => ({
+    items: [{ ...exam, seat: call.method === 'GET' ? '05' : '12' }, manual, sample],
+    exam_message: '1 场考试', can_refresh_exams: true,
+  }));
+  open('countdowns');
+  await settle();
+  assert.match($('#todayCountdown').textContent, /09:00–11:00/);
+  assert.equal($('#countdownExams').hidden, false);
+  assert.match($('#countdownExamStatus').textContent, /1 场考试/);
+  $('[data-cd-filter="exam"]').click();
+  assert.match($('#countdownStatus').textContent, /2 项/);
+  assert.match($('.cd-exam').textContent, /HDUHelp.*09:00–11:00.*<img src=x>.*座位 05/);
+  assert.equal($('.cd-exam button, .cd-exam img'), null);
+  assert.ok($('[aria-label="编辑「模拟考」"]'));
+  $('#countdownSync').click();
+  $('#countdownSync').click();
+  await settle();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].url, path + '/refresh-exams');
+  assert.equal(calls[1].method, 'POST');
+  assert.match($('.cd-exam').textContent, /座位 12/);
+  assert.doesNotMatch($('#countdownList').textContent, /答辩/);
+  open('today', '');
+  assert.equal($('#countdownExams').hidden, true);
+  assert.equal($('#countdownList').textContent, '');
+  assert.equal($('#todayCountdown').textContent, '');
+});
+
+test('failed exam requests keep manual entries and regular refresh never triggers a sync', async t => {
+  const { $, open, calls } = workspace(t, call => {
+    if (call.method === 'POST') throw Error('offline');
+    return { items: [sample], can_refresh_exams: true, exam_message: '尚未同步考试安排。' };
+  });
+  open('countdowns');
+  await settle();
+  $('#countdownSync').click();
+  await settle();
+  assert.match($('#countdownExamStatus').textContent, /同步失败/);
+  assert.match($('#countdownList').textContent, /答辩/);
+  $('#countdownRefresh').click();
+  await settle();
+  assert.equal(calls.at(-1).method, 'GET');
+  assert.equal($('#countdownSync').disabled, false);
 });

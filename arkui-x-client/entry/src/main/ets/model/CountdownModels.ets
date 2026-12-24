@@ -13,6 +13,16 @@ export interface Countdown extends CountdownWrite {
   days_left: number;
   created_at: string;
   updated_at: string;
+  source?: string;
+  exam_time?: string;
+  classroom?: string;
+  seat?: string;
+}
+
+export interface CountdownOverview {
+  items: Countdown[];
+  exam_message: string;
+  can_refresh_exams: boolean;
 }
 
 export interface CountdownPinPatch {

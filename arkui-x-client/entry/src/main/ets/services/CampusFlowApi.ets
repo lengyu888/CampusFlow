@@ -13,7 +13,7 @@ import { MemoryGateway, MemoryOperation, MemorySnapshot, MemoryProposalDecision,
 import { ExperienceGateway, ExperienceOperation, ExperienceSnapshot } from '../model/ExperienceModels';
 import { ConnectionProbe, classifyHealthProbe } from '../utils/ConnectionCheck';
 import { normalizeServiceBaseUrl } from '../utils/SessionPersistence';
-import { Countdown, CountdownPinPatch, CountdownWrite } from '../model/CountdownModels';
+import { Countdown, CountdownOverview, CountdownPinPatch, CountdownWrite } from '../model/CountdownModels';
 import { normalizeCountdownDraft, validCountdown } from '../utils/CountdownPresentation';
 import {
   CourseAcknowledgement,
@@ -670,6 +670,20 @@ export class CampusFlowApi implements SessionVerificationPort, ReviewGateway, Fo
       throw localRequestFailure('INVALID_RESPONSE');
     }
     return items;
+  }
+
+  async countdownOverview(syncExams: boolean = false): Promise<CountdownOverview> {
+    const path = '/api/v1/toolkit/countdowns' + (syncExams ? '/refresh-exams' : '?include_exams=true');
+    const data = await this.request<CountdownOverview | Countdown[]>(path,
+      syncExams ? http.RequestMethod.POST : http.RequestMethod.GET, syncExams ? '{}' : '');
+    // Older services ignore include_exams and return the manual list.
+    const result: CountdownOverview = Array.isArray(data) ?
+      { items: data, exam_message: '', can_refresh_exams: false } : data;
+    if (!result || !Array.isArray(result.items) || !result.items.every((item: Countdown) => validCountdown(item)) ||
+      typeof result.exam_message !== 'string' || typeof result.can_refresh_exams !== 'boolean') {
+      throw localRequestFailure('INVALID_RESPONSE');
+    }
+    return result;
   }
 
   async createCountdown(payload: CountdownWrite): Promise<Countdown> {

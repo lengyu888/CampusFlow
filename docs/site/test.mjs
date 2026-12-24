@@ -110,19 +110,20 @@ try {
       await layout()
     }
     const releases = 'https://github.com/lengyu888/CampusFlow/releases'
-    const zip = releases + '/download/v3.2.2/CampusFlow-Windows-x64-V3.2.2.zip'
+    const zip = releases + '/download/v3.2.3/CampusFlow-Windows-x64-V3.2.3.zip'
     if (path==='./' || path==='download/') {
       const button = page.locator('.platforms a[href$=".zip"]')
       assert.equal(await button.getAttribute('href'), zip)
-      assert.ok((await button.innerText()).includes('V3.2.2'))
+      assert.ok((await button.innerText()).includes('V3.2.3'))
     }
     if (path==='download/') {
       assert.equal(await page.locator('a[href$=".sha256"]').getAttribute('href'), zip + '.sha256')
       assert.equal(await page.locator('a[href$=".hap"]').count(),0)
     }
     if (path==='changelog/') {
+      assert.match(await page.locator('.log article').first().innerText(), /考试安排自动加入倒数日/)
       assert.deepEqual(await page.locator('.log article a').evaluateAll(links=>links.map(a=>a.href)),
-        ['3.2.2','3.2.1','3.2.0','3.1.0','3.0.0','2.0.0'].map(v=>releases+'/tag/v'+v))
+        ['3.2.3','3.2.2','3.2.1','3.2.0','3.1.0','3.0.0','2.0.0'].map(v=>releases+'/tag/v'+v))
     }
     if (path==='demo/') {
       assert.equal(await page.locator('.movie-links a[download]').getAttribute('href'),

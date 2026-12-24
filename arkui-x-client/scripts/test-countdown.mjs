@@ -80,3 +80,26 @@ test('countdown API rejects malformed reads and write receipts that cannot estab
   await assert.rejects(transport(item).pinCountdown(item.countdown_id, true), expectInvalid);
   await assert.rejects(transport({}).deleteCountdown(item.countdown_id), expectInvalid);
 });
+
+
+test('exam overview accepts manual lists, validates exam details and only syncs on request', async () => {
+  const exam = { ...item, countdown_id: 'he-1', source: 'hduhelp', exam_time: '09:00–11:00',
+    classroom: '教学楼 201', seat: '08' };
+  const overview = { items: [exam, item], exam_message: '1 场考试', can_refresh_exams: true };
+  let data = overview;
+  const { calls, api } = connect(() => ({ responseCode: 200, result: JSON.stringify(data) }));
+  assert.deepEqual(await api.countdownOverview(), overview);
+  assert.deepEqual(await api.countdownOverview(true), overview);
+  const path = 'http://fixture.invalid:18135/api/v1/toolkit/countdowns';
+  assert.deepEqual(calls.map(call => [call.url, call.options.method]), [
+    [path + '?include_exams=true', 'GET'], [path + '/refresh-exams', 'POST']
+  ]);
+  assert.ok(calls.every(call => call.options.header.Authorization === 'Bearer fixture-token'));
+  assert.equal(calls[1].options.extraData, '{}');
+  data = [item];
+  assert.deepEqual(await api.countdownOverview(), { items: [item], exam_message: '', can_refresh_exams: false });
+  for (const invalid of [{ ...exam, seat: 3 }, { ...exam, source: 'untrusted' }, { ...exam, category: 'event' }]) {
+    data = { ...overview, items: [invalid] };
+    await assert.rejects(api.countdownOverview(), error => error.code === 'INVALID_RESPONSE');
+  }
+});

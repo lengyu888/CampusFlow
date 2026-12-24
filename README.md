@@ -1,7 +1,7 @@
 # ![行简 CampusFlow · 你的跨端 AI 校园助手](docs/readme/campusflow.svg)
 
 <p align="center">
-  <a href="https://github.com/lengyu888/CampusFlow/releases/download/v3.2.2/CampusFlow-Windows-x64-V3.2.2.zip"><img src="docs/readme/windows.svg" width="172" alt="下载 Windows x64 V3.2.2 压缩包"></a>
+  <a href="https://github.com/lengyu888/CampusFlow/releases/download/v3.2.3/CampusFlow-Windows-x64-V3.2.3.zip"><img src="docs/readme/windows.svg" width="172" alt="下载 Windows x64 V3.2.3 压缩包"></a>
   &nbsp;
   <a href="http://121.196.109.225:8000"><img src="docs/readme/web.svg" width="109" alt="体验网页版（公网 HTTP 演示）"></a>
   &nbsp;
@@ -44,7 +44,7 @@
 ### 第一次使用
 
 1. **录入课表**　注册时填写昵称、邮箱和密码。确认学校、校区与学期，手动添加课程或导入课表订阅，核对后保存。管理课表和待办无需模型密钥。
-2. **记下安排**　在「今日」点右上角的 **＋** 添加待办，或在「计划」按日期查看日程。考试和答辩日期可以记在「今日 → 常用工具 → 倒数日」。
+2. **记下安排**　在「今日」点右上角的 **＋** 添加待办，或在「计划」按日期查看日程。在「今日 → 常用工具 → 倒数日」查看已同步的考试，或手动添加答辩日期。
 3. **请助手规划**　在「个人设置 → 模型连接」配置可用模型。试着问「今天下午下课后，帮我找 25 分钟复习计算机网络」。有工具记录时，可在回复下方查看来源。助手提出的安排经你确认后才会写入计划。
 
 <details>
@@ -66,7 +66,9 @@
 
 **想自己选时间？** 在「今日」展开「找一段学习时间」，选中空档后把时间带入待办草稿，核对后保存。
 
-**考试还有几天？** 在「倒数日」添加考试、截止日期、活动或假期。你可以置顶、编辑或删除记录。「今日」显示排在最前的未过期记录，置顶的日期优先。天数按北京时间计算。
+**考试还有几天？** 连接 HDUHelp 后，「倒数日」会显示已同步的考试。点「同步考试」获取最新安排，按时间核对同一天的多场考试、考场和座位。手机打开「只看考试」，Web 和 Windows 选择「考试」即可筛选。其他设备重新打开页面或点「刷新」即可看到变化。
+
+校方考试只读，天数按北京时间计算。手动添加的考试、截止日期、活动或假期仍可置顶、编辑和删除。Web 与 Windows 的「今日」优先显示已置顶的未过期日期。
 
 <details>
 <summary>查看 Windows 桌面端的清新与高级主题</summary>
@@ -105,7 +107,7 @@ http://121.196.109.225:8000
 
 | 平台 | 如何开始 |
 | --- | --- |
-| Windows x64 | [V3.2.2 发行说明](https://github.com/lengyu888/CampusFlow/releases/tag/v3.2.2) · [SHA-256 校验文件](https://github.com/lengyu888/CampusFlow/releases/download/v3.2.2/CampusFlow-Windows-x64-V3.2.2.zip.sha256)。完整解压 ZIP，运行 `CampusFlow.exe`。按 `Ctrl+,` 或打开「连接 → 设置服务器地址」更换服务。升级时先退出旧版，再把新版解压到独立目录。 |
+| Windows x64 | [V3.2.3 发行说明](https://github.com/lengyu888/CampusFlow/releases/tag/v3.2.3) · [SHA-256 校验文件](https://github.com/lengyu888/CampusFlow/releases/download/v3.2.3/CampusFlow-Windows-x64-V3.2.3.zip.sha256)。完整解压 ZIP，运行 `CampusFlow.exe`。按 `Ctrl+,` 或打开「连接 → 设置服务器地址」更换服务。升级时先退出旧版，再把新版解压到独立目录。 |
 | [HarmonyOS](arkui-x-client/README.md) | 使用 DevEco Studio 和 ArkUI-X SDK 从源码构建。在手机登录页填写服务地址，点「检查连接」。 |
 | [Web](http://121.196.109.225:8000) | 在演示站注册或登录，使用完毕请点「退出」。也可以[在本机运行](#本地运行与开发)。 |
 

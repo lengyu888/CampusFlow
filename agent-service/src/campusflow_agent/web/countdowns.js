@@ -10,6 +10,9 @@
   const preview = byId("todayCountdown");
   const status = byId("countdownStatus");
   const refresh = byId("countdownRefresh");
+  const exams = byId("countdownExams");
+  const examStatus = byId("countdownExamStatus");
+  const sync = byId("countdownSync");
   const add = byId("countdownAdd");
   const dialog = byId("countdownDialog");
   const form = byId("countdownForm");
@@ -45,6 +48,8 @@
   const valid = item => item && typeof item.countdown_id === "string" && item.countdown_id &&
     typeof item.title === "string" && /^\d{4}-\d{2}-\d{2}$/.test(item.target_date) &&
     categories.has(item.category) && typeof item.note === "string" &&
+    (item.source === undefined || (item.source === "hduhelp" && item.category === "exam" &&
+      [item.exam_time, item.classroom, item.seat].every(v => typeof v === "string"))) &&
     Number.isSafeInteger(item.days_left) && typeof item.pinned === "boolean";
   const active = () => owner && (tab === "today" || tab === "countdowns");
   const current = ticket => ticket === revision && owner && owner === app.user()?.user_id;
@@ -62,7 +67,7 @@
     }
     const summary = el("div", "cd-preview");
     const copy = el("div", "cd-copy");
-    copy.append(el("strong", "", next.title), el("span", "", next.target_date + " · " + categories.get(next.category)));
+    copy.append(el("strong", "", next.title), el("span", "", next.target_date + " · " + (next.exam_time || categories.get(next.category))));
     summary.append(copy, el("strong", "cd-days", label(next.days_left)));
     preview.append(summary);
   }
@@ -81,6 +86,16 @@
     const meta = el("span", "cd-meta", categories.get(item.category) + " · " + item.target_date);
     if (item.pinned) meta.append(el("b", "", "置顶"));
     copy.append(title, meta);
+    const days = el("strong", item.days_left < 0 ? "cd-days past" : "cd-days", label(item.days_left));
+    if (item.source === "hduhelp") {
+      card.classList.add("cd-exam");
+      title.append(el("span", "cd-badge", "HDUHelp"));
+      meta.append(el("strong", "", item.exam_time || "时间待定"));
+      const room = item.classroom || "考场待定";
+      copy.append(el("p", "", room + (item.seat ? " · 座位 " + item.seat : "")));
+      card.append(calendar, copy, days);
+      return card;
+    }
     if (item.note) copy.append(el("p", "", item.note));
     const actions = el("div", "cd-actions");
     const pin = button(item.pinned ? "取消置顶" : "置顶", () => write("PATCH", item, { pinned: !item.pinned }));
@@ -91,19 +106,20 @@
       action.setAttribute("aria-label", action.textContent + "「" + item.title + "」");
       actions.append(action);
     }
-    card.append(calendar, copy, el("strong", item.days_left < 0 ? "cd-days past" : "cd-days", label(item.days_left)), actions);
+    card.append(calendar, copy, days, actions);
     return card;
   }
 
   function render() {
     showPreview();
     filters.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.cdFilter === filter)));
-    const matches = items.filter(i => filter === "all" || (filter === "past" ? i.days_left < 0 : i.days_left >= 0));
+    const matches = items.filter(i => filter === "all" ||
+      (filter === "exam" ? i.category === "exam" : filter === "past" ? i.days_left < 0 : i.days_left >= 0));
     status.textContent = matches.length ? matches.length + " 项 · 按北京时间计算" : "";
     list.replaceChildren(...matches.map(row));
     if (!matches.length) {
       const empty = el("div", "cd-empty");
-      empty.append(el("h2", "", items.length ? "这段时间没有倒数日" : "还没有倒数日"),
+      empty.append(el("h2", "", filter === "exam" ? "暂无考试倒数日" : items.length ? "这段时间没有倒数日" : "还没有倒数日"),
         el("p", "", items.length ? "换个筛选条件看看。" : "记下下一场考试、答辩或假期，最近的日期会出现在「今日」。"));
       if (items.length) empty.append(button("查看全部", () => { filter = "all"; render(); }));
       list.append(empty);
@@ -118,35 +134,54 @@
     rollover = setTimeout(() => load(), Math.max(1000, midnight - Date.now() + 500));
   }
 
-  async function load() {
+  function showExamStatus(message = "", canSync = false) {
+    exams.hidden = !message;
+    examStatus.textContent = message;
+    sync.hidden = !canSync;
+  }
+
+  async function load(syncExams = false) {
     if (!active() || busy || document.hidden) return;
     read?.abort();
     const request = new AbortController();
     read = request;
     const timeout = setTimeout(() => request.abort(), 12000);
     const ticket = ++revision;
-    refresh.disabled = true;
-    status.textContent = "正在读取倒数日…";
+    refresh.disabled = sync.disabled = true;
+    status.textContent = syncExams ? "正在同步考试安排…" : "正在读取倒数日…";
     try {
-      const result = await app.api(endpoint, { cache: "no-store", signal: request.signal });
+      const path = endpoint + (syncExams ? "/refresh-exams" : "?include_exams=true");
+      const result = await app.api(path, {
+        method: syncExams ? "POST" : "GET", cache: "no-store", signal: request.signal,
+      });
       if (!current(ticket)) return;
-      if (!Array.isArray(result) || !result.every(valid)) throw new Error();
-      items = result; // Already ordered by pin, upcoming date and elapsed days.
+      const legacy = Array.isArray(result);
+      const entries = legacy ? result : result.items;
+      if (!Array.isArray(entries) || !entries.every(valid)) throw new Error();
+      if (legacy) showExamStatus();
+      else showExamStatus(result.exam_message, result.can_refresh_exams === true);
+      items = entries; // Already ordered by pin, calendar date and exam time.
       loadFailed = false;
       render();
       return ticket;
     } catch (failure) {
       if (!current(ticket)) return;
+      if (syncExams && ![401, 403].includes(failure.status)) {
+        showExamStatus("同步失败，仍显示上次读取的安排。请稍后重试。", true);
+        render();
+        return;
+      }
+      showExamStatus();
       loadFailed = true;
       const hint = failure.status === 404 ? "当前服务尚未支持倒数日" : "暂时无法读取倒数日";
       items = [];
-      list.replaceChildren(button("重试", load, "wf-button"));
+      list.replaceChildren(button("重试", () => load(), "wf-button"));
       status.textContent = hint;
       showPreview(hint);
     } finally {
       clearTimeout(timeout);
       if (current(ticket)) {
-        refresh.disabled = false;
+        refresh.disabled = sync.disabled = false;
         filters.forEach(b => { b.disabled = loadFailed; });
         schedule();
       }
@@ -175,7 +210,7 @@
 
   function lock(value) {
     busy = value;
-    for (const control of [save, cancel, fields, refresh, add, ...filters, ...list.querySelectorAll("button")]) {
+    for (const control of [save, cancel, fields, refresh, sync, add, ...filters, ...list.querySelectorAll("button")]) {
       control.disabled = value || (loadFailed && filters.includes(control));
     }
   }
@@ -240,7 +275,8 @@
   });
   cancel.addEventListener("click", () => dialog.close());
   add.addEventListener("click", () => edit());
-  refresh.addEventListener("click", load);
+  refresh.addEventListener("click", () => load());
+  sync.addEventListener("click", () => load(true));
   filters.forEach(b => b.addEventListener("click", () => { filter = b.dataset.cdFilter; render(); }));
   document.addEventListener("campusflow:desktop-view", event => {
     const { userId, tab: next } = event.detail;
@@ -254,6 +290,7 @@
       if (dialog.open) dialog.close();
       lock(false);
       status.textContent = "";
+      showExamStatus();
       list.replaceChildren();
       preview.replaceChildren();
       preview.hidden = true;
